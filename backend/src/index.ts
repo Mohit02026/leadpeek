@@ -6,6 +6,8 @@ import authRoutes from './routes/auth'
 import leadsRoutes from './routes/leads'
 import campaignsRoutes from './routes/campaigns'
 import searchRoutes from './routes/search'
+import deployRoutes from './routes/deploy'
+import pagesRoutes from './routes/pages'
 
 dotenv.config()
 
@@ -23,6 +25,8 @@ app.use('/api/auth', authRoutes)
 app.use('/api/leads', leadsRoutes)
 app.use('/api/campaigns', campaignsRoutes)
 app.use('/api/search', searchRoutes)
+app.use('/api/deploy', deployRoutes)
+app.use('/api/pages', pagesRoutes)
 
 if (process.env.NODE_ENV === 'production') {
   const distPath = path.join(__dirname, '../../frontend/dist')

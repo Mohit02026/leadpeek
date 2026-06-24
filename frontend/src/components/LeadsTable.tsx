@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Lead, LeadStatus } from '../types'
 import { api } from '../lib/api'
 
@@ -61,7 +62,9 @@ export default function LeadsTable({ leads, onUpdate }: Props) {
           {leads.map(lead => (
             <tr key={lead.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
               <td className="py-3 pr-6 font-medium text-slate-900 max-w-[180px]">
-                <span className="truncate block">{lead.business_name}</span>
+                <Link to={`/leads/${lead.id}`} className="truncate block hover:text-blue-600 transition-colors">
+                  {lead.business_name}
+                </Link>
               </td>
               <td className="py-3 pr-6 text-slate-600 whitespace-nowrap">{lead.phone ?? '—'}</td>
               <td className="py-3 pr-6 text-slate-600">{lead.city ?? '—'}</td>

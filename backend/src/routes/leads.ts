@@ -64,6 +64,21 @@ const statusSchema = z.object({
   notes: z.string().optional(),
 })
 
+router.get('/:id', async (req: AuthRequest, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT l.*, COALESCE(ls.status, 'new') as status, ls.notes, ls.called_at, ls.updated_at as status_updated_at
+       FROM leads l LEFT JOIN lead_status ls ON l.id = ls.lead_id
+       WHERE l.id = $1`,
+      [req.params.id]
+    )
+    if (!rows[0]) { res.status(404).json({ error: 'Not found' }); return }
+    res.json(rows[0])
+  } catch {
+    res.status(500).json({ error: 'Database error' })
+  }
+})
+
 router.patch('/:id/status', async (req: AuthRequest, res) => {
   const result = statusSchema.safeParse(req.body)
   if (!result.success) { res.status(400).json({ error: 'Invalid status' }); return }
