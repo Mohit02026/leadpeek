@@ -8,7 +8,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "agentation": "^3.0.2",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.21.1",
@@ -24,6 +23,7 @@
     "@fontsource-variable/space-grotesk": "^5.0.16"
   },
   "devDependencies": {
+    "agentation": "^3.0.2",
     "@types/react": "^18.2.48",
     "@types/react-dom": "^18.2.18",
     "@types/three": "^0.160.0",

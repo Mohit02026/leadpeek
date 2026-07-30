@@ -120,10 +120,20 @@ router.post('/:leadId', requireAdmin, async (req: AuthRequest, res) => {
     const previewPath = `/generated/${slug}`
     const previewUrl = `${getPublicOrigin()}${previewPath}`
 
-    // The DB write below is what makes the page live — routes/pages.ts serves
+    // The inserts below are what make the page live — routes/pages.ts serves
     // page_content straight out of Postgres, and it's the same app/origin
     // already running this request. No external publish step, no separate
-    // host to wait on — the page is live the instant this query commits.
+    // host to wait on — the page is live the instant these queries commit.
+    //
+    // A row in page_versions is added (never overwritten) so this exact slug
+    // stays servable forever, independent of any later redeploy — the leads
+    // row below is only ever a "what's current" pointer, not the source of
+    // truth for any individual version.
+    await pool.query(
+      `INSERT INTO page_versions (lead_id, slug, version, template_id, page_content) VALUES ($1, $2, $3, $4, $5)`,
+      [lead.id, slug, deployCount, templateId ?? null, JSON.stringify(content)]
+    )
+
     await pool.query(
       `UPDATE leads SET page_slug=$1, page_slug_base=$2, deploy_count=$3, page_content=$4, published=true, deployed_at=now(), preview_url=$5 WHERE id=$6`,
       [slug, slugBase, deployCount, JSON.stringify(content), previewPath, lead.id]
@@ -160,6 +170,29 @@ router.get('/:leadId/status', requireAdmin, async (req: AuthRequest, res) => {
     })
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Status check failed' })
+  }
+})
+
+// GET /:leadId/versions — every deployed version for this lead, newest first.
+// Powers the "deployed versions" list in the editor — previously impossible
+// to show since only the latest version was ever persisted anywhere.
+router.get('/:leadId/versions', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT slug, version, template_id, created_at FROM page_versions WHERE lead_id = $1 ORDER BY version DESC`,
+      [req.params.leadId]
+    )
+    res.json({
+      versions: rows.map(r => ({
+        slug: r.slug as string,
+        version: r.version as number,
+        templateId: r.template_id as string | null,
+        createdAt: r.created_at as string,
+        previewUrl: `${getPublicOrigin()}/generated/${r.slug}`,
+      })),
+    })
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to list versions' })
   }
 })
 

@@ -1,5 +1,5 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
-import { Agentation } from 'agentation'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import LeadDetail from './pages/LeadDetail'
@@ -9,6 +9,13 @@ import TemplateEditor from './pages/TemplateEditor'
 import TemplateFrame from './pages/TemplateFrame'
 import Layout from './components/Layout'
 import { getUser } from './lib/auth'
+
+// Dynamically imported (never a static top-level import) so the dev-only
+// feedback toolbar's code is never bundled into the shipped app at all — a
+// static `import { Agentation } from 'agentation'` plus a `DEV &&` runtime
+// gate still let Rollup pull the whole package into the production bundle,
+// since the import itself is unconditional even though the render isn't.
+const LazyAgentation = lazy(() => import('agentation').then(m => ({ default: m.Agentation })))
 
 function AuthLayout() {
   return getUser() ? <Layout /> : <Navigate to="/login" replace />
@@ -41,7 +48,11 @@ export default function App() {
           </Route>
         </Routes>
       </BrowserRouter>
-      {import.meta.env.DEV && <Agentation />}
+      {import.meta.env.DEV && (
+        <Suspense fallback={null}>
+          <LazyAgentation />
+        </Suspense>
+      )}
     </>
   )
 }

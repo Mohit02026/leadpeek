@@ -13,6 +13,18 @@ const DEVICES = [
 
 type DeviceId = typeof DEVICES[number]['id']
 
+interface DeployedVersion {
+  slug: string
+  version: number
+  templateId: string | null
+  createdAt: string
+  previewUrl: string
+}
+
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 const INPUT = 'w-full bg-white/[0.04] border border-white/[0.08] rounded-lg px-3 py-2 text-[13px] text-slate-300 placeholder-white/[0.18] focus:outline-none focus:border-sky-600/50 focus:bg-sky-950/20 transition-all duration-150'
 const TEXTAREA = `${INPUT} resize-none leading-relaxed`
 
@@ -49,7 +61,17 @@ export default function TemplateEditor() {
   const [device, setDevice] = useState<DeviceId>('desktop')
   const [fullscreen, setFullscreen] = useState(false)
   const [deployCount, setDeployCount] = useState(0)
+  const [versions, setVersions] = useState<DeployedVersion[]>([])
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+
+  const loadVersions = useCallback(() => {
+    if (!id) return
+    api.get<{ versions: DeployedVersion[] }>(`/deploy/${id}/versions`)
+      .then(res => setVersions(res.versions))
+      .catch(() => {})
+  }, [id])
+
+  useEffect(() => { loadVersions() }, [loadVersions])
 
   // If this lead was already deployed in an earlier session, show that
   // immediately instead of the editor looking like it's never been live —
@@ -170,6 +192,7 @@ export default function TemplateEditor() {
       setDeployedUrl(res.previewUrl)
       setDeployCount(c => c + 1)
       setLive(true)
+      loadVersions()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Deploy failed')
     } finally {
@@ -261,6 +284,24 @@ export default function TemplateEditor() {
                 <p className="text-[10px] text-white/35 mt-1 leading-relaxed">
                   Deploying again keeps this one live and publishes a new version at its own link — it won't be overwritten.
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* Deployed versions — every past deploy stays live at its own link
+              forever now (see page_versions), so list them all here rather
+              than only ever showing the current one. */}
+          {versions.length > 0 && (
+            <div className="px-4 pt-4">
+              <p className="text-[10px] font-bold text-white/25 uppercase tracking-widest mb-2">Deployed Versions</p>
+              <div className="space-y-1.5">
+                {versions.map(v => (
+                  <a key={v.slug} href={v.previewUrl} target="_blank" rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-2 text-xs px-3 py-2 rounded-lg border border-white/[0.06] hover:border-sky-600/40 bg-white/[0.02] hover:bg-sky-950/20 transition-all duration-150">
+                    <span className="text-white/70 font-semibold">v{v.version}</span>
+                    <span className="text-white/30">{fmtDate(v.createdAt)}</span>
+                  </a>
+                ))}
               </div>
             </div>
           )}
