@@ -1,45 +1,133 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import pool from '../db/client'
-import { requireAuth, AuthRequest } from '../middleware/auth'
+import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth'
 import { generatePageContent } from '../lib/content'
 import { sendPreviewEmail } from '../services/email'
+import { CATEGORY_TO_TEMPLATE } from '../lib/templates'
 
 const router = Router()
 router.use(requireAuth)
 
+// Pages are served from this same app (see routes/pages.ts + GeneratedPage.tsx),
+// so the public link is just this app's own origin — no separate static host.
+function getPublicOrigin(): string {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+  return process.env.CORS_ORIGIN ?? 'http://localhost:5173'
+}
+
 const deploySchema = z.object({
   templateVariant: z.enum(['A', 'B', 'C']),
+  templateId: z.string().optional(),
+  category: z.string().optional(),
   emailTo: z.string().email().optional(),
+  contentOverrides: z.object({
+    tagline: z.string().optional(),
+    hero: z.object({
+      headline: z.string().optional(),
+      subheadline: z.string().optional(),
+      cta: z.string().optional(),
+    }).optional(),
+    services: z.array(z.string()).optional(),
+  }).optional(),
 })
 
-router.post('/:leadId', async (req: AuthRequest, res) => {
+function makeSlug(name: string, city: string, state: string): string {
+  return `${name}-${city}-${state}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+type LeadRow = {
+  id: string; business_name: string; phone: string; email: string | null
+  city: string; state: string; category: string
+  template_slug: string | null; preview_url: string | null; page_slug: string | null
+  page_slug_base: string | null; deploy_count: number | null
+}
+
+// The editor lets a caller manually pick any of the 42 business types for a
+// lead's page — that pick must drive the generated copy (headline, services,
+// tagline), not just the visual template. Falls back to the lead's own
+// scraped category when no override is given (e.g. old deploys, API calls
+// that don't pass one).
+function resolveCategory(lead: LeadRow, overrideCategory?: string): string {
+  return overrideCategory?.trim() || lead.category
+}
+
+function resolveTemplateSlug(lead: LeadRow, overrideCategory?: string): string {
+  const picked = overrideCategory?.trim()
+  if (picked) return CATEGORY_TO_TEMPLATE[picked.toLowerCase()] ?? lead.template_slug ?? CATEGORY_TO_TEMPLATE[lead.category] ?? 'home-plumber'
+  return lead.template_slug ?? CATEGORY_TO_TEMPLATE[lead.category] ?? 'home-plumber'
+}
+
+// GET /:leadId/preview?variant=B&category=Roofer — returns generated content for the editor
+router.get('/:leadId/preview', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const { rows } = await pool.query('SELECT * FROM leads WHERE id = $1', [req.params.leadId])
+    const lead = rows[0] as LeadRow | undefined
+    if (!lead) { res.status(404).json({ error: 'Lead not found' }); return }
+
+    const variant = (['A', 'B', 'C'].includes(req.query.variant as string)
+      ? req.query.variant : 'B') as 'A' | 'B' | 'C'
+    const overrideCategory = typeof req.query.category === 'string' ? req.query.category : undefined
+    const templateSlug = resolveTemplateSlug(lead, overrideCategory)
+    const category = resolveCategory(lead, overrideCategory)
+    const content = generatePageContent(
+      templateSlug, variant,
+      lead.business_name, lead.phone ?? '', lead.city ?? '', lead.state ?? '', category
+    )
+    res.json(content)
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed' })
+  }
+})
+
+router.post('/:leadId', requireAdmin, async (req: AuthRequest, res) => {
   const result = deploySchema.safeParse(req.body)
   if (!result.success) { res.status(400).json({ error: 'Invalid input' }); return }
-  const { templateVariant, emailTo } = result.data
+  const { templateVariant, templateId, category: overrideCategory, emailTo, contentOverrides } = result.data
 
   try {
     const { rows } = await pool.query('SELECT * FROM leads WHERE id = $1', [req.params.leadId])
-    const lead = rows[0] as {
-      id: string; business_name: string; phone: string; city: string; state: string;
-      category: string; template_slug: string; preview_url: string
-    } | undefined
-
+    const lead = rows[0] as LeadRow | undefined
     if (!lead) { res.status(404).json({ error: 'Lead not found' }); return }
-    if (!lead.template_slug) { res.status(400).json({ error: 'No template assigned to this lead' }); return }
 
-    const slug = lead.preview_url?.replace('/generated/', '') ?? lead.id
-    const content = generatePageContent(
-      lead.template_slug, templateVariant,
-      lead.business_name, lead.phone ?? '', lead.city ?? '', lead.state ?? '', lead.category
+    // First-ever deploy for this lead gets the plain slug. Every redeploy
+    // after that (e.g. trying a different template) gets its own numbered
+    // slug instead of overwriting the previously-live page — so switching
+    // templates never breaks a link someone's already been given.
+    const slugBase = lead.page_slug_base ?? makeSlug(lead.business_name, lead.city ?? '', lead.state ?? '')
+    const deployCount = (lead.deploy_count ?? 0) + 1
+    const slug = deployCount === 1 ? slugBase : `${slugBase}${deployCount - 1}`
+
+    const templateSlug = resolveTemplateSlug(lead, overrideCategory)
+    const category = resolveCategory(lead, overrideCategory)
+    const base = generatePageContent(
+      templateSlug, templateVariant,
+      lead.business_name, lead.phone ?? '', lead.city ?? '', lead.state ?? '', category
     )
 
+    const content = {
+      ...base,
+      ...(contentOverrides?.tagline ? { tagline: contentOverrides.tagline } : {}),
+      ...(templateId ? { template_id: templateId } : {}),
+      hero: { ...base.hero, ...contentOverrides?.hero },
+      services: contentOverrides?.services ?? base.services,
+    }
+
+    const previewPath = `/generated/${slug}`
+    const previewUrl = `${getPublicOrigin()}${previewPath}`
+
+    // The DB write below is what makes the page live — routes/pages.ts serves
+    // page_content straight out of Postgres, and it's the same app/origin
+    // already running this request. No external publish step, no separate
+    // host to wait on — the page is live the instant this query commits.
     await pool.query(
-      `UPDATE leads SET page_slug=$1, page_content=$2, published=true, deployed_at=now() WHERE id=$3`,
-      [slug, JSON.stringify(content), lead.id]
+      `UPDATE leads SET page_slug=$1, page_slug_base=$2, deploy_count=$3, page_content=$4, published=true, deployed_at=now(), preview_url=$5 WHERE id=$6`,
+      [slug, slugBase, deployCount, JSON.stringify(content), previewPath, lead.id]
     )
-
-    const previewUrl = `${process.env.SITES_URL ?? 'https://leadpeek.vercel.app'}/generated/${slug}`
 
     if (emailTo) {
       await sendPreviewEmail(emailTo, lead.business_name, previewUrl)
@@ -52,7 +140,30 @@ router.post('/:leadId', async (req: AuthRequest, res) => {
   }
 })
 
-router.delete('/:leadId', async (req: AuthRequest, res) => {
+// GET /:leadId/status — the deploy tracking check. Deploys are now a single
+// synchronous DB write (see POST above), so "is this lead deployed" is just
+// deploy_count > 0 — no external host to poll, no build to wait on.
+router.get('/:leadId/status', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT preview_url, deploy_count, deployed_at FROM leads WHERE id = $1',
+      [req.params.leadId]
+    )
+    const lead = rows[0] as { preview_url: string | null; deploy_count: number | null; deployed_at: string | null } | undefined
+    if (!lead?.preview_url || !lead.deploy_count) { res.json({ live: false }); return }
+
+    res.json({
+      live: true,
+      previewUrl: `${getPublicOrigin()}${lead.preview_url}`,
+      deployCount: lead.deploy_count,
+      deployedAt: lead.deployed_at,
+    })
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Status check failed' })
+  }
+})
+
+router.delete('/:leadId', requireAdmin, async (req: AuthRequest, res) => {
   try {
     await pool.query('UPDATE leads SET published=false WHERE id=$1', [req.params.leadId])
     res.json({ message: 'Page unpublished' })

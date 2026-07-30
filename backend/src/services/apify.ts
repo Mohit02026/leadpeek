@@ -1,91 +1,87 @@
-import pool from '../db/client'
-import { CATEGORY_TO_TEMPLATE } from '../lib/templates'
+import { RawBusiness } from './normalizer'
 
-interface ApifyPlace {
-  title: string
+interface ScraperlinkPlace {
+  title?: string
   phone?: string
-  address?: string
   city?: string
   state?: string
   postalCode?: string
   website?: string
-  url?: string
-  totalScore?: number
+  googleMapsUrl?: string
+  socialProfiles?: { url?: string; platform?: string }[]
+  rating?: number
   reviewsCount?: number
 }
 
-function slugify(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+function extractSocialUrl(profiles: ScraperlinkPlace['socialProfiles'], platform: string): string | null {
+  return profiles?.find(p => p.platform?.toLowerCase().includes(platform))?.url ?? null
 }
 
-async function insertLead(campaignId: string, item: ApifyPlace, category: string): Promise<boolean> {
-  const hasWebsite = !!item.website
-  const templateSlug = hasWebsite ? null : (CATEGORY_TO_TEMPLATE[category] ?? null)
-  const businessSlug = slugify(`${item.title}-${item.city ?? ''}-${item.state ?? ''}`)
-  const previewUrl = templateSlug ? `/generated/${businessSlug}` : null
-
-  const { rows } = await pool.query(
-    `INSERT INTO leads (campaign_id,business_name,phone,address,city,state,zip,category,rating,review_count,google_maps_url,has_website,website_url,template_slug,preview_url)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-     ON CONFLICT (campaign_id,business_name) DO NOTHING RETURNING id`,
-    [campaignId, item.title, item.phone ?? null, item.address ?? null, item.city ?? null, item.state ?? null, item.postalCode ?? null, category, item.totalScore ?? null, item.reviewsCount ?? null, item.url ?? null, hasWebsite, item.website ?? null, templateSlug, previewUrl]
+async function fetchDataset(datasetId: string, token: string): Promise<ScraperlinkPlace[]> {
+  const res = await fetch(
+    `https://api.apify.com/v2/datasets/${datasetId}/items?token=${token}&limit=200`
   )
-
-  if (!hasWebsite && rows[0]) {
-    await pool.query(
-      `INSERT INTO lead_status (lead_id, status) VALUES ($1, 'new') ON CONFLICT DO NOTHING`,
-      [rows[0].id]
-    )
-    return true
-  }
-  return false
-}
-
-async function saveResults(datasetId: string, token: string, campaignId: string, category: string) {
-  const res = await fetch(`https://api.apify.com/v2/datasets/${datasetId}/items?token=${token}&limit=200`)
   if (!res.ok) throw new Error('Failed to fetch Apify dataset')
-  const items = await res.json() as ApifyPlace[]
-
-  let noWebsiteCount = 0
-  for (const item of items) {
-    if (await insertLead(campaignId, item, category)) noWebsiteCount++
-  }
-
-  await pool.query(
-    `UPDATE campaigns SET status='done', total_found=$1, no_website_count=$2 WHERE id=$3`,
-    [items.length, noWebsiteCount, campaignId]
-  )
+  return res.json() as Promise<ScraperlinkPlace[]>
 }
 
-async function pollRun(runId: string, token: string, campaignId: string, category: string) {
+async function pollRun(runId: string, token: string): Promise<string> {
   for (let i = 0; i < 30; i++) {
     await new Promise(r => setTimeout(r, 10_000))
     const res = await fetch(`https://api.apify.com/v2/actor-runs/${runId}?token=${token}`)
+    if (!res.ok) throw new Error('Failed to poll Apify run')
     const data = await res.json() as { data: { status: string; defaultDatasetId: string } }
-    if (data.data.status === 'SUCCEEDED') {
-      await saveResults(data.data.defaultDatasetId, token, campaignId, category)
-      return
-    }
-    if (['FAILED', 'ABORTED', 'TIMED-OUT'].includes(data.data.status)) {
-      throw new Error(`Apify run ${data.data.status}`)
-    }
+    const { status, defaultDatasetId } = data.data
+    if (status === 'SUCCEEDED') return defaultDatasetId
+    if (['FAILED', 'ABORTED', 'TIMED-OUT'].includes(status)) throw new Error(`Apify run ${status}`)
   }
-  throw new Error('Polling timeout')
+  throw new Error('Polling timeout — run took over 5 minutes')
 }
 
-export async function triggerScrape(campaignId: string, location: string, category: string) {
+export async function searchApify(category: string, location: string, limit = 100): Promise<RawBusiness[]> {
   const token = process.env.APIFY_API_TOKEN
-  if (!token) throw new Error('APIFY_API_TOKEN not set')
+  if (!token) {
+    console.warn('[apify] APIFY_API_TOKEN not set — skipping')
+    return []
+  }
 
-  const res = await fetch(
-    `https://api.apify.com/v2/acts/lukaskrivka~google-maps-scraper/runs?token=${token}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ searchString: `${category} in ${location}`, maxCrawledPlaces: 100, language: 'en' }),
-    }
-  )
-  if (!res.ok) throw new Error('Failed to start Apify run')
-  const runData = await res.json() as { data: { id: string } }
-  await pollRun(runData.data.id, token, campaignId, category)
+  try {
+    const res = await fetch(
+      `https://api.apify.com/v2/acts/scraperlink~google-maps-scraper/runs?token=${token}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: [`${category} in ${location}`], num: limit }),
+      }
+    )
+    if (!res.ok) throw new Error(`Failed to start Apify run: ${await res.text()}`)
+    const runData = await res.json() as { data: { id: string } }
+    const datasetId = await pollRun(runData.data.id, token)
+    const items = await fetchDataset(datasetId, token)
+
+    const results: RawBusiness[] = items
+      .filter(item => item.title)
+      .map(item => ({
+        name: item.title!,
+        phone: item.phone || null,
+        city: item.city || null,
+        state: item.state || null,
+        zip: item.postalCode || null,
+        website_url: item.website || null,
+        google_maps_url: item.googleMapsUrl || null,
+        facebook_url: extractSocialUrl(item.socialProfiles, 'facebook'),
+        instagram_url: extractSocialUrl(item.socialProfiles, 'instagram'),
+        rating: item.rating ?? null,
+        review_count: item.reviewsCount ?? null,
+        category,
+        source: 'google_maps',
+      }))
+
+    console.log(`[apify] ${results.length} results for "${category} in ${location}"`)
+    return results
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err)
+    console.warn(`[apify] failed: ${msg}`)
+    return []
+  }
 }

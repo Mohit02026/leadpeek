@@ -8,14 +8,15 @@ import campaignsRoutes from './routes/campaigns'
 import searchRoutes from './routes/search'
 import deployRoutes from './routes/deploy'
 import pagesRoutes from './routes/pages'
+import enrichRoutes from './routes/enrich'
 
-dotenv.config()
+dotenv.config({ path: path.resolve(__dirname, '../.env') })
 
 const app = express()
 const PORT = process.env.PORT || 3000
 
 app.use(cors({
-  origin: process.env.NODE_ENV === 'production' ? false : 'http://localhost:5173',
+  origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
   credentials: true,
 }))
 app.use(express.json())
@@ -27,8 +28,13 @@ app.use('/api/campaigns', campaignsRoutes)
 app.use('/api/search', searchRoutes)
 app.use('/api/deploy', deployRoutes)
 app.use('/api/pages', pagesRoutes)
+app.use('/api/enrich', enrichRoutes)
 
-if (process.env.NODE_ENV === 'production') {
+// Only serves the built frontend when it's actually bundled alongside the
+// backend (single combined-service deploy). With frontend running as its own
+// separate Railway service, frontend/dist won't exist here — leave this off
+// so the backend doesn't 500 on a missing index.html for non-API requests.
+if (process.env.SERVE_FRONTEND === 'true') {
   const distPath = path.join(__dirname, '../../frontend/dist')
   app.use(express.static(distPath))
   app.get('*', (_req, res) => res.sendFile(path.join(distPath, 'index.html')))

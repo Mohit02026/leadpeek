@@ -1,34 +1,69 @@
 export const CATEGORY_TO_TEMPLATE: Record<string, string> = {
+  // Home services
   plumber: 'home-plumber',
   electrician: 'home-electrician',
   roofer: 'home-roofer',
   hvac: 'home-hvac',
+  painter: 'home-painter',
+  landscaper: 'home-landscaper',
+  'pest control': 'home-pest',
+  // Beauty & wellness
   barbershop: 'beauty-barbershop',
   'hair salon': 'beauty-salon',
   'nail salon': 'beauty-nailsalon',
   esthetician: 'beauty-esthetician',
-  restaurant: 'food-restaurant',
-  'food truck': 'food-truck',
-  catering: 'food-catering',
-  bakery: 'food-bakery',
+  spa: 'beauty-spa',
+  'massage therapist': 'beauty-massage',
+  // Health & medical
+  dentist: 'health-dentist',
+  chiropractor: 'health-chiro',
+  'physical therapist': 'health-physio',
+  optometrist: 'health-optometrist',
+  'massage therapy': 'health-massage',
+  acupuncture: 'health-acupuncture',
+  // Professional services
+  accountant: 'pro-accountant',
+  lawyer: 'pro-lawyer',
+  'insurance agent': 'pro-insurance',
+  'financial advisor': 'pro-financial',
+  'real estate agent': 'pro-realestate',
+  notary: 'pro-notary',
+  // Auto
   'auto repair': 'auto-repair',
+  'auto body shop': 'auto-body',
   'car detailing': 'auto-detailing',
   'tire shop': 'auto-tire',
   towing: 'auto-towing',
-  chiropractor: 'health-chiro',
-  'massage therapy': 'health-massage',
-  'physical therapy': 'health-physio',
-  acupuncture: 'health-acupuncture',
+  // Pet
   'dog groomer': 'pet-groomer',
+  veterinarian: 'pet-vet',
   'pet sitting': 'pet-sitting',
   'dog training': 'pet-training',
   'pet boarding': 'pet-boarding',
+  // Creative & events
+  photographer: 'creative-photographer',
+  videographer: 'creative-videographer',
+  caterer: 'food-catering',
+  'event planner': 'events-planner',
+  catering: 'food-catering',
+  // Fitness & education
+  'personal trainer': 'fitness-trainer',
+  'yoga studio': 'fitness-yoga',
+  'dance studio': 'fitness-dance',
+  'music teacher': 'edu-music',
+  tutor: 'edu-tutor',
+  // Construction & design
+  'general contractor': 'construct-general',
+  remodeler: 'construct-remodel',
+  'interior designer': 'construct-interior',
+  // Cleaning
   'house cleaning': 'clean-house',
   'commercial cleaning': 'clean-commercial',
   laundry: 'clean-laundry',
-  accountant: 'pro-accountant',
-  notary: 'pro-notary',
-  'insurance agent': 'pro-insurance',
+  // Food
+  restaurant: 'food-restaurant',
+  'food truck': 'food-truck',
+  bakery: 'food-bakery',
 }
 
 export const CATEGORIES = [

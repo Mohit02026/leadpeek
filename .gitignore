@@ -3,3 +3,9 @@ dist
 .env
 *.local
 .DS_Store
+build-plan.md
+research/
+session.md
+issues.md
+handoff.md
+leadpeek-handoff.md

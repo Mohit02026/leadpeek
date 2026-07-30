@@ -1,5 +1,6 @@
 export interface PageData {
   template_variant: 'A' | 'B' | 'C'
+  template_id?: string
   business_name: string
   phone: string
   city: string
@@ -154,14 +155,33 @@ const professional: Builder = (name, sub, phone, city, state) => ({
 })
 
 const GROUP_MAP: Record<string, Builder> = {
+  // Home services
   'home-plumber': home, 'home-electrician': home, 'home-roofer': home, 'home-hvac': home,
-  'beauty-barbershop': beauty, 'beauty-salon': beauty, 'beauty-nailsalon': beauty, 'beauty-esthetician': beauty,
+  'home-painter': home, 'home-landscaper': home, 'home-pest': home,
+  // Beauty
+  'beauty-barbershop': beauty, 'beauty-salon': beauty, 'beauty-nailsalon': beauty,
+  'beauty-esthetician': beauty, 'beauty-spa': beauty, 'beauty-massage': beauty,
+  // Food
   'food-restaurant': food, 'food-truck': food, 'food-catering': food, 'food-bakery': food,
-  'auto-repair': auto, 'auto-detailing': auto, 'auto-tire': auto, 'auto-towing': auto,
-  'health-chiro': health, 'health-massage': health, 'health-physio': health, 'health-acupuncture': health,
-  'pet-groomer': pet, 'pet-sitting': pet, 'pet-training': pet, 'pet-boarding': pet,
+  // Auto
+  'auto-repair': auto, 'auto-body': auto, 'auto-detailing': auto, 'auto-tire': auto, 'auto-towing': auto,
+  // Health
+  'health-chiro': health, 'health-massage': health, 'health-physio': health,
+  'health-acupuncture': health, 'health-dentist': health, 'health-optometrist': health,
+  // Pet
+  'pet-groomer': pet, 'pet-vet': pet, 'pet-sitting': pet, 'pet-training': pet, 'pet-boarding': pet,
+  // Cleaning
   'clean-house': cleaning, 'clean-commercial': cleaning, 'clean-laundry': cleaning,
+  // Professional
   'pro-accountant': professional, 'pro-notary': professional, 'pro-insurance': professional,
+  'pro-lawyer': professional, 'pro-financial': professional, 'pro-realestate': professional,
+  // Creative & events
+  'creative-photographer': professional, 'creative-videographer': professional, 'events-planner': professional,
+  // Fitness & education
+  'fitness-trainer': health, 'fitness-yoga': health, 'fitness-dance': health,
+  'edu-music': professional, 'edu-tutor': professional,
+  // Construction
+  'construct-general': home, 'construct-remodel': home, 'construct-interior': professional,
 }
 
 export function generatePageContent(

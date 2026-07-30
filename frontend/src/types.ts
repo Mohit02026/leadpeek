@@ -15,20 +15,31 @@ export interface Lead {
   campaign_id: string
   business_name: string
   phone: string | null
+  email: string | null
   city: string | null
   state: string | null
   category: string
   rating: number | null
   review_count: number | null
   google_maps_url: string | null
+  facebook_url: string | null
+  instagram_url: string | null
+  contact_tier: number | null
+  sources: string[] | null
+  website_status: string | null
   template_slug: string | null
   preview_url: string | null
   published: boolean
   created_at: string
+  page_slug: string | null
+  deploy_count: number | null
+  deployed_at: string | null
+  email_sent: boolean
   status: LeadStatus
   notes: string | null
   called_at: string | null
   status_updated_at: string | null
+  email_search_done: boolean
 }
 
 export interface Campaign {

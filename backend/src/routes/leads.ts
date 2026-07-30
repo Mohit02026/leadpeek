@@ -6,27 +6,31 @@ import { requireAuth, AuthRequest } from '../middleware/auth'
 const router = Router()
 router.use(requireAuth)
 
-function buildWhere(filters: { status?: string; category?: string; campaign_id?: string }) {
+function buildWhere(filters: { status?: string; category?: string; campaign_id?: string; name?: string }) {
   const conditions = ['l.has_website = false']
   const params: (string | number)[] = []
   let i = 1
   if (filters.status) { conditions.push(`COALESCE(ls.status, 'new') = $${i++}`); params.push(filters.status) }
   if (filters.category) { conditions.push(`l.category = $${i++}`); params.push(filters.category) }
   if (filters.campaign_id) { conditions.push(`l.campaign_id = $${i++}`); params.push(filters.campaign_id) }
+  if (filters.name) { conditions.push(`l.business_name ILIKE $${i++}`); params.push(`%${filters.name}%`) }
   return { where: 'WHERE ' + conditions.join(' AND '), params, next: i }
 }
 
 router.get('/', async (req: AuthRequest, res) => {
   try {
-    const { status, category, campaign_id, page = '1', limit = '50' } = req.query as Record<string, string>
-    const { where, params, next } = buildWhere({ status, category, campaign_id })
+    const { status, category, campaign_id, name, page = '1', limit = '50' } = req.query as Record<string, string>
+    const { where, params, next } = buildWhere({ status, category, campaign_id, name })
     const offset = (Number(page) - 1) * Number(limit)
 
     const [leadsResult, countResult, statsResult] = await Promise.all([
       pool.query(
-        `SELECT l.*, COALESCE(ls.status, 'new') as status, ls.notes, ls.called_at, ls.updated_at as status_updated_at
+        `SELECT l.*, COALESCE(ls.status, 'new') as status, ls.notes, ls.called_at, ls.updated_at as status_updated_at,
+           (NOT l.needs_facebook_check OR EXISTS (
+             SELECT 1 FROM facebook_queue fq WHERE fq.lead_id = l.id AND fq.status = 'done'
+           )) as email_search_done
          FROM leads l LEFT JOIN lead_status ls ON l.id = ls.lead_id
-         ${where} ORDER BY l.created_at DESC LIMIT $${next} OFFSET $${next + 1}`,
+         ${where} ORDER BY l.contact_tier ASC NULLS LAST, l.created_at DESC LIMIT $${next} OFFSET $${next + 1}`,
         [...params, Number(limit), offset]
       ),
       pool.query(
@@ -67,7 +71,10 @@ const statusSchema = z.object({
 router.get('/:id', async (req: AuthRequest, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT l.*, COALESCE(ls.status, 'new') as status, ls.notes, ls.called_at, ls.updated_at as status_updated_at
+      `SELECT l.*, COALESCE(ls.status, 'new') as status, ls.notes, ls.called_at, ls.updated_at as status_updated_at,
+         (NOT l.needs_facebook_check OR EXISTS (
+           SELECT 1 FROM facebook_queue fq WHERE fq.lead_id = l.id AND fq.status = 'done'
+         )) as email_search_done
        FROM leads l LEFT JOIN lead_status ls ON l.id = ls.lead_id
        WHERE l.id = $1`,
       [req.params.id]
