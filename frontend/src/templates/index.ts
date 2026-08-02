@@ -177,4 +177,5 @@ export const BESPOKE_TEMPLATES: Record<string, TemplateComponent> = {
   'general-spa-light-themed': lazy(() => import('./general/SpaLightThemed')) as TemplateComponent,
   'general-spa-champagne-confetti': lazy(() => import('./general/SpaChampagneConfetti')) as TemplateComponent,
   'general-spa-golden-hour': lazy(() => import('./general/SpaGoldenHour')) as TemplateComponent,
+  'general-dog-training-k9-standard': lazy(() => import('./general/DogTrainingK9Standard')) as TemplateComponent,
 }

@@ -49,6 +49,13 @@ export const GENERAL_TEMPLATES: GeneralTemplate[] = [
     swatches: ['#4A2545', '#E8A44C', '#D88A73'],
     tags: ['Spa'],
   },
+  {
+    id: 'general-dog-training-k9-standard',
+    name: 'K9 Standard',
+    description: 'One-off build for Wallace K9 Training Center — mid-tone warm graphite/gold palette, a rotating gold medallion and a paw-print trail animation. Real trainers/programs/pricing baked in, not generic content.',
+    swatches: ['#453D30', '#E0A83F', '#F2ECE0'],
+    tags: ['Dog Training'],
+  },
 ]
 
 export const INDUSTRY_GROUPS: IndustryGroup[] = [
