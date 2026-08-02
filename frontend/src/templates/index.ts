@@ -178,4 +178,9 @@ export const BESPOKE_TEMPLATES: Record<string, TemplateComponent> = {
   'general-spa-champagne-confetti': lazy(() => import('./general/SpaChampagneConfetti')) as TemplateComponent,
   'general-spa-golden-hour': lazy(() => import('./general/SpaGoldenHour')) as TemplateComponent,
   'general-dog-training-k9-standard': lazy(() => import('./general/DogTrainingK9Standard')) as TemplateComponent,
+
+  // ─── One-off real-client deploys — NOT in GENERAL_TEMPLATES, not shown in
+  // any picker. Registered here only so a lead's page_content can reference
+  // the template_id directly and deploy it.
+  'wallace-k9-training': lazy(() => import('./general/WallaceK9Training')) as TemplateComponent,
 }

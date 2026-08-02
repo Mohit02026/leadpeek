@@ -1,22 +1,19 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { Phone, Star, PawPrint, ShieldCheck, Clock } from 'lucide-react'
+import { Phone, Star, PawPrint, ShieldCheck, Clock, Award } from 'lucide-react'
 import type { PageData } from '../../components/LandingPage'
 import { PerfShell } from '../shared/PerfShell'
 import { StudioEnvironment } from '../shared/StudioEnvironment'
 
 // ─── GENERAL TEMPLATE — "K9 Standard" ───────────────────────────────────────
-// One-off build for Wallace K9 Training Center (Saint Cloud, FL) — real
-// business, real pricing/staff, verified legitimate before building (42 yrs
-// experience, BBB profile, 100% recommend / 79 reviews on Facebook). Palette
+// Reusable dog-training template — a dog-tag centerpiece + paw-print trail
+// identity, generic illustrative program/pricing categories (not tied to any
+// one real business). For a real client's actual staff/pricing, build a
+// dedicated one-off file instead (see WallaceK9Training.tsx) and keep this
+// file generic so it stays usable for the next dog-training ask. Palette
 // deliberately mid-tone (warm graphite/gunmetal, not black-on-black, not
-// light) per explicit direction: "not too dark themed and not too light
-// either, still spectacular" — drama comes from lighting/motion, not from
-// how dark the base is. Programs/staff/pricing are hardcoded real content
-// (this business's actual offerings), not generic data-driven copy — only
-// the hero tagline/headline/subheadline stay wired to the normal content
-// pipeline so they're still editable in the Template Editor as usual.
+// light) — drama comes from lighting/motion, not from how dark the base is.
 
 const DISPLAY = "'Space Grotesk Variable', system-ui, sans-serif"
 const SANS = "'InterVariable', system-ui, sans-serif"
@@ -27,21 +24,19 @@ const BASE_DEEP = '#2A2419'
 const GOLD = '#E0A83F'
 const GOLD_DEEP = '#B8842A'
 const CREAM = '#F2ECE0'
-const RED_ACCENT = '#D14A32'
 
 const GRADIENT = `linear-gradient(150deg, ${BASE_DEEP} 0%, ${BASE} 55%, ${BASE_LIGHT} 100%)`
 
-interface Trainer {
-  name: string
-  role: string
-  phone: string
+interface Credential {
+  icon: typeof ShieldCheck
+  title: string
+  detail: string
 }
 
-const TRAINERS: Trainer[] = [
-  { name: 'Jim Wallace', role: 'Commander Master Trainer · Animal Behavioral College Evaluator', phone: '407-891-8393' },
-  { name: 'Dina Wallace', role: 'Master Trainer · AKC Evaluator · United K9 Multi-Discipline · Therapy Dog Evaluator', phone: '407-873-2920' },
-  { name: 'Denise Moore', role: 'Lead Trainer · AKC Evaluator · United K9 Multi-Discipline · Therapy Dog Evaluator', phone: '386-589-8891' },
-  { name: 'Chris Wallace', role: 'Trainer · Boot Camp Organizer', phone: '407-922-2388' },
+const CREDENTIALS: Credential[] = [
+  { icon: Award, title: 'Certified Trainers', detail: 'Professional, evaluated instructors on every program' },
+  { icon: ShieldCheck, title: 'Positive-Reinforcement Methods', detail: 'Confidence-first training, no harsh corrections' },
+  { icon: PawPrint, title: 'Every Skill Level', detail: 'From puppy basics to advanced off-leash reliability' },
 ]
 
 interface ProgramTier {
@@ -53,49 +48,47 @@ interface ProgramTier {
 interface ProgramGroup {
   title: string
   tiers: ProgramTier[]
+  note?: string
 }
 
 const PROGRAM_GROUPS: ProgramGroup[] = [
   {
-    title: 'Daily Drop-Off Boot Camp',
+    title: 'Daily Boot Camp',
     tiers: [
-      { name: 'Half-Day', price: '$60/day', detail: 'Mon & Thu, 8am–12pm' },
-      { name: 'Full-Day', price: '$90/day', detail: 'Fri & Sat, 8am–3pm' },
-      { name: 'Hourly', price: '$20/hr', detail: 'Flexible add-on time' },
+      { name: 'Half-Day', price: 'From $60/day', detail: 'Foundational obedience & socialization' },
+      { name: 'Full-Day', price: 'From $90/day', detail: 'Extended training & environmental exposure' },
     ],
+    note: 'Ask about hourly and drop-off options.',
   },
   {
-    title: 'Private Training Programs',
+    title: 'Private Lessons',
     tiers: [
-      { name: 'Level 1 — Basic Obedience', price: '$600', detail: '4 sessions, 45–60 min' },
-      { name: 'Level 2 — Advanced Foundations', price: '$600', detail: '4 sessions, 45–60 min' },
-      { name: 'Level 3 — Advanced Obedience', price: '$600', detail: '4 sessions, 45–60 min' },
-      { name: 'Single Private Session', price: '$185', detail: '45–60 min tune-up' },
+      { name: 'Basic Obedience', price: 'From $500', detail: 'Multi-session package, foundational commands' },
+      { name: 'Advanced Obedience', price: 'From $500', detail: 'Distance, distraction, and recall work' },
+      { name: 'Single Session', price: 'From $150', detail: 'Tune-ups & behavior consults' },
     ],
   },
   {
     title: 'Board & Train',
     tiers: [
-      { name: '2-Week Program', price: '$2,310', detail: 'Full obedience immersion' },
-      { name: '3-Week Program', price: '$3,465', detail: 'Adds distraction training' },
-      { name: '4-Week Program', price: '$4,620', detail: 'Complete behavioral work' },
+      { name: '2-Week Program', price: 'From $2,000', detail: 'Full immersion, in-house training' },
+      { name: '4-Week Program', price: 'From $3,800', detail: 'Complete behavioral transformation' },
     ],
   },
   {
-    title: 'Group Classes & Agility',
+    title: 'Group Classes',
     tiers: [
-      { name: 'Group Classes', price: '$350', detail: '8 weeks, Sundays — AKC STAR Puppy / CGC' },
-      { name: 'Agility Private', price: '$50', detail: 'Mon, Thu, Fri · 9–10am' },
-      { name: 'Agility Group', price: '$40', detail: 'Saturday · 9–10am' },
-      { name: 'Agility Add-On', price: '+$30', detail: 'Added to any boot camp' },
+      { name: 'Puppy Class', price: 'From $200', detail: 'Socialization & early manners' },
+      { name: 'Group Obedience', price: 'From $300', detail: 'Multi-week course, AKC-style curriculum' },
     ],
+    note: 'Ask about AKC evaluations and certifications available.',
   },
   {
     title: 'Specialty Programs',
     tiers: [
-      { name: 'Positive Puppy Beginnings', price: '$225', detail: '8–16 weeks, in-home consult' },
-      { name: 'Initial Consultation', price: '$150', detail: 'Waived if booked with a package' },
-      { name: 'Service & Therapy Dog Training', price: 'From $1,500', detail: 'Evaluation required' },
+      { name: 'Puppy Beginnings', price: 'From $200', detail: 'In-home consult for new puppies' },
+      { name: 'Initial Evaluation', price: 'From $125', detail: 'Behavior assessment & training plan' },
+      { name: 'Service & Therapy Prep', price: 'Custom quote', detail: 'Evaluation required' },
     ],
   },
 ]
@@ -112,10 +105,8 @@ function usePrefersReducedMotionRef() {
 
 // ─── Paw-print trail — individual prints fade in one at a time along a
 // diagonal walking path, each with its own timing/size/rotation, glowing
-// softly then fading before the trail loops. A genuinely different mechanic
-// from every other general template so far (no particles, no gradient noise
-// — literal procedural paw-print shapes, directly on-brand for this flyer's
-// own paw-icon motif). Responsive via ResizeObserver, no fixed logical box. ─
+// softly then fading before the trail loops. Responsive via ResizeObserver,
+// no fixed logical box. ───────────────────────────────────────────────────
 
 interface PawStep {
   xFrac: number
@@ -227,10 +218,8 @@ function PawTrailCanvas() {
 
 // ─── K9 dog tag — a real pet-ID-tag silhouette (rounded rect with a hole,
 // extruded), a small split-ring loop it hangs from, and an embossed paw
-// insignia on the face. Literally dog-related (unlike the medallion this
-// replaced) and doubles as a nod to the trainers' actual military/police K9
-// background. Same proven metal-material + StudioEnvironment technique as
-// every other general template's centerpiece. ───────────────────────────────
+// insignia on the face. Same proven metal-material + StudioEnvironment
+// technique as every other general template's centerpiece. ────────────────
 
 function buildTagShape(): THREE.Shape {
   const w = 1.3
@@ -257,12 +246,8 @@ function buildTagShape(): THREE.Shape {
 function PawInsignia({ z }: { z: number }) {
   // Cream "enamel inlay" rather than dark bronze — a dark fill barely reads
   // against gold under warm lighting, a light one pops clearly by contrast.
-  // depthTest disabled + a high renderOrder: whatever the exact cause was of
-  // this staying invisible (occlusion from the beveled front cap, z-fighting,
-  // a miscalculated offset against the extrude's actual centered bounds —
-  // reasoning about ExtrudeGeometry's bevel-extended z-range precisely is
-  // fragile), this guarantees the insignia always draws on top of the tag
-  // face regardless, rather than depending on getting a z-offset exactly right.
+  // depthTest disabled + a high renderOrder guarantees the insignia always
+  // draws on top of the tag face regardless of the extrude's exact z-bounds.
   const material = useMemo(
     () => new THREE.MeshPhysicalMaterial({
       color: CREAM, emissive: CREAM, emissiveIntensity: 0.15, metalness: 0.1, roughness: 0.6,
@@ -309,14 +294,6 @@ function DogTagMesh() {
 
   return (
     <group ref={groupRef} scale={1.4}>
-      {/* metalness/roughness dialed back from pure-mirror (1 / 0.22) and given
-          an emissive gold base — a near-mirror metal reflects its
-          environment above all else, and against StudioEnvironment's dark
-          walls that read as dim bronze, not gold, once the env map finishes
-          baking (visible as a brief correct-looking flash before it settles
-          dark). The emissive term guarantees a gold reading regardless of
-          what the environment looks like. DoubleSide guards the insignia
-          against ever being culled by an unexpected face-winding result. */}
       <mesh geometry={ringGeo} position={[0, 0.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <meshPhysicalMaterial
           color={GOLD} emissive={GOLD} emissiveIntensity={0.25}
@@ -416,7 +393,7 @@ function Hero({ data }: { data: PageData }) {
             style={{ background: 'rgba(224,168,63,0.14)', color: GOLD, border: `1px solid ${GOLD}45` }}
           >
             <ShieldCheck size={14} />
-            Building Trust · Leadership · Confidence
+            {data.tagline || 'Building Trust · Leadership · Confidence'}
           </div>
           <h1
             style={{ fontFamily: DISPLAY, color: CREAM, textShadow: `0 4px 24px ${BASE_DEEP}aa` }}
@@ -442,48 +419,29 @@ function Hero({ data }: { data: PageData }) {
   )
 }
 
-// ─── August Special ──────────────────────────────────────────────────────────
+// ─── Credentials ─────────────────────────────────────────────────────────────
 
-function AugustSpecialBand() {
-  return (
-    <section className="py-10 px-6" style={{ background: RED_ACCENT }}>
-      <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-        <div>
-          <p style={{ fontFamily: DISPLAY, color: CREAM }} className="text-2xl font-bold uppercase tracking-wide">August Special — 4 Days for $200</p>
-          <p style={{ color: `${CREAM}dd`, fontFamily: SANS }} className="text-sm mt-1">Bring 1 dog, get your 2nd dog half off</p>
-        </div>
-        <Star size={32} color={CREAM} fill={CREAM} className="flex-shrink-0" />
-      </div>
-    </section>
-  )
-}
-
-// ─── Meet the Trainers ───────────────────────────────────────────────────────
-
-function TrainersBand() {
+function CredentialsBand() {
   return (
     <section className="py-24 px-6" style={{ background: BASE }}>
       <div className="max-w-5xl mx-auto">
         <div className="text-center mb-14">
-          <p style={{ color: GOLD, fontFamily: SANS }} className="text-xs font-bold uppercase tracking-[0.25em] mb-3">Meet the Team</p>
-          <h2 style={{ fontFamily: DISPLAY, color: CREAM }} className="text-3xl md:text-4xl font-bold uppercase">Trainers & Evaluators</h2>
+          <p style={{ color: GOLD, fontFamily: SANS }} className="text-xs font-bold uppercase tracking-[0.25em] mb-3">Why Train With Us</p>
+          <h2 style={{ fontFamily: DISPLAY, color: CREAM }} className="text-3xl md:text-4xl font-bold uppercase">A Trusted Approach</h2>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          {TRAINERS.map((tr, i) => (
-            <div key={i} className="rounded-2xl p-6 border" style={{ background: BASE_DEEP, borderColor: `${GOLD}30` }}>
-              <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: `linear-gradient(135deg, ${GOLD}, ${GOLD_DEEP})` }}>
-                  <PawPrint size={18} color={BASE_DEEP} />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          {CREDENTIALS.map((c, i) => {
+            const Icon = c.icon
+            return (
+              <div key={i} className="rounded-2xl p-6 border" style={{ background: BASE_DEEP, borderColor: `${GOLD}30` }}>
+                <div className="w-10 h-10 rounded-full flex items-center justify-center mb-4" style={{ background: `linear-gradient(135deg, ${GOLD}, ${GOLD_DEEP})` }}>
+                  <Icon size={18} color={BASE_DEEP} />
                 </div>
-                <p style={{ fontFamily: DISPLAY, color: CREAM }} className="font-bold text-lg">{tr.name}</p>
+                <p style={{ fontFamily: DISPLAY, color: CREAM }} className="font-bold text-lg mb-2">{c.title}</p>
+                <p style={{ color: `${CREAM}b0`, fontFamily: SANS }} className="text-sm leading-relaxed">{c.detail}</p>
               </div>
-              <p style={{ color: `${CREAM}b0`, fontFamily: SANS }} className="text-sm leading-relaxed mb-4">{tr.role}</p>
-              <a href={`tel:${tr.phone}`} style={{ color: GOLD, fontFamily: SANS }} className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
-                <Phone size={14} />
-                {tr.phone}
-              </a>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </section>
@@ -515,11 +473,16 @@ function ProgramsBand() {
                   </div>
                 ))}
               </div>
+              {group.note && (
+                <p style={{ color: `${CREAM}80`, fontFamily: SANS, borderColor: `${GOLD}18` }} className="text-xs leading-relaxed mt-4 pt-3 border-t italic">
+                  {group.note}
+                </p>
+              )}
             </div>
           ))}
         </div>
         <p style={{ color: `${CREAM}90`, fontFamily: SANS }} className="text-center text-sm mt-10">
-          Search and rescue training also available. Program availability is limited — evaluation may be required for dogs with behavioral concerns.
+          Pricing shown is illustrative — contact us for current rates and program availability.
         </p>
       </div>
     </section>
@@ -554,7 +517,7 @@ function CommandsBand() {
 // ─── Testimonials ─────────────────────────────────────────────────────────────
 
 const TESTIMONIALS = [
-  { quote: 'The most experienced, professional K9 trainer we’ve worked with — our dog’s confidence completely turned around.', author: 'Local client' },
+  { quote: 'The most experienced, professional dog trainer we’ve worked with — our dog’s confidence completely turned around.', author: 'Local client' },
   { quote: 'You can tell they care about the dog learning, not just the paycheck. Stayed late to work through a tough session with us.', author: 'Boot camp parent' },
   { quote: 'Made a real difference in just one class — finally understand how to communicate with our dog.', author: 'Group class attendee' },
 ]
@@ -565,7 +528,7 @@ function TestimonialsBand() {
       <div className="max-w-5xl mx-auto">
         <div className="text-center mb-14">
           <p style={{ color: GOLD, fontFamily: SANS }} className="text-xs font-bold uppercase tracking-[0.25em] mb-3">Client Reviews</p>
-          <h2 style={{ fontFamily: DISPLAY, color: CREAM }} className="text-3xl font-bold uppercase">Trusted Across Central Florida</h2>
+          <h2 style={{ fontFamily: DISPLAY, color: CREAM }} className="text-3xl font-bold uppercase">Trusted By Dog Owners</h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
           {TESTIMONIALS.map((t, i) => (
@@ -586,9 +549,9 @@ function TestimonialsBand() {
 // ─── FAQ ─────────────────────────────────────────────────────────────────────
 
 const FAQ = [
-  { q: 'Do I need to schedule an evaluation first?', a: 'An Initial Consultation Evaluation ($150) is required before beginning any private training program. It’s waived if you book a training package the same day.' },
+  { q: 'Do I need an evaluation first?', a: 'An initial evaluation is typically required before beginning a private training program, and may be waived if you book a package the same day.' },
   { q: 'Is program availability limited?', a: 'Yes — boot camp and private program spots are limited, and an evaluation may be required for dogs with behavioral concerns before scheduling.' },
-  { q: 'Who do I contact to schedule Boot Camp or Agility?', a: 'Chris Wallace handles scheduling for Boot Camp and Agility — call 407-922-2388.' },
+  { q: 'How do I get started?', a: 'Give us a call and we’ll walk you through the right program for your dog.' },
 ]
 
 function FaqBand() {
@@ -649,8 +612,7 @@ export default function DogTrainingK9Standard({ data }: { data: PageData }) {
       </nav>
 
       <Hero data={data} />
-      <AugustSpecialBand />
-      <TrainersBand />
+      <CredentialsBand />
       <ProgramsBand />
       <CommandsBand />
       <TestimonialsBand />

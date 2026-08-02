@@ -52,7 +52,7 @@ export const GENERAL_TEMPLATES: GeneralTemplate[] = [
   {
     id: 'general-dog-training-k9-standard',
     name: 'K9 Standard',
-    description: 'One-off build for Wallace K9 Training Center — mid-tone warm graphite/gold palette, a rotating gold medallion and a paw-print trail animation. Real trainers/programs/pricing baked in, not generic content.',
+    description: 'Reusable dog-training redesign — mid-tone warm graphite/gold palette, a rotating gold dog-tag centerpiece and a paw-print trail animation. Illustrative programs/pricing, ready to customize per client in the editor.',
     swatches: ['#453D30', '#E0A83F', '#F2ECE0'],
     tags: ['Dog Training'],
   },
