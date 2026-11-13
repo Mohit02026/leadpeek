@@ -5,17 +5,10 @@ import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth'
 import { generatePageContent } from '../lib/content'
 import { sendPreviewEmail } from '../services/email'
 import { CATEGORY_TO_TEMPLATE } from '../lib/templates'
+import { getPublicOrigin } from '../lib/publicOrigin'
 
 const router = Router()
 router.use(requireAuth)
-
-// Pages are served from this same app (see routes/pages.ts + GeneratedPage.tsx),
-// so the public link is just this app's own origin — no separate static host.
-function getPublicOrigin(): string {
-  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL
-  if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
-  return process.env.CORS_ORIGIN ?? 'http://localhost:5173'
-}
 
 const deploySchema = z.object({
   templateVariant: z.enum(['A', 'B', 'C']),

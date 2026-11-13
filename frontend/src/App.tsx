@@ -7,6 +7,8 @@ import Campaigns from './pages/Campaigns'
 import GeneratedPage from './pages/GeneratedPage'
 import TemplateEditor from './pages/TemplateEditor'
 import TemplateFrame from './pages/TemplateFrame'
+import SeoReports from './pages/SeoReports'
+import SeoReportPage from './pages/SeoReportPage'
 import Layout from './components/Layout'
 import { getUser } from './lib/auth'
 
@@ -38,12 +40,14 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/generated/:slug" element={<GeneratedPage />} />
           <Route path="/template-frame" element={<TemplateFrame />} />
+          <Route path="/seo/:slug" element={<SeoReportPage />} />
           <Route path="/leads/:id/template" element={<TemplateEditorRoute />} />
 
           {/* Sidebar layout routes */}
           <Route element={<AuthLayout />}>
             <Route path="/leads/:id" element={<LeadDetail />} />
             <Route path="/campaigns" element={<Campaigns />} />
+            <Route path="/seo" element={<SeoReports />} />
             <Route path="/*" element={<Dashboard />} />
           </Route>
         </Routes>

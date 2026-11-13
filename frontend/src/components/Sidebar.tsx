@@ -61,6 +61,21 @@ export default function Sidebar() {
               Campaigns
             </>}
           </NavLink>
+
+          <NavLink to="/seo" className={({ isActive }) =>
+            `flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-all duration-150 ${
+              isActive
+                ? 'bg-white/10 text-white'
+                : 'text-white/40 hover:text-white/75 hover:bg-white/[0.04]'
+            }`
+          }>
+            {({ isActive }) => <>
+              <svg className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-sky-400' : 'text-current'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+              </svg>
+              SEO Reports
+            </>}
+          </NavLink>
         </div>
       </nav>
 

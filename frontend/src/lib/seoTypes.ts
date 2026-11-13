@@ -1,0 +1,106 @@
+export type SeoStatus = 'running' | 'complete' | 'partial' | 'failed'
+export type Severity = 'critical' | 'warning' | 'info'
+
+export interface SeoReportRow {
+  id: string
+  domain: string
+  version: number
+  business_type: string
+  status: SeoStatus
+  error: string | null
+  template_id: string | null
+  slug: string | null
+  created_at: string
+  completed_at: string | null
+}
+
+export interface SeoFinding {
+  severity: Severity
+  title: string
+  type: string
+  category: string
+  count: number
+  fix: string
+  urls: string[]
+}
+
+export interface KeywordRow {
+  keyword: string
+  volume: number | null
+  mapPosition: number | null
+  organicRank: number | null
+  winners: string[]
+}
+
+export interface SeoProfile {
+  title: string
+  categories: string[]
+  rating: number | null
+  reviews: number | null
+  breakdown: Record<string, number>
+  address: string
+  phone: string
+  website: string
+  claimed: boolean
+}
+
+export interface SeoBacklinks {
+  backlinks: number
+  referringDomains: number
+  rank: number | null
+  topDomains: Array<{ domain: string; backlinks: number }>
+}
+
+export interface SeoNarrative {
+  coverLines: string[]
+  coverGold: string
+  intro: string
+  chips: string[]
+  shortHeadline: string[]
+  stats: Array<{ value: string; label: string; text: string; tone: 'good' | 'bad' }>
+  fixToday: { title: string; text: string }
+  working: string
+  notWorking: string
+  standHeadline: string[]
+  standCallout: string
+  websiteHeadline: string[]
+  websiteIntro: string
+  websiteCards: Array<{ kicker: string; title: string; text: string }>
+  planIntro: string
+  plan: Array<{ when: string; title: string; detail: string }>
+  tracking: Array<{ what: string; today: string; target: string }>
+}
+
+export interface SeoReportData {
+  domain: string
+  targetUrl: string
+  businessType: string
+  businessName: string
+  city: string
+  generatedAt: string
+  pagesCrawled: number
+  counts: Record<Severity, number>
+  findings: SeoFinding[]
+  notes: string[]
+  keywords: KeywordRow[]
+  profile: SeoProfile | null
+  backlinks: SeoBacklinks | null
+  ranked: Array<{ keyword: string; rank: number; volume: number }>
+  narrative: SeoNarrative
+}
+
+export interface SeoReportDetail extends SeoReportRow {
+  report: SeoReportData | null
+  previewUrl: string | null
+}
+
+export interface SeoTemplate {
+  id: string
+  name: string
+  description: string
+}
+
+// Fixed templates only for now; generated templates will be added later.
+export const SEO_TEMPLATES: SeoTemplate[] = [
+  { id: 'standard', name: 'Standard report', description: 'Neutral page with a summary, findings and a step-by-step plan.' },
+]
