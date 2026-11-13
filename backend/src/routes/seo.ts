@@ -8,6 +8,7 @@ import { runSeoReport } from '../services/seoAudit'
 import { renderSeoPdf } from '../services/seoPdf'
 import { getPublicOrigin } from '../lib/publicOrigin'
 import type { SeoReportData } from '../lib/seoReport'
+import { buildFacts } from '../lib/seoFacts'
 
 // Only fixed templates exist for now; the landing page is created when one is
 // chosen — there is deliberately no default.
@@ -126,6 +127,18 @@ seoRouter.get('/:id', async (req, res) => {
     const { rows } = await pool.query(`SELECT ${LIST_COLUMNS}, report FROM seo_reports WHERE id=$1`, [req.params.id])
     if (!rows[0]) { res.status(404).json({ error: 'Report not found' }); return }
     res.json({ ...rows[0], previewUrl: rows[0].slug ? `${getPublicOrigin()}/seo/${rows[0].slug}` : null })
+  } catch {
+    res.status(500).json({ error: 'Database error' })
+  }
+})
+
+// Verified facts and the gap ledger used to brief a redesign page.
+seoRouter.get('/:id/facts', async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT report FROM seo_reports WHERE id=$1', [req.params.id])
+    const report = rows[0]?.report as SeoReportData | null | undefined
+    if (!report) { res.status(404).json({ error: 'Report not ready' }); return }
+    res.json(buildFacts(report))
   } catch {
     res.status(500).json({ error: 'Database error' })
   }

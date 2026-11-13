@@ -93,6 +93,8 @@ export interface SeoReportData {
   backlinks: BacklinkStats | null
   ranked: RankedKeyword[]
   site: SiteChecks | null
+  // Test / thank-you / copy pages Google can find. Optional: older reports lack it.
+  junkUrls?: string[]
   narrative: Narrative
 }
 
@@ -180,6 +182,6 @@ export function buildReport(input: BuildInput): SeoReportData {
     domain: input.domain, targetUrl: input.targetUrl, businessType: input.businessType,
     businessName: input.businessName, city: input.city, generatedAt: new Date().toISOString(),
     pagesCrawled: pages.length, counts: countBySeverity(findings), findings, notes: sectionNotes(input.sections),
-    keywords, profile, backlinks, ranked, site, narrative,
+    keywords, profile, backlinks, ranked, site, junkUrls, narrative,
   }
 }

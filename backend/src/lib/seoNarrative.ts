@@ -1,5 +1,7 @@
 import type { BacklinkStats, Profile, RankedKeyword } from './seoParsers'
 import type { SiteChecks } from '../services/siteChecks'
+import { fmt, noSchema, phoneMismatch, rankStats as stats, shortPath as short } from './seoSignals'
+import { buildPlan, needsFromYou, planCloser, planIntro, profileAdvice, riskNote } from './seoPlan'
 
 // All report copy is rule-based for now: every sentence is built from data we
 // actually have, and a section is skipped when its data is missing. This is
@@ -62,35 +64,16 @@ export interface Narrative {
   planIntro: string
   plan: PlanStep[]
   tracking: TrackingRow[]
+  // Written from the client's own data. Reports stored before these existed
+  // lack them, so readers fall back to a generic line.
+  profileAdvice: string
+  planCloser: string
+  riskNote: string
+  needs: string
 }
 
-const fmt = (n: number) => n.toLocaleString('en-US')
-const short = (raw: string) => {
-  const u = raw.split(' ')[0]
-  try { const p = new URL(u).pathname || '/'; return p.length > 40 ? `${p.slice(0, 39)}…` : p } catch { return u.slice(0, 40) }
-}
-const digits = (s: string) => s.replace(/\D/g, '').slice(-10)
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 'S'}`
 const WORDS = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN']
-
-function stats(i: NarrativeInput) {
-  const kw = i.keywords
-  const top10 = kw.filter(k => k.organicRank !== null && k.organicRank <= 10).length
-  const inMap = kw.filter(k => k.mapPosition !== null && k.mapPosition <= 3).length
-  const issues = i.findings.filter(f => f.severity !== 'info').length
-  return { kw: kw.length, top10, inMap, issues, critical: i.findings.filter(f => f.severity === 'critical').length }
-}
-
-function phoneMismatch(i: NarrativeInput): { gbp: string; site: string[] } | null {
-  const gbp = i.profile?.phone
-  const site = i.site
-  if (!gbp || !site || site.pagesFetched === 0 || site.phones.length === 0) return null
-  return site.phones.some(p => digits(p) === digits(gbp)) ? null : { gbp, site: site.phones.slice(0, 3) }
-}
-
-function noSchema(i: NarrativeInput): boolean {
-  return !!i.site && i.site.pagesFetched > 0 && !i.site.hasLocalBusinessSchema
-}
 
 function fixToday(i: NarrativeInput): { title: string; text: string } {
   const mismatch = phoneMismatch(i)
@@ -162,20 +145,6 @@ function websiteCards(i: NarrativeInput): Card[] {
     if (!used.has(f.type)) cards.push({ kicker: f.severity.toUpperCase(), title: f.title.toUpperCase(), text: f.fix })
   }
   return cards.slice(0, 6)
-}
-
-function plan(i: NarrativeInput, fix: { title: string; text: string }): PlanStep[] {
-  const name = i.businessName || 'your business'
-  const city = i.city || 'your area'
-  return [
-    { when: 'DAY 1', title: fix.title.replace(/\.$/, '').toUpperCase(), detail: fix.text },
-    { when: 'WEEK 1', title: 'TITLES, PHONES, LIVE PAGES', detail: 'Give every page a unique title and description. Show one phone number everywhere. Fix broken links and pull test pages from Google.' },
-    { when: 'WEEKS 1-3', title: `ONE PAGE PER SERVICE, PER CITY`, detail: `Merge near-duplicate pages. Each ${i.businessType.toLowerCase()} service gets one strong page that names ${city}.` },
-    { when: 'WEEKS 2-4', title: 'ONE NAME EVERYWHERE', detail: `${name}, the same address and the same phone on your website, Google profile and every directory.` },
-    { when: 'MONTH 2', title: 'PROFILE AND SCHEMA', detail: 'Complete every field on your Google profile. Add LocalBusiness schema to your home and contact pages.' },
-    { when: 'MONTH 2 ONWARD', title: `${city.toUpperCase()} AUTHORITY`, detail: `Links from local sites in ${city}: press, business groups, sponsorships. No bought links.` },
-    { when: 'MONTH 3 ONWARD', title: `WIN THE ${city.toUpperCase()} SEARCHES`, detail: 'Track rankings for the searches that book work, and check what Google and AI assistants say about you each month.' },
-  ]
 }
 
 function tracking(i: NarrativeInput): TrackingRow[] {
@@ -253,6 +222,7 @@ export function buildNarrative(raw: NarrativeInput): Narrative {
   const s = stats(i)
   const cards = websiteCards(i)
   const fix = fixToday(i)
+  const urgent = !!phoneMismatch(i) || noSchema(i) || i.findings.length > 0
   const topKw = [...i.keywords].sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0))[0]
   const chips = [
     s.kw ? `${s.kw} SEARCHES CHECKED LIVE` : '',
@@ -275,8 +245,12 @@ export function buildNarrative(raw: NarrativeInput): Narrative {
     websiteHeadline: websiteHeadline(i, cards.length),
     websiteIntro: `We checked ${i.pagesCrawled} page${i.pagesCrawled === 1 ? '' : 's'} on ${i.domain}. Here are the things holding them back, each one checkable.`,
     websiteCards: cards,
-    planIntro: `Clean up the names first. Protect what already wins. Then make ${i.city || 'your area'} see one ${i.businessName || 'business'}.`,
-    plan: plan(i, fix),
+    planIntro: planIntro(i, urgent),
+    plan: buildPlan(i, fix, urgent),
     tracking: tracking(i),
+    profileAdvice: profileAdvice(i),
+    planCloser: planCloser(i),
+    riskNote: riskNote(i),
+    needs: needsFromYou(i),
   }
 }

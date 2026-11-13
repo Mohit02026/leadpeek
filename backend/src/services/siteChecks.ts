@@ -10,7 +10,19 @@ export interface SiteChecks {
   schemaTypes: string[]
   hasLocalBusinessSchema: boolean
   phones: string[]
+  // Optional: reports stored before this check existed don't have it.
+  platform?: string | null
 }
+
+const PLATFORMS: Array<[RegExp, string]> = [
+  [/wp-content|wp-includes/i, 'WordPress'],
+  [/static\.wixstatic\.com|wix-code|X-Wix/i, 'Wix'],
+  [/static1\.squarespace\.com|squarespace-cdn/i, 'Squarespace'],
+  [/cdn\.shopify\.com/i, 'Shopify'],
+  [/assets\.website-files\.com|data-wf-site/i, 'Webflow'],
+]
+
+const platformOf = (html: string): string | null => PLATFORMS.find(([re]) => re.test(html))?.[1] ?? null
 
 const MAX_PAGES = 12
 const MAX_BYTES = 600_000
@@ -58,7 +70,7 @@ function phonesIn(html: string): string[] {
 }
 
 export async function runSiteChecks(host: string, urls: string[]): Promise<SiteChecks> {
-  const checks: SiteChecks = { pagesFetched: 0, schemaTypes: [], hasLocalBusinessSchema: false, phones: [] }
+  const checks: SiteChecks = { pagesFetched: 0, schemaTypes: [], hasLocalBusinessSchema: false, phones: [], platform: null }
   // The crawl often returns www. URLs for a bare domain (and vice versa).
   const bare = (h: string) => h.replace(/^www\./, '')
   const sameHost = urls.filter(u => { try { return bare(new URL(u).hostname) === bare(host) } catch { return false } })
@@ -71,6 +83,7 @@ export async function runSiteChecks(host: string, urls: string[]): Promise<SiteC
     const html = await fetchHtml(url)
     if (!html) continue
     checks.pagesFetched += 1
+    checks.platform ??= platformOf(html)
     schemaTypesIn(html).forEach(t => schema.add(t))
     phonesIn(html).forEach(p => phones.add(p))
   }

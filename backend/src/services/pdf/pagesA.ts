@@ -131,6 +131,6 @@ export function profilePage(r: SeoReportData) {
         fact('CATEGORIES', p.categories.join(', ')), fact('ADDRESS', p.address), fact('PHONE ON GOOGLE', p.phone), fact('WEBSITE ON GOOGLE', p.website.length > 44 ? `${p.website.slice(0, 43)}…` : p.website))),
     h(View, { style: { backgroundColor: C.navy, padding: 14, marginTop: 14 } },
       h(Text, { style: [s.label, { color: '#B9C4D6', marginBottom: 5 }] }, "WHAT WE'D DO"),
-      h(Text, { style: [s.body, { color: C.mutedOnNavy }] }, 'Give the profile the full category set for what you offer. Match the phone and address to your website exactly. Add photos and posts weekly. Ask for a review after every job and reply to every one-star.')),
+      h(Text, { style: [s.body, { color: C.mutedOnNavy }] }, r.narrative.profileAdvice || 'Give the profile the full category set for what you offer. Match the phone and address to your website exactly. Add photos and posts weekly. Ask for a review after every job and reply to every one-star.')),
   ])
 }

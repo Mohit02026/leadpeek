@@ -71,6 +71,11 @@ export interface SeoNarrative {
   planIntro: string
   plan: Array<{ when: string; title: string; detail: string }>
   tracking: Array<{ what: string; today: string; target: string }>
+  // Missing on reports stored before they were added.
+  profileAdvice?: string
+  planCloser?: string
+  riskNote?: string
+  needs?: string
 }
 
 export interface SeoReportData {

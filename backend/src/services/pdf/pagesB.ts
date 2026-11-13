@@ -66,7 +66,7 @@ function step(p: SeoReportData['narrative']['plan'][number], i: number) {
 
 export function planPage(r: SeoReportData) {
   const n = r.narrative
-  return pageOf(NAVY_SHELL, "We don't touch what already wins. If it ain't broke, don't fix it.", [
+  return pageOf(NAVY_SHELL, n.planCloser || "We don't touch what already wins. If it ain't broke, don't fix it.", [
     heading(NAVY_SHELL, 'The plan', ['IN THE RIGHT ORDER.', "THAT'S THE WHOLE TRICK."]),
     h(Text, { style: [s.body, { color: '#C9D2E0', width: 400, marginBottom: 18, fontSize: 10 }] }, n.planIntro),
     h(View, null,
@@ -75,10 +75,11 @@ export function planPage(r: SeoReportData) {
   ])
 }
 
-const WORK = [
+const workBoxes = (r: SeoReportData): string[][] => [
   ['MONTH-TO-MONTH', "No long-term contract. If we don't move your rankings, you leave."],
   ['NO FAIRY TALES', 'Anyone who guarantees you #1 on Google is lying. We guarantee the work and full visibility into it.'],
-  ['NOTHING THAT RISKS YOU', 'No bought links, no directory blasts, no fake reviews.'],
+  ['NOTHING THAT RISKS YOU', r.narrative.riskNote || 'No bought links, no directory blasts, no fake reviews.'],
+  ['WHAT WE NEED FROM YOU', r.narrative.needs || 'Manager access to your Google profile, a login to your website and a 30-minute kickoff.'],
 ]
 
 export function trackingPage(r: SeoReportData) {
@@ -91,7 +92,7 @@ export function trackingPage(r: SeoReportData) {
     h(View, { style: { flexDirection: 'row', paddingBottom: 5, borderBottomWidth: 0.8, borderBottomColor: C.border } }, col(170, 'WHAT WE TRACK', true), col(170, 'TODAY', true), col(120, 'TARGET', true)),
     ...rows,
     h(View, { style: { flexDirection: 'row', gap: 10, marginTop: 22 } },
-      ...WORK.map(([t, d]) => h(View, { key: t, style: { flex: 1, backgroundColor: C.white, borderWidth: 0.6, borderColor: C.border, padding: 11 } },
+      ...workBoxes(r).map(([t, d]) => h(View, { key: t, style: { flex: 1, backgroundColor: C.white, borderWidth: 0.6, borderColor: C.border, padding: 11 } },
         h(Text, { style: [s.label, { marginBottom: 4 }] }, t), h(Text, { style: [s.body, { color: C.mutedOnPale, fontSize: 8 }] }, d)))),
   ])
 }
