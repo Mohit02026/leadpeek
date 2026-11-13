@@ -27,6 +27,8 @@ function tokenValues(d: PageData): Record<string, string> {
     business_name: d.business_name, phone: d.phone, phone_href: d.phone.replace(/[^\d+]/g, ''),
     city: d.city, state: d.state, location: [d.city, d.state].filter(Boolean).join(', '), category: d.category,
     address: d.extras?.address ?? '', rating: d.extras?.rating ?? '', review_count: d.extras?.review_count ?? '',
+    hero_image: d.extras?.hero_image ?? '', hero_image_alt: d.extras?.hero_image_alt ?? '', image_2: d.extras?.image_2 ?? '',
+    image_2_alt: d.extras?.image_2_alt ?? '', image_3: d.extras?.image_3 ?? '', image_3_alt: d.extras?.image_3_alt ?? '',
     tagline: d.tagline, hero_headline: d.hero.headline, hero_subheadline: d.hero.subheadline, hero_cta: d.hero.cta,
     concept_label: `Redesign concept by Exchange Four for ${d.business_name}. Not the live site.`,
     year: String(new Date().getFullYear()),

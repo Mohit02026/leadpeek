@@ -10,11 +10,17 @@ export interface EvalResult { id: string; ok: boolean; detail: string }
 const count = (html: string, re: RegExp) => (html.match(re) ?? []).length
 const px = (v: string): number => (/rem|em/.test(v) ? parseFloat(v) * 16 : parseFloat(v))
 
+// Pages built on a design system write font-size: var(--f7). Resolve it to the
+// first value the variable is given.
+function resolveVars(html: string, value: string): string {
+  return value.replace(/var\(\s*(--[\w-]+)\s*\)/g, (_m, name: string) => new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(html)?.[1].trim() ?? '')
+}
+
 function heroFontPx(html: string): number {
   const rule = /(?:^|[}\s])[^{}]*h1[^{}]*\{([^}]*)\}/gi
   let best = 0
   for (const m of html.matchAll(rule)) {
-    const size = /font-size:\s*([^;]+);/.exec(m[1])?.[1] ?? ''
+    const size = resolveVars(html, /font-size:\s*([^;]+);/.exec(m[1])?.[1] ?? '')
     const nums = [...size.matchAll(/([\d.]+)(rem|em|px)/g)].map(n => px(n[0]))
     if (nums.length) best = Math.max(best, ...nums)
   }
@@ -22,7 +28,8 @@ function heroFontPx(html: string): number {
 }
 
 function bodyFontPx(html: string): number {
-  const size = /body\s*\{[^}]*font-size:\s*([\d.]+(?:rem|em|px))/i.exec(html)?.[1]
+  const raw = /body\s*\{[^}]*font-size:\s*([^;]+);/i.exec(html)?.[1] ?? ''
+  const size = /([\d.]+(?:rem|em|px))/.exec(resolveVars(html, raw))?.[1]
   return size ? px(size) : 16
 }
 

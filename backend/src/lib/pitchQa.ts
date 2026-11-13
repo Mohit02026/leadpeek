@@ -106,9 +106,17 @@ const a11y: Rule = (html) => {
   return ok('Accessibility basics', !missing.length, `Missing: ${missing.join(', ')}`)
 }
 
+// When the client has real photos, the page must use them. Every <img> takes its
+// address from a token, so a page can never carry a stock or third-party URL.
+const photography: Rule = (html, _t, f) => {
+  const bad = [...html.matchAll(/<img[^>]*\ssrc=["']([^"']*)["']/gi)].filter(m => !/^\{\{\s*(hero_image|image_2|image_3)\s*\}\}$/.test(m[1])).length
+  const usesHero = /\{\{\s*hero_image\s*\}\}/.test(html)
+  return ok('Uses the client photos, from tokens only', bad === 0 && (!f.hero || usesHero), bad ? 'Every <img src> must be {{hero_image}}, {{image_2}} or {{image_3}}' : 'The brief has a hero photo: use {{hero_image}} for the hero')
+}
+
 const size: Rule = (html) => ok('File size', Buffer.byteLength(html) <= MAX_BYTES, `Over ${MAX_BYTES / 1000}KB`)
 
-const RULES: Rule[] = [structure, h1, phones, schema, label, tokens, reusable, invented, copy, quotes, external, fonts, a11y, size]
+const RULES: Rule[] = [structure, h1, phones, schema, label, tokens, reusable, invented, copy, quotes, external, photography, fonts, a11y, size]
 
 export function runQa(html: string, facts: SeoFacts): Check[] {
   const text = visibleText(html)

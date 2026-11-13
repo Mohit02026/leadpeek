@@ -1,5 +1,7 @@
 import dns from 'node:dns/promises'
 import net from 'node:net'
+import { addImages, extractImages, imageSize, rankImages } from '../lib/siteImages'
+import type { ImageAsset, ImageMap } from '../lib/siteImages'
 
 // Checks OpenSEO's audit doesn't cover: business schema and which phone
 // numbers the site shows. This fetches pages itself, so it is restricted to
@@ -10,8 +12,9 @@ export interface SiteChecks {
   schemaTypes: string[]
   hasLocalBusinessSchema: boolean
   phones: string[]
-  // Optional: reports stored before this check existed don't have it.
+  // Optional: reports stored before these checks existed don't have them.
   platform?: string | null
+  images?: ImageAsset[]
 }
 
 const PLATFORMS: Array<[RegExp, string]> = [
@@ -69,7 +72,50 @@ function phonesIn(html: string): string[] {
     .map(m => `(${m[1]}) ${m[2]}-${m[3]}`)
 }
 
-export async function runSiteChecks(host: string, urls: string[]): Promise<SiteChecks> {
+// Words every business in a trade shares. They say what the business does, not
+// who it is, so they must not count as the brand when matching photos.
+const GENERIC_WORDS = new Set([
+  'and', 'the', 'inc', 'llc', 'ltd', 'co', 'company', 'services', 'service', 'group', 'solutions', 'pro', 'pros',
+  'plumber', 'plumbers', 'plumbing', 'electric', 'electrician', 'hvac', 'heating', 'cooling', 'roofing', 'roofer', 'cleaning',
+  'dental', 'dentist', 'law', 'legal', 'salon', 'spa', 'medspa', 'repair', 'contractor', 'contractors', 'landscaping', 'painting',
+  'pest', 'control', 'auto', 'studio', 'clinic', 'care', 'training', 'drain', 'drains', 'home', 'homes',
+])
+
+const PROBE_COUNT = 10
+const MAX_IMAGES = 16
+const PROBE_BYTES = 65_535
+
+// Asks for the first 64KB of an image: enough to read its real size and to
+// confirm it exists and is an image. Never follows a redirect off the site.
+async function probeImage(a: ImageAsset): Promise<ImageAsset | null> {
+  try {
+    const res = await fetch(a.url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Range: `bytes=0-${PROBE_BYTES}`, 'User-Agent': 'Mozilla/5.0 (compatible; SiteAudit/1.0)' } })
+    if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return null
+    const total = Number(/\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1] ?? res.headers.get('content-length')) || null
+    const size = imageSize(Buffer.from(await res.arrayBuffer()))
+    return { ...a, width: size?.width ?? a.width, height: size?.height ?? a.height, bytes: total }
+  } catch {
+    return null
+  }
+}
+
+// Probes the best candidates, writes the real sizes back, and keeps only images
+// that answered. Ranking runs again afterwards because page markup often omits
+// the dimensions that decide which photo is the best hero.
+async function confirmImages(map: ImageMap, home: string, brand: string[]): Promise<ImageAsset[]> {
+  const candidates = rankImages(map, home, brand).slice(0, PROBE_COUNT)
+  const alive = new Set<string>()
+  for (const probed of await Promise.all(candidates.map(probeImage))) {
+    const hit = probed ? map.get(probed.url) : undefined
+    if (!probed || !hit) continue
+    hit.asset = { ...hit.asset, width: probed.width, height: probed.height, bytes: probed.bytes }
+    alive.add(probed.url)
+  }
+  return rankImages(map, home, brand).filter(a => alive.has(a.url)).slice(0, MAX_IMAGES)
+}
+
+// brandName helps tell the client's own photos from stock: their name in the alt text.
+export async function runSiteChecks(host: string, urls: string[], brandName = ''): Promise<SiteChecks> {
   const checks: SiteChecks = { pagesFetched: 0, schemaTypes: [], hasLocalBusinessSchema: false, phones: [], platform: null }
   // The crawl often returns www. URLs for a bare domain (and vice versa).
   const bare = (h: string) => h.replace(/^www\./, '')
@@ -79,6 +125,7 @@ export async function runSiteChecks(host: string, urls: string[]): Promise<SiteC
 
   const schema = new Set<string>()
   const phones = new Set<string>()
+  const images: ImageMap = new Map()
   for (const url of sameHost.slice(0, MAX_PAGES)) {
     const html = await fetchHtml(url)
     if (!html) continue
@@ -86,9 +133,12 @@ export async function runSiteChecks(host: string, urls: string[]): Promise<SiteC
     checks.platform ??= platformOf(html)
     schemaTypesIn(html).forEach(t => schema.add(t))
     phonesIn(html).forEach(p => phones.add(p))
+    addImages(images, extractImages(html, url), url, host)
   }
   checks.schemaTypes = [...schema]
   checks.hasLocalBusinessSchema = checks.schemaTypes.some(t => LOCAL_TYPE.test(t))
   checks.phones = [...phones].slice(0, 12)
+  const brand = brandName.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !GENERIC_WORDS.has(w))
+  checks.images = await confirmImages(images, sameHost[0], brand)
   return checks
 }

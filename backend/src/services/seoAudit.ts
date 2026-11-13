@@ -102,7 +102,7 @@ async function gatherCrawl(id: string, session: OpenSeoSession, projectId: strin
   const pages = await attempt(() => session.call('get_audit_pages', { projectId, auditId, limit: 200 }))
   const urls = pages.ok ? parsePages(pages.text ?? '').map(p => p.url) : []
   await setProgress(id, 'site')
-  const site = await attempt(async () => JSON.stringify(await runSiteChecks(new URL(row.target_url).hostname, urls)))
+  const site = await attempt(async () => JSON.stringify(await runSiteChecks(new URL(row.target_url).hostname, urls, row.business_name ?? '')))
   return { status, issues, pages, site }
 }
 

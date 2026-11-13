@@ -1,4 +1,6 @@
 import type { SeoReportData } from './seoReport'
+import type { ImageAsset } from './siteImages'
+import { distinctPhotos, isStock, pickHero } from './siteImages'
 import { fmt, groupFindings, joinList, noSchema, phoneMismatch, profileSiteMismatch, shortPath } from './seoSignals'
 
 // Facts and the SEO Gap Ledger, in the shape the pitch-page designer skill
@@ -14,6 +16,10 @@ export interface SeoFacts {
   nap: { name: string; address: string; phone: string; website: string; categories: string[]; claimed: boolean; rating: number | null; reviews: number | null } | null
   site: { phones: string[]; platform: string | null; schemaTypes: string[]; pagesChecked: number }
   priorityKeywords: Array<{ keyword: string; volume: number | null; mapPosition: number | null; organicRank: number | null; winners: string[] }>
+  // The client's own photos found on their site, best first. Stock and other
+  // companies' files are already excluded. Linked, never copied.
+  images: ImageAsset[]
+  hero: ImageAsset | null
   protect: string[]
   ledger: LedgerRow[]
   baseline: string[]
@@ -84,6 +90,10 @@ function keywordRows(r: SeoReportData): Draft[] {
     .map(k => ({ finding: `Not on page one for "${k.keyword}"`, evidence: `${fmt(k.volume ?? 0)} searches a month; ${k.winners[0] ? `${k.winners[0]} wins today` : 'rivals win today'}`, scope: 'On-page' as const, fix: `Use "${k.keyword}" naturally in the H1 and heading outline`, where: 'H1, H2s, title' }))
 }
 
+function ownImages(r: SeoReportData): ImageAsset[] {
+  return distinctPhotos((r.site?.images ?? []).filter(i => !isStock(i) && i.score > 0)).slice(0, 8)
+}
+
 function protectList(r: SeoReportData): string[] {
   const out = r.ranked.filter(k => k.rank <= 10).map(k => `Ranks #${k.rank} for "${k.keyword}" (${fmt(k.volume)} a month): keep that page and wording`)
   for (const k of r.keywords) {
@@ -116,6 +126,8 @@ export function buildFacts(stored: SeoReportData): SeoFacts {
     nap: p ? { name: p.title, address: p.address, phone: p.phone, website: p.website, categories: p.categories, claimed: p.claimed, rating: p.rating, reviews: p.reviews } : null,
     site: { phones: r.site?.phones ?? [], platform: r.site?.platform ?? null, schemaTypes: r.site?.schemaTypes ?? [], pagesChecked: r.site?.pagesFetched ?? 0 },
     priorityKeywords: [...r.keywords].sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0)),
+    images: ownImages(r),
+    hero: pickHero(ownImages(r)),
     protect: protectList(r),
     ledger: drafts.map((d, i) => ({ id: i + 1, ...d })),
     baseline: baselineList(r),

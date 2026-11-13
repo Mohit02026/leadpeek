@@ -6,6 +6,8 @@ import { generatePageContent } from '../lib/content'
 import { sendPreviewEmail } from '../services/email'
 import { CATEGORY_TO_TEMPLATE } from '../lib/templates'
 import { getPublicOrigin } from '../lib/publicOrigin'
+import { distinctPhotos, isStock, pickHero } from '../lib/siteImages'
+import type { ImageAsset } from '../lib/siteImages'
 
 const router = Router()
 router.use(requireAuth)
@@ -44,12 +46,28 @@ type LeadRow = {
 // Facts a template may show when the lead has them (AI-written HTML templates
 // fill {{address}}, {{rating}}, {{review_count}} from here; missing ones are
 // simply left out of the page).
-function leadExtras(lead: LeadRow): Record<string, string> {
+async function leadExtras(lead: LeadRow): Promise<Record<string, string>> {
   const extras: Record<string, string> = {}
   if (lead.address) extras.address = lead.address
   if (lead.rating !== null && Number.isFinite(Number(lead.rating))) extras.rating = Number(lead.rating).toFixed(1)
   if (lead.review_count) extras.review_count = String(lead.review_count)
+  Object.assign(extras, await photoExtras(lead.id))
   return extras
+}
+
+// The client's own photos, found on their site by the SEO report that made this
+// lead: the best landscape one is the hero, the next two are supporting images.
+async function photoExtras(leadId: string): Promise<Record<string, string>> {
+  const { rows } = await pool.query(
+    `SELECT report->'site'->'images' AS images FROM seo_reports WHERE lead_id=$1 AND report IS NOT NULL ORDER BY created_at DESC LIMIT 1`, [leadId])
+  const images = (rows[0]?.images ?? []) as ImageAsset[]
+  const own = distinctPhotos(images.filter(i => !isStock(i) && i.score > 0))
+  const hero = pickHero(own)
+  const rest = own.filter(i => i.url !== hero?.url).slice(0, 2)
+  const out: Record<string, string> = {}
+  if (hero) { out.hero_image = hero.url; out.hero_image_alt = hero.alt }
+  rest.forEach((img, n) => { out[`image_${n + 2}`] = img.url; out[`image_${n + 2}_alt`] = img.alt })
+  return out
 }
 
 // The editor lets a caller manually pick any of the 42 business types for a
@@ -83,7 +101,7 @@ router.get('/:leadId/preview', requireAdmin, async (req: AuthRequest, res) => {
       templateSlug, variant,
       lead.business_name, lead.phone ?? '', lead.city ?? '', lead.state ?? '', category
     )
-    res.json({ ...content, extras: leadExtras(lead) })
+    res.json({ ...content, extras: await leadExtras(lead) })
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed' })
   }
@@ -118,7 +136,7 @@ router.post('/:leadId', requireAdmin, async (req: AuthRequest, res) => {
       ...base,
       ...(contentOverrides?.tagline ? { tagline: contentOverrides.tagline } : {}),
       ...(templateId ? { template_id: templateId } : {}),
-      extras: leadExtras(lead),
+      extras: await leadExtras(lead),
       hero: { ...base.hero, ...contentOverrides?.hero },
       services: contentOverrides?.services ?? base.services,
     }
