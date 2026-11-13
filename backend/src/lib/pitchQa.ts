@@ -6,7 +6,9 @@ import { TOKENS, TOKEN_RE } from './pitchTokens'
 // in (so the design stays reusable) and the skill's hard accessibility and
 // AI-tell rules. Looks and taste stay with the user's visual sign-off.
 
-export interface Check { rule: string; ok: boolean; detail?: string }
+// 'qa' checks decide whether a page may be saved. 'quality' checks score it
+// against the design rubric and are advisory: they never block, they flag.
+export interface Check { rule: string; ok: boolean; detail?: string; kind?: 'qa' | 'quality'; must?: boolean }
 type Rule = (html: string, text: string, facts: SeoFacts) => Check
 
 const MAX_BYTES = 90_000
@@ -113,7 +115,7 @@ export function runQa(html: string, facts: SeoFacts): Check[] {
   return RULES.map(rule => rule(html, text, facts))
 }
 
-export const failures = (checks: Check[]): string[] => checks.filter(c => !c.ok).map(c => `${c.rule}: ${c.detail ?? 'failed'}`)
+export const failures = (checks: Check[]): string[] => checks.filter(c => !c.ok && c.kind !== 'quality').map(c => `${c.rule}: ${c.detail ?? 'failed'}`)
 
 export interface TemplateMeta { name: string; description: string; swatches: string[] }
 

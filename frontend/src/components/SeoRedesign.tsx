@@ -8,7 +8,7 @@ interface PitchRow {
   status: 'generating' | 'done' | 'failed'
   provider: 'anthropic' | 'file'
   attempts: number
-  checks: Array<{ rule: string; ok: boolean; detail?: string }>
+  checks: Array<{ rule: string; ok: boolean; detail?: string; kind?: 'qa' | 'quality'; must?: boolean }>
   error: string | null
   html_template_id: string | null
 }
@@ -64,7 +64,11 @@ export default function SeoRedesign({ report }: { report: SeoReportDetail }) {
     }
   }
 
-  const failedChecks = (latest?.checks ?? []).filter(c => !c.ok)
+  const checks = latest?.checks ?? []
+  const qa = checks.filter(c => c.kind !== 'quality')
+  const quality = checks.filter(c => c.kind === 'quality')
+  const mustFails = quality.filter(c => !c.ok && c.must)
+  const failedChecks = qa.filter(c => !c.ok)
 
   return (
     <div>
@@ -80,10 +84,21 @@ export default function SeoRedesign({ report }: { report: SeoReportDetail }) {
       </button>
       {generating && <p className="mt-2 text-xs text-slate-500">Attempt {Math.max(latest.attempts, 1)}. This takes a few minutes.</p>}
       {latest?.status === 'done' && latest.html_template_id && (
-        <div className="mt-3 flex items-center gap-3 rounded-lg bg-emerald-50 px-3 py-2">
-          <span className="flex-1 text-xs text-emerald-800">Saved under "AI-generated templates" in the template editor. All {latest.checks.length} checks passed.</span>
-          <button onClick={() => useDesign(latest.html_template_id as string)} disabled={busy}
-            className="text-xs font-semibold text-[#0369A1] hover:underline disabled:opacity-50">Preview and deploy</button>
+        <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2">
+          <div className="flex items-center gap-3">
+            <span className="flex-1 text-xs text-emerald-800">Saved under "AI-generated templates" in the template editor. Safety checks: {qa.length} of {qa.length} passed.</span>
+            <button onClick={() => useDesign(latest.html_template_id as string)} disabled={busy}
+              className="text-xs font-semibold text-[#0369A1] hover:underline disabled:opacity-50">Preview and deploy</button>
+          </div>
+          {quality.length > 0 && (
+            <div className={`mt-2 rounded-md px-2 py-1.5 text-xs ${mustFails.length ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>
+              <p className="font-semibold">
+                Design quality: {quality.filter(c => c.ok).length} of {quality.length} criteria met.
+                {mustFails.length ? ` ${mustFails.length} must-have ${mustFails.length === 1 ? 'criterion' : 'criteria'} missed, so it needs review before it goes to a client.` : ' Still needs your visual sign-off.'}
+              </p>
+              {mustFails.map(c => <p key={c.rule} className="mt-0.5">{c.rule}: {c.detail}</p>)}
+            </div>
+          )}
         </div>
       )}
       {latest?.status === 'failed' && (

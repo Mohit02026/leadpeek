@@ -2,6 +2,8 @@ import pool from '../db/client'
 import { getProvider } from '../ai/provider'
 import { SYSTEM_PROMPT, buildBrief } from '../ai/pitchPrompt'
 import { buildFacts } from '../lib/seoFacts'
+import { RUBRIC } from '../ai/pitchRubric'
+import { evalStatic } from '../lib/pitchEval'
 import { extractHtml, failures, parseMeta, runQa } from '../lib/pitchQa'
 import type { Check } from '../lib/pitchQa'
 import type { SeoReportData } from '../lib/seoReport'
@@ -9,6 +11,16 @@ import type { SeoReportData } from '../lib/seoReport'
 // Writes the page with the configured AI engine, checks it, and on a pass saves
 // it as a reusable template. A failed check is fed back once so the engine can
 // repair it; after that the attempt is marked failed with the checks attached.
+
+// Design-rubric score. Advisory: a low score flags the template for review but
+// never stops it being saved. Rendered checks (contrast, tap size) need a browser
+// and run through scripts/evalPitch.ts instead.
+function qualityChecks(html: string): Check[] {
+  return evalStatic(html).map(r => {
+    const c = RUBRIC.find(x => x.id === r.id)
+    return { rule: c?.title ?? r.id, ok: r.ok, detail: r.detail, kind: 'quality' as const, must: c?.must ?? false }
+  })
+}
 
 const MAX_ATTEMPTS = 2
 const MAX_TOKENS = 12_000
@@ -43,7 +55,7 @@ export async function runPitch(id: string, reportId: string, report: SeoReportDa
       const html = extractHtml(raw)
       checks = html ? runQa(html, facts) : [{ rule: 'Returned one HTML document', ok: false, detail: 'No complete <!doctype html> ... </html> found' }]
       repair = failures(checks)
-      if (html && !repair.length) { await saveTemplate(id, reportId, report.businessType, html, checks); return }
+      if (html && !repair.length) { await saveTemplate(id, reportId, report.businessType, html, [...checks, ...qualityChecks(html)]); return }
       await pool.query('UPDATE pitch_pages SET checks=$2 WHERE id=$1', [id, JSON.stringify(checks)])
     }
     await fail(id, `Did not pass the checks after ${MAX_ATTEMPTS} attempts`, checks)
