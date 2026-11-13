@@ -100,6 +100,17 @@ export default function TemplateEditor() {
     setSelected(tpls[1])
   }
 
+  // Opened from the SEO Reports page with ?type=Plumber: pre-fill the business
+  // type so the design picker is ready for that business. Other entry points
+  // pass nothing and keep starting empty, as before.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('type')?.toLowerCase()
+    const match = INDUSTRY_GROUPS.flatMap(g => g.types).find(t => t.toLowerCase() === wanted)
+    if (match) handleTypeChange(match)
+    // Runs once on mount; handleTypeChange only sets local state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // General templates apply regardless of the lead's own business type — only
   // auto-fill "Business Type" (needed for copy generation) if nothing's
   // already chosen, so it never clobbers an intentional existing pick.

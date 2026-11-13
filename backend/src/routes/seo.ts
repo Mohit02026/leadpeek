@@ -51,7 +51,40 @@ function makeSlug(domain: string, version: number): string {
   return `${base}-v${version}-${crypto.randomBytes(3).toString('hex')}`
 }
 
-const LIST_COLUMNS = 'id, domain, version, business_type, status, error, template_id, slug, created_at, completed_at'
+const LIST_COLUMNS = 'id, domain, version, business_type, status, error, template_id, slug, lead_id, progress, created_at, completed_at'
+
+interface LeadSource {
+  domain: string
+  target_url: string
+  business_type: string
+  business_name: string | null
+  city: string | null
+  lead_id: string | null
+  report: SeoReportData | null
+}
+
+// "Austin, TX" -> city + state; falls back to the Google profile's address.
+function placeOf(row: LeadSource): { city: string | null; state: string | null; zip: string | null } {
+  const [city, state] = (row.city ?? '').split(',').map(s => s.trim())
+  const address = /,\s*([^,]+),\s*([A-Z]{2})\s*(\d{5})?\s*$/.exec(row.report?.profile?.address ?? '')
+  return {
+    city: city || address?.[1] || null,
+    state: /^[A-Za-z]{2}$/.test(state ?? '') ? state.toUpperCase() : address?.[2] ?? null,
+    zip: address?.[3] ?? null,
+  }
+}
+
+async function createLeadFor(row: LeadSource): Promise<string> {
+  const profile = row.report?.profile
+  const place = placeOf(row)
+  const { rows } = await pool.query(
+    `INSERT INTO leads (business_name, phone, address, city, state, zip, category, rating, review_count, has_website, website_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10) RETURNING id`,
+    [row.business_name || row.domain, profile?.phone || null, profile?.address || null, place.city, place.state, place.zip,
+      row.business_type, profile?.rating ?? null, profile?.reviews ?? null, row.target_url]
+  )
+  return rows[0].id as string
+}
 
 export const seoRouter = Router()
 seoRouter.use(requireAuth, requireAdmin)
@@ -95,6 +128,24 @@ seoRouter.get('/:id', async (req, res) => {
     res.json({ ...rows[0], previewUrl: rows[0].slug ? `${getPublicOrigin()}/seo/${rows[0].slug}` : null })
   } catch {
     res.status(500).json({ error: 'Database error' })
+  }
+})
+
+// Turns the report's business into a lead (once) so the normal template editor
+// and deploy pipeline can be used for it. Safe to call repeatedly.
+seoRouter.post('/:id/lead', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT domain, target_url, business_type, business_name, city, lead_id, report FROM seo_reports WHERE id=$1', [req.params.id])
+    const row = rows[0] as LeadSource | undefined
+    if (!row) { res.status(404).json({ error: 'Report not found' }); return }
+    if (row.lead_id) { res.json({ leadId: row.lead_id }); return }
+
+    const leadId = await createLeadFor(row)
+    await pool.query('UPDATE seo_reports SET lead_id=$2 WHERE id=$1', [req.params.id, leadId])
+    res.status(201).json({ leadId })
+  } catch {
+    res.status(500).json({ error: 'Could not create the lead' })
   }
 })
 

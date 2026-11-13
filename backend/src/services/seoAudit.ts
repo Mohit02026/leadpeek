@@ -56,17 +56,25 @@ export function pickKeywords(row: Pick<ReportRow, 'keywords' | 'business_type' |
   return [...new Set([...row.keywords.map(k => k.toLowerCase()), ...auto])].slice(0, MAX_KEYWORDS)
 }
 
-async function waitForAudit(session: OpenSeoSession, projectId: string, auditId: string): Promise<SectionResult> {
+// Best effort: a failed progress write must never fail the report itself.
+async function setProgress(id: string, stage: string): Promise<void> {
+  await pool.query('UPDATE seo_reports SET progress=$2 WHERE id=$1', [id, stage]).catch(() => undefined)
+}
+
+async function waitForAudit(id: string, session: OpenSeoSession, projectId: string, auditId: string): Promise<SectionResult> {
   const deadline = Date.now() + POLL_LIMIT_MS
   while (Date.now() < deadline) {
     const status = await attempt(() => session.call('get_audit_status', { projectId, auditId }))
+    const pages = /(\d+)\/(\d+) pages/.exec(status.text ?? '')
+    await setProgress(id, pages ? `crawl:${pages[1]}/${pages[2]}` : 'crawl')
     if (!status.ok || /completed|failed/i.test(status.text ?? '')) return status
     await sleep(POLL_MS)
   }
   return { ok: false, error: 'Crawl did not finish in time' }
 }
 
-async function gatherSearchData(session: OpenSeoSession, projectId: string, row: ReportRow): Promise<Record<string, SectionResult>> {
+async function gatherSearchData(id: string, session: OpenSeoSession, projectId: string, row: ReportRow): Promise<Record<string, SectionResult>> {
+  await setProgress(id, 'rankings')
   const keywords = pickKeywords(row)
   const sections: Record<string, SectionResult> = {}
   let location: Location | null = null
@@ -77,6 +85,7 @@ async function gatherSearchData(session: OpenSeoSession, projectId: string, row:
   const queries = keywords.map(keyword => (location ? { keyword, locationName: location.name } : { keyword }))
   sections.serp = await attempt(() => session.call('get_serp_results', { projectId, queries, depth: 20 }))
   sections.metrics = await attempt(() => session.call('get_keyword_metrics', { projectId, keywords, locationCode: 2840, languageCode: 'en' }))
+  await setProgress(id, 'profile')
   sections.backlinks = await attempt(() => session.call('get_backlinks_overview', { projectId, target: row.domain, scope: 'domain', hideSpam: true }))
   sections.ranked = await attempt(() => session.call('get_ranked_keywords', { projectId, target: row.domain, scope: 'domain', limit: 10, sortBy: 'search_volume' }))
   if (row.business_name) {
@@ -87,11 +96,12 @@ async function gatherSearchData(session: OpenSeoSession, projectId: string, row:
   return sections
 }
 
-async function gatherCrawl(session: OpenSeoSession, projectId: string, auditId: string, row: ReportRow): Promise<Record<string, SectionResult>> {
-  const status = await waitForAudit(session, projectId, auditId)
+async function gatherCrawl(id: string, session: OpenSeoSession, projectId: string, auditId: string, row: ReportRow): Promise<Record<string, SectionResult>> {
+  const status = await waitForAudit(id, session, projectId, auditId)
   const issues = await attempt(() => session.call('get_audit_issues', { projectId, auditId, limit: 100 }))
   const pages = await attempt(() => session.call('get_audit_pages', { projectId, auditId, limit: 200 }))
   const urls = pages.ok ? parsePages(pages.text ?? '').map(p => p.url) : []
+  await setProgress(id, 'site')
   const site = await attempt(async () => JSON.stringify(await runSiteChecks(new URL(row.target_url).hostname, urls)))
   return { status, issues, pages, site }
 }
@@ -117,8 +127,9 @@ export async function runSeoReport(id: string): Promise<void> {
     await pool.query('UPDATE seo_reports SET openseo_audit_id=$2 WHERE id=$1', [id, auditId])
 
     // The crawl runs in the background on OpenSEO, so fetch the search data meanwhile.
-    const search = await gatherSearchData(session, projectId, row)
-    const crawl = await gatherCrawl(session, projectId, auditId, row)
+    const search = await gatherSearchData(id, session, projectId, row)
+    const crawl = await gatherCrawl(id, session, projectId, auditId, row)
+    await setProgress(id, 'build')
     const sections = { ...search, ...crawl }
     const report = buildReport({
       domain: row.domain, targetUrl: row.target_url, businessType: row.business_type,

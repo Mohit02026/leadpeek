@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { INDUSTRY_GROUPS } from '../data/templates'
+import SeoRunProgress from '../components/SeoRunProgress'
 import { SEO_TEMPLATES } from '../lib/seoTypes'
 import type { SeoReportDetail, SeoReportRow, SeoStatus } from '../lib/seoTypes'
 
@@ -127,6 +129,36 @@ function PdfSection({ report }: { report: SeoReportDetail }) {
   )
 }
 
+function WebsiteSection({ report }: { report: SeoReportDetail }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function open() {
+    setBusy(true)
+    setError('')
+    try {
+      const { leadId } = await api.post<{ leadId: string }>(`/seo/${report.id}/lead`, {})
+      navigate(`/leads/${leadId}/template?type=${encodeURIComponent(report.business_type)}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <h3 className="text-sm font-semibold text-slate-800 mb-1">Website template</h3>
+      <p className="text-xs text-slate-500 mb-2">Pick a design for this business and deploy it, using the same editor as your leads. Opens with the name, phone and business type already filled in.</p>
+      <button onClick={open} disabled={busy}
+        className="rounded-lg border border-[#0369A1]/30 bg-sky-50 px-4 py-2 text-sm font-semibold text-[#0369A1] hover:bg-sky-100 disabled:opacity-50">
+        {busy ? 'Opening…' : report.lead_id ? 'Open template editor' : 'Choose template'}
+      </button>
+      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+    </div>
+  )
+}
+
 function LandingSection({ report, onChanged }: { report: SeoReportDetail; onChanged: () => void }) {
   const [selected, setSelected] = useState<string | null>(report.template_id)
   const [busy, setBusy] = useState(false)
@@ -186,12 +218,13 @@ function OutputPanel({ report, onChanged }: { report: SeoReportDetail; onChanged
         <h2 className="text-base font-bold text-slate-900">{title}</h2>
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[report.status]}`}>{report.status}</span>
       </div>
-      {report.status === 'running' && <p className="text-sm text-slate-500">Crawling the site and checking rankings… this takes a minute or two.</p>}
+      {report.status === 'running' && <SeoRunProgress progress={report.progress} startedAt={report.created_at} />}
       {report.status === 'failed' && <p className="text-sm text-red-600">{report.error ?? 'The report failed.'}</p>}
       {(report.status === 'complete' || report.status === 'partial') && (
         <div className="space-y-6">
           {report.status === 'partial' && <p className="text-sm text-amber-700">Some checks failed — the report lists them.</p>}
           <PdfSection report={report} />
+          <WebsiteSection report={report} />
           <LandingSection key={report.id} report={report} onChanged={onChanged} />
         </div>
       )}
@@ -249,7 +282,7 @@ export default function SeoReports() {
                 <tr key={r.id} className="border-b border-slate-50 last:border-0">
                   <td className="px-5 py-3 font-medium text-slate-800">{r.domain} <span className="text-slate-400">v{r.version}</span></td>
                   <td className="px-5 py-3 text-slate-500">{r.business_type}</td>
-                  <td className="px-5 py-3"><span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>{r.status}</span></td>
+                  <td className="px-5 py-3"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>{r.status === 'running' && <span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />}{r.status}</span></td>
                   <td className="px-5 py-3 text-slate-400">{fmt(r.created_at)}</td>
                   <td className="px-5 py-3 text-right">
                     <button onClick={() => void loadDetail(r.id)} className="text-xs font-semibold text-[#0369A1] hover:underline">Open</button>

@@ -10,6 +10,8 @@ export interface SeoReportRow {
   error: string | null
   template_id: string | null
   slug: string | null
+  lead_id: string | null
+  progress: string | null
   created_at: string
   completed_at: string | null
 }
