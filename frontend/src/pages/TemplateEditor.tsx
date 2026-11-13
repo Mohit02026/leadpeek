@@ -28,6 +28,30 @@ function fmtDate(iso: string) {
 const INPUT = 'w-full bg-white/[0.04] border border-white/[0.08] rounded-lg px-3 py-2 text-[13px] text-slate-300 placeholder-white/[0.18] focus:outline-none focus:border-sky-600/50 focus:bg-sky-950/20 transition-all duration-150'
 const TEXTAREA = `${INPUT} resize-none leading-relaxed`
 
+function DesignCard({ gt, ai, active, onPick }: { gt: GeneralTemplate; ai: boolean; active: boolean; onPick: (gt: GeneralTemplate) => void }) {
+  const accent = ai
+    ? { on: 'border-violet-400/60 bg-violet-950/20', badge: 'bg-violet-500/20 text-violet-300' }
+    : { on: 'border-rose-500/60 bg-rose-950/20', badge: 'bg-rose-500/20 text-rose-300' }
+  return (
+    <button onClick={() => onPick(gt)}
+      className={`w-full text-left rounded-xl p-3.5 border transition-all duration-150 cursor-pointer ${
+        active ? accent.on : 'border-white/[0.06] hover:border-white/15 bg-white/[0.02] hover:bg-white/[0.04]'
+      }`}>
+      <div className="flex items-center justify-between mb-2.5">
+        <div className="flex gap-1.5">
+          {gt.swatches.map((c, i) => (
+            <div key={i} className="w-4 h-4 rounded-full ring-1 ring-black/20 flex-shrink-0" style={{ backgroundColor: c }} />
+          ))}
+        </div>
+        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${accent.badge}`}>{ai ? 'AI generated' : 'Custom'}</span>
+      </div>
+      <p className="text-[13px] font-semibold text-white/80 leading-none mb-1">{gt.name}</p>
+      <p className="text-[11px] text-white/30 leading-snug">{gt.description}</p>
+      {ai && gt.tags.length > 0 && <p className="text-[10px] text-violet-300/60 mt-1.5">Made for: {gt.tags.join(', ')}</p>}
+    </button>
+  )
+}
+
 function useContainerSize<T extends HTMLElement>() {
   const ref = useRef<T | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -402,29 +426,26 @@ export default function TemplateEditor() {
           {/* General / on-demand templates — one-off custom builds, applied
               regardless of the lead's business type, so a design built for
               one client's specific ask stays reusable instead of getting lost. */}
-          {[...GENERAL_TEMPLATES, ...savedDesigns].length > 0 && (
+          {GENERAL_TEMPLATES.length > 0 && (
             <div className="p-4 border-b border-white/[0.05]">
               <p className="text-[10px] font-bold text-white/25 uppercase tracking-widest mb-3">General / Custom Templates</p>
               <div className="space-y-2">
-                {[...GENERAL_TEMPLATES, ...savedDesigns].map(gt => (
-                  <button key={gt.id} onClick={() => handleSelectGeneral(gt)}
-                    className={`w-full text-left rounded-xl p-3.5 border transition-all duration-150 cursor-pointer ${
-                      selected?.id === gt.id
-                        ? 'border-rose-500/60 bg-rose-950/20'
-                        : 'border-white/[0.06] hover:border-white/15 bg-white/[0.02] hover:bg-white/[0.04]'
-                    }`}>
-                    <div className="flex items-center justify-between mb-2.5">
-                      <div className="flex gap-1.5">
-                        {gt.swatches.map((c, i) => (
-                          <div key={i} className="w-4 h-4 rounded-full ring-1 ring-black/20 flex-shrink-0"
-                            style={{ backgroundColor: c }} />
-                        ))}
-                      </div>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider bg-rose-500/20 text-rose-300">Custom</span>
-                    </div>
-                    <p className="text-[13px] font-semibold text-white/80 leading-none mb-1">{gt.name}</p>
-                    <p className="text-[11px] text-white/30 leading-snug">{gt.description}</p>
-                  </button>
+                {GENERAL_TEMPLATES.map(gt => (
+                  <DesignCard key={gt.id} gt={gt} ai={false} active={selected?.id === gt.id} onPick={handleSelectGeneral} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Designs written by AI from an SEO report. Kept apart and labelled
+              so nobody mistakes them for hand-built templates. */}
+          {savedDesigns.length > 0 && (
+            <div className="p-4 border-b border-white/[0.05]">
+              <p className="text-[10px] font-bold text-violet-300/70 uppercase tracking-widest mb-1">AI-generated templates</p>
+              <p className="text-[11px] text-white/30 leading-snug mb-3">Written by AI from an SEO report. Check the copy and the look before sending one to a client.</p>
+              <div className="space-y-2">
+                {savedDesigns.map(gt => (
+                  <DesignCard key={gt.id} gt={gt} ai active={selected?.id === gt.id} onPick={handleSelectGeneral} />
                 ))}
               </div>
             </div>

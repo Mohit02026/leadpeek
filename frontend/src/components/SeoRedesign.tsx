@@ -81,7 +81,7 @@ export default function SeoRedesign({ report }: { report: SeoReportDetail }) {
       {generating && <p className="mt-2 text-xs text-slate-500">Attempt {Math.max(latest.attempts, 1)}. This takes a few minutes.</p>}
       {latest?.status === 'done' && latest.html_template_id && (
         <div className="mt-3 flex items-center gap-3 rounded-lg bg-emerald-50 px-3 py-2">
-          <span className="flex-1 text-xs text-emerald-800">Saved as a template. All {latest.checks.length} checks passed.</span>
+          <span className="flex-1 text-xs text-emerald-800">Saved under "AI-generated templates" in the template editor. All {latest.checks.length} checks passed.</span>
           <button onClick={() => useDesign(latest.html_template_id as string)} disabled={busy}
             className="text-xs font-semibold text-[#0369A1] hover:underline disabled:opacity-50">Preview and deploy</button>
         </div>
