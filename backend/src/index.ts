@@ -10,6 +10,8 @@ import deployRoutes from './routes/deploy'
 import pagesRoutes from './routes/pages'
 import enrichRoutes from './routes/enrich'
 import { seoRouter, publicSeoRouter } from './routes/seo'
+import { pitchRouter } from './routes/pitch'
+import { htmlTemplatesRouter, htmlTemplateFilesRouter } from './routes/htmlTemplates'
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') })
 
@@ -32,6 +34,9 @@ app.use('/api/pages', pagesRoutes)
 app.use('/api/enrich', enrichRoutes)
 app.use('/api/seo', seoRouter)
 app.use('/api/seo-reports', publicSeoRouter)
+app.use('/api/pitch', pitchRouter)
+app.use('/api/html-templates', htmlTemplatesRouter)
+app.use('/api/html-template-files', htmlTemplateFilesRouter)
 
 // Only serves the built frontend when it's actually bundled alongside the
 // backend (single combined-service deploy). With frontend running as its own

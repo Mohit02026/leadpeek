@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
+import SeoRedesign from '../components/SeoRedesign'
 import { INDUSTRY_GROUPS } from '../data/templates'
 import SeoRunProgress from '../components/SeoRunProgress'
 import { SEO_TEMPLATES } from '../lib/seoTypes'
@@ -189,10 +190,6 @@ function LandingSection({ report, onChanged }: { report: SeoReportDetail; onChan
             <p className="text-xs text-slate-500 mt-0.5">{t.description}</p>
           </button>
         ))}
-        <div className="rounded-xl border border-dashed border-slate-200 p-3 opacity-60">
-          <p className="text-sm font-semibold text-slate-800">AI-generated template</p>
-          <p className="text-xs text-slate-500 mt-0.5">Coming later.</p>
-        </div>
       </div>
       <button onClick={generate} disabled={!selected || busy}
         className="mt-3 rounded-lg bg-[#0369A1] px-4 py-2 text-sm font-semibold text-white hover:bg-[#075985] disabled:opacity-40">
@@ -225,6 +222,7 @@ function OutputPanel({ report, onChanged }: { report: SeoReportDetail; onChanged
           {report.status === 'partial' && <p className="text-sm text-amber-700">Some checks failed — the report lists them.</p>}
           <PdfSection report={report} />
           <WebsiteSection report={report} />
+          <SeoRedesign key={`r-${report.id}`} report={report} />
           <LandingSection key={report.id} report={report} onChanged={onChanged} />
         </div>
       )}

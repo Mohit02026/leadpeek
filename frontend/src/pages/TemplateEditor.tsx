@@ -62,6 +62,7 @@ export default function TemplateEditor() {
   const [fullscreen, setFullscreen] = useState(false)
   const [deployCount, setDeployCount] = useState(0)
   const [versions, setVersions] = useState<DeployedVersion[]>([])
+  const [savedDesigns, setSavedDesigns] = useState<GeneralTemplate[]>([])
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
 
   const loadVersions = useCallback(() => {
@@ -108,6 +109,19 @@ export default function TemplateEditor() {
     const match = INDUSTRY_GROUPS.flatMap(g => g.types).find(t => t.toLowerCase() === wanted)
     if (match) handleTypeChange(match)
     // Runs once on mount; handleTypeChange only sets local state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // AI-written designs saved from SEO reports. Listed beside the general
+  // templates; ?template=html-<id> (from the SEO Reports page) preselects one.
+  useEffect(() => {
+    api.get<GeneralTemplate[]>('/html-templates').then(list => {
+      setSavedDesigns(list)
+      const wanted = new URLSearchParams(window.location.search).get('template')
+      const match = list.find(t => t.id === wanted)
+      if (match) handleSelectGeneral(match)
+    }).catch(() => {})
+    // Runs once on mount; handleSelectGeneral only sets local state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -388,11 +402,11 @@ export default function TemplateEditor() {
           {/* General / on-demand templates — one-off custom builds, applied
               regardless of the lead's business type, so a design built for
               one client's specific ask stays reusable instead of getting lost. */}
-          {GENERAL_TEMPLATES.length > 0 && (
+          {[...GENERAL_TEMPLATES, ...savedDesigns].length > 0 && (
             <div className="p-4 border-b border-white/[0.05]">
               <p className="text-[10px] font-bold text-white/25 uppercase tracking-widest mb-3">General / Custom Templates</p>
               <div className="space-y-2">
-                {GENERAL_TEMPLATES.map(gt => (
+                {[...GENERAL_TEMPLATES, ...savedDesigns].map(gt => (
                   <button key={gt.id} onClick={() => handleSelectGeneral(gt)}
                     className={`w-full text-left rounded-xl p-3.5 border transition-all duration-150 cursor-pointer ${
                       selected?.id === gt.id

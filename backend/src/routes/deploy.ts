@@ -38,6 +38,18 @@ type LeadRow = {
   city: string; state: string; category: string
   template_slug: string | null; preview_url: string | null; page_slug: string | null
   page_slug_base: string | null; deploy_count: number | null
+  address: string | null; rating: string | number | null; review_count: number | null
+}
+
+// Facts a template may show when the lead has them (AI-written HTML templates
+// fill {{address}}, {{rating}}, {{review_count}} from here; missing ones are
+// simply left out of the page).
+function leadExtras(lead: LeadRow): Record<string, string> {
+  const extras: Record<string, string> = {}
+  if (lead.address) extras.address = lead.address
+  if (lead.rating !== null && Number.isFinite(Number(lead.rating))) extras.rating = Number(lead.rating).toFixed(1)
+  if (lead.review_count) extras.review_count = String(lead.review_count)
+  return extras
 }
 
 // The editor lets a caller manually pick any of the 42 business types for a
@@ -71,7 +83,7 @@ router.get('/:leadId/preview', requireAdmin, async (req: AuthRequest, res) => {
       templateSlug, variant,
       lead.business_name, lead.phone ?? '', lead.city ?? '', lead.state ?? '', category
     )
-    res.json(content)
+    res.json({ ...content, extras: leadExtras(lead) })
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed' })
   }
@@ -106,6 +118,7 @@ router.post('/:leadId', requireAdmin, async (req: AuthRequest, res) => {
       ...base,
       ...(contentOverrides?.tagline ? { tagline: contentOverrides.tagline } : {}),
       ...(templateId ? { template_id: templateId } : {}),
+      extras: leadExtras(lead),
       hero: { ...base.hero, ...contentOverrides?.hero },
       services: contentOverrides?.services ?? base.services,
     }

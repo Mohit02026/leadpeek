@@ -1,4 +1,4 @@
-import { Component, Suspense, type ReactNode } from 'react'
+import { Component, Suspense, lazy, type ReactNode } from 'react'
 import { BESPOKE_TEMPLATES } from '../templates'
 
 class TemplateErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { hasError: boolean }> {
@@ -30,9 +30,18 @@ export interface PageData {
   testimonials: string[]
   faq: Array<{ q: string; a: string }>
   published: boolean
+  // Lead facts (address, rating, review_count) shown only by HTML templates.
+  extras?: Record<string, string>
 }
 
+const HtmlTemplate = lazy(() => import('../templates/HtmlTemplate'))
+
 export default function LandingPage({ data }: { data: PageData }) {
+  if (data.template_id?.startsWith('html-')) return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
+      <HtmlTemplate data={data} />
+    </Suspense>
+  )
   if (data.template_id) {
     const Bespoke = BESPOKE_TEMPLATES[data.template_id]
     if (Bespoke) return (
