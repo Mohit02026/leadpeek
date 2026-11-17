@@ -1,0 +1,37 @@
+{
+  "id": "are-na",
+  "name": "Are.na",
+  "url": "https://www.are.na/",
+  "screenshot": "research/pitch-pipeline/references-shots/are-na.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:software-platform", "photographer", "chiropractor", "massage", "electrician"],
+  "moods": ["minimal", "honest", "calm", "technical"],
+  "needsPhotos": false,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 1, "maxWidth": 648, "margin": 396, "gutter": 15 },
+  "type": {
+    "families": ["Areal"],
+    "sizes": [10, 13, 14, 16, 19],
+    "ratio": 1,
+    "weights": [400, 700]
+  },
+  "palette": [
+    { "role": "black page", "hex": "#000000", "share": 0.899 },
+    { "role": "pale lavender-grey (footer, light buttons)", "hex": "#e2dfe9", "share": 0.018 },
+    { "role": "raised black (dark buttons, panels)", "hex": "#1a1a1a", "share": 0.002 },
+    { "role": "off-white text", "hex": "#e5e5e5", "share": 0 },
+    { "role": "grey secondary text", "hex": "#b2b2b2", "share": 0 }
+  ],
+  "radius": { "button": 3, "input": 3, "image": 0, "card": 0, "panel": 14 },
+  "sectionPadding": [65, 212],
+  "hero": {
+    "pattern": "type-only letter: one narrow centred text column on black",
+    "notes": "No hero image and no headline size. A small logo mark top-left and 'Log in' top-right, then a 648px column starting at x=396: 'Are.na is' followed by a lettered list (a. b. c.) at 19px/1.47, a short paragraph with two bold figures, and two small buttons (light and dark). The largest text on the page is the body size: hierarchy comes from bold, lists and spacing, not scale."
+  },
+  "photography": "Almost none: product UI screenshots in rounded panels and a grid of saved blocks (images, quotes, PDFs) as examples; small blurred thumbnails in the editorial strip. Images 8% of sampled area. The structure works with no photos at all.",
+  "rhythm": "Text column -> hairline -> 'How it works' with a large product screenshot and a side list of verbs -> hairline -> 'No ads' text block -> framed grid of example blocks with a sliding tag strip -> text blocks: 'Long-term vision', 'Pricing' (a plain table, not cards), 'API', 'The secret' (numbered list) -> two buttons -> editorial strip -> pale footer. Everything on one black ground; sections separated by 1px rules and space. Measured section padding 65px; larger gaps 120 to 212px.",
+  "navigation": "Practically none: logo mark left, Log in right (1 link in the top bar). Sticky on scroll (measured).",
+  "signatureInteraction": "Restraint; a horizontal strip of topic tags slides across the example grid. 3 animated elements, no scroll library.",
+  "detail": "Tiny 3px corners on buttons and inputs, 14px on the screenshot panel, square images. One family, five sizes between 10 and 19px, weight 400 with 700 for emphasis. Off-white #e5e5e5 text rather than pure white. Pricing as a ruled list with prices right-aligned. Plain, first-person copy ('Our only business is to make Are.na an experience that is worth paying for').",
+  "whyExpensive": "It reads like a well-set letter: one column, one size, generous line-height, no marketing graphics. Black ground with off-white text and hairlines makes plain text feel considered. The honesty of the copy and the absence of stock imagery make it look confident rather than cheap."
+}

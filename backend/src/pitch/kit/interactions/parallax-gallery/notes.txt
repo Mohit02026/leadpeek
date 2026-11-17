@@ -1,0 +1,6 @@
+Slots: section title, up to 9 figures (three per column; fewer works if the columns stay roughly equal). Real photos from the client's own site only; set width, height and alt on each img and the aspect on its figure via --ix-px-ratio (inline). Placeholder images are transparent svgs so the surface colour shows.
+Spectacle: counts against the page's single spectacle budget (with scroll-text-reveal).
+No scrim or caption overlays on the photos.
+Crops use object-fit: cover; check each crop in the QA screenshot so no face or subject is cut.
+Amplitude: --ix-px-amp (80px phones, 110px from 700px). The section pads itself by the same amount and clips with overflow: clip.
+Third column is hidden below 700px.

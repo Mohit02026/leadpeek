@@ -1,5 +1,6 @@
 import { visibleText } from './pitchQa'
 import { TOKEN_RE } from './pitchTokens'
+import type { FactKey } from '../ai/pitchRubric'
 
 // Static half of the eval: measurable richness, craft and AI-tell criteria from
 // ai/pitchRubric.ts. It reads the HTML only. Rendered measurements (overflow,
@@ -33,14 +34,25 @@ function bodyFontPx(html: string): number {
   return size ? px(size) : 16
 }
 
-const sections: (h: string) => EvalResult = h => {
+// Tier-aware minimums (card C7). Tier B and C pages are type-led on thin Facts:
+// hero + services + contact + one more is a full page, and padding the copy with
+// generic advice is worse than a short page. Without a tier the tier A bar holds.
+export type EvalTier = 'A' | 'B' | 'C'
+export interface EvalOptions { tier?: EvalTier }
+const thin = (o: EvalOptions): boolean => o.tier === 'B' || o.tier === 'C'
+export const minSections = (o: EvalOptions = {}): number => (thin(o) ? 4 : 6)
+export const minWords = (o: EvalOptions = {}): number => (thin(o) ? 250 : 350)
+
+type Check = (h: string, available?: readonly FactKey[], opts?: EvalOptions) => EvalResult
+
+const sections: Check = (h, _a, opts = {}) => {
   const n = count(h, /<section\b/gi)
-  return { id: 'sections', ok: n >= 6, detail: `${n} sections` }
+  return { id: 'sections', ok: n >= minSections(opts), detail: `${n} sections (min ${minSections(opts)}${opts.tier ? `, tier ${opts.tier}` : ''})` }
 }
 
-const copy: (h: string) => EvalResult = h => {
+const copy: Check = (h, _a, opts = {}) => {
   const words = visibleText(h).replace(TOKEN_RE, ' ').split(/\s+/).filter(w => /[a-z]{2,}/i.test(w)).length
-  return { id: 'copy', ok: words >= 350, detail: `${words} words of copy outside tokens` }
+  return { id: 'copy', ok: words >= minWords(opts), detail: `${words} words of copy outside tokens (min ${minWords(opts)})` }
 }
 
 const media: (h: string) => EvalResult = h => {
@@ -50,6 +62,8 @@ const media: (h: string) => EvalResult = h => {
   const rest = h.slice(from)
   const second = [...rest.matchAll(/<section\b/gi)][1]?.index ?? 6000
   const hero = rest.slice(0, second)
+  // A drawn SVG made of path/rect/circle/polygon counts as hero media: a type-led
+  // page (no client photos) carries its image as art-directed vector drawing.
   const has = /<(img|video|canvas)\b|<svg\b[\s\S]*?<(path|circle|rect|polygon)/i.test(hero)
   return { id: 'media', ok: has, detail: has ? 'hero has media' : 'hero is type and flat colour only' }
 }
@@ -64,18 +78,30 @@ const interaction: (h: string) => EvalResult = h => {
 // is written out (finished page for one client).
 const hasToken = (h: string, t: string) => new RegExp(`\\{\\{\\s*${t}\\s*\\}\\}`).test(h)
 
-const contentDepth: (h: string) => EvalResult = h => {
+// Finished pages are hand-written, so when a fact list is given (see FACT_KEYS in
+// ai/pitchRubric.ts) services, address and reviews are also found in plain markup.
+const SERVICES_SECTION = /<section\b[^>]*(?:id|class|aria-labelledby)=["'][^"']*service[^"']*["'][\s\S]*?<\/section>/i
+const servicesSection = (h: string): boolean => count(SERVICES_SECTION.exec(h)?.[0] ?? '', /<(li|h3)\b/gi) >= 3
+const cityStateZip = (t: string): boolean => /[A-Z][\w.]+(\s+[\w.]+){0,3},\s*[A-Z][a-z]+(\s+[A-Z][a-z]+)*,\s*[A-Z]{2}\s+\d{5}\b/.test(t)
+const reviewsSection = (h: string): boolean => /<(section|div)\b[^>]*(?:id|class|aria-labelledby)=["'][^"']*review/i.test(h) && /<(blockquote|figure|li)\b/i.test(h)
+
+const contentDepth: (h: string, available?: readonly FactKey[]) => EvalResult = (h, available) => {
   const text = visibleText(h)
-  const facts: Array<[string, boolean]> = [
-    ['services', hasToken(h, 'service_3') || count(h, /<a\b[^>]*class=["'][^"']*\brow\b/gi) >= 4],
+  const aware = available !== undefined
+  const facts: Array<[FactKey, boolean]> = [
+    ['services', hasToken(h, 'service_3') || count(h, /<a\b[^>]*class=["'][^"']*\brow\b/gi) >= 4 || (aware && servicesSection(h))],
     ['rating', hasToken(h, 'rating') || /\b\d\.\d\b[^.]{0,40}(stars?|rating|Google)/i.test(text)],
-    ['reviews', hasToken(h, 'review_count') || /\b\d{2,}\s+(Google\s+)?reviews\b/i.test(text)],
-    ['address', hasToken(h, 'address') || /\b\d{2,5}\s+[A-Z][\w.]*(\s+[\w.]+){0,3},?\s+(Suite|Ste|Unit)?[^.]{0,20}\b[A-Z]{2}\s+\d{5}\b/.test(text)],
+    ['reviews', hasToken(h, 'review_count') || /\b\d{2,}\s+(Google\s+)?reviews\b/i.test(text) || (aware && reviewsSection(h))],
+    ['address', hasToken(h, 'address') || /\b\d{2,5}\s+[A-Z][\w.]*(\s+[\w.]+){0,3},?\s+(Suite|Ste|Unit)?[^.]{0,20}\b[A-Z]{2}\s+\d{5}\b/.test(text) || (aware && cityStateZip(text))],
     ['phone', hasToken(h, 'phone') || /href=["']tel:/i.test(h)],
     ['hours', /\b(mon|monday)\b[^.]{0,40}\b\d{1,2}(:\d\d)?\s*(a\.?m\.?|am|pm|p\.?m\.?)/i.test(text)],
   ]
-  const present = facts.filter(([, ok]) => ok).map(([n]) => n)
-  return { id: 'content-depth', ok: present.length >= 5, detail: `${present.length} of 6 client facts present (${present.join(', ')})` }
+  // Without a list the original rule holds: 5 of all 6. With one, only the facts
+  // the page was given count, and 5 (or all, if fewer) must be shown.
+  const scope = available ? facts.filter(([k]) => available.includes(k)) : facts
+  const present = scope.filter(([, ok]) => ok).map(([n]) => n)
+  const of = aware ? `${scope.length} available` : '6'
+  return { id: 'content-depth', ok: present.length >= Math.min(5, scope.length), detail: `${present.length} of ${of} client facts present (${present.join(', ')})` }
 }
 
 const typeScale: (h: string) => EvalResult = h => {
@@ -143,8 +169,11 @@ const skeleton: (h: string) => EvalResult = h => {
   return { id: 'tell-skeleton', ok: found.length < 2, detail: found.length ? `generic structures: ${found.join(', ')}` : 'no generic card-style structures' }
 }
 
-const STATIC = [sections, copy, media, interaction, contentDepth, typeScale, families, palette, centered, cards, chrome, gradients, skeleton]
+const STATIC: Check[] = [sections, copy, media, interaction, contentDepth, typeScale, families, palette, centered, cards, chrome, gradients, skeleton]
 
-export function evalStatic(html: string): EvalResult[] {
-  return STATIC.map(check => check(html))
+// `available` (optional): the client facts the page was given, see FACT_KEYS in
+// ai/pitchRubric.ts. Only 'content-depth' reads it; without it nothing changes.
+// `opts.tier` (optional): only 'sections' and 'copy' read it; without it nothing changes.
+export function evalStatic(html: string, available?: readonly FactKey[], opts: EvalOptions = {}): EvalResult[] {
+  return STATIC.map(check => check(html, available, opts))
 }

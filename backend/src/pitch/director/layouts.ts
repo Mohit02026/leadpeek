@@ -1,0 +1,78 @@
+import type { DesignBrief, SectionMapRow } from '../types'
+
+// Section layouts start with a code-owned family name, then the concrete
+// detail: "index-list | 12 columns, numbered rows span 2-11, ...". The family
+// is what neighbour, repetition and history checks compare, because free text
+// always differs and so proves nothing about structure.
+
+export const LAYOUT_FAMILIES = {
+  'full-bleed': 'media or a flat colour band from edge to edge, content laid on or inside it',
+  'asymmetric-split': 'two columns of unequal width (5/7, 4/8, 3/9), one side text and one side media or list',
+  'offset-column': 'one narrow text column pushed off-centre on a wide grid, the rest of the width left empty',
+  'centred-column': 'one narrow centred column with short lines',
+  'index-list': 'numbered or labelled full-width rows, one item per row, no boxes',
+  'spec-table': 'label and value rows like a data sheet (hours, areas, contact)',
+  'multi-column-text': 'three or four columns of plain text with no boxes or icons',
+  'mosaic': 'a grid of images of mixed sizes and aspect ratios',
+  'inset-media': 'one inset photo inside the margins with a caption line under it',
+  'sticky-label': 'a sticky label or heading on one side while the content scrolls beside it',
+  'colour-bands': 'stacked full-width bands of different flat colours, one statement each',
+  'strip': 'one horizontal row that scrolls or moves (marquee, film strip)',
+  'oversized-type': 'one word or line set as large as the width allows',
+  'quote-block': 'one large quote with its author, nothing else',
+  'bar': 'a thin full-width bar (header and footer only)',
+  'footer-columns': 'a footer of 2 to 4 short columns (footer only)',
+} as const
+export type LayoutFamily = keyof typeof LAYOUT_FAMILIES
+
+const FAMILY_IDS = Object.keys(LAYOUT_FAMILIES) as LayoutFamily[]
+const EDGE_ONLY: ReadonlySet<string> = new Set(['bar', 'footer-columns'])
+// Families allowed once per page; the C7 trial pages repeated giant words and bands everywhere.
+export const ONCE_PER_PAGE: readonly LayoutFamily[] = ['oversized-type', 'colour-bands', 'full-bleed']
+export const MIN_LAYOUT_DETAIL = 40
+
+export const familyOf = (layout: string | undefined): string => (layout ?? '').split('|')[0].trim().toLowerCase()
+export const isFamily = (s: string): s is LayoutFamily => (FAMILY_IDS as string[]).includes(s)
+
+const isEdge = (s: SectionMapRow): boolean => s.kind === 'header' || s.kind === 'footer'
+export const bodySections = (b: DesignBrief): SectionMapRow[] => b.sections.filter(s => !isEdge(s))
+
+// The section-structure signature: layout families of the body sections, in order.
+export const layoutSignature = (b: DesignBrief): string[] => bodySections(b).map(s => familyOf(s.layout))
+
+function rowProblems(s: SectionMapRow): string[] {
+  const fam = familyOf(s.layout)
+  if (!s.layout) return [`section "${s.id}" has no layout; write "family | concrete detail"`]
+  if (!isFamily(fam)) return [`section "${s.id}" layout family "${fam}" is not one of: ${FAMILY_IDS.join(', ')}`]
+  const out: string[] = []
+  if (EDGE_ONLY.has(fam) && !isEdge(s)) out.push(`section "${s.id}" uses "${fam}", which is for the header or footer only`)
+  const detail = (s.layout.split('|')[1] ?? '').trim()
+  if (detail.length < MIN_LAYOUT_DETAIL) out.push(`section "${s.id}" layout detail is too thin; name columns, alignment, density and what sits where (${MIN_LAYOUT_DETAIL}+ characters after "|")`)
+  return out
+}
+
+function neighbourProblems(body: SectionMapRow[]): string[] {
+  const out: string[] = []
+  for (let i = 1; i < body.length; i++) {
+    const a = familyOf(body[i - 1].layout), b = familyOf(body[i].layout)
+    if (a && a === b) out.push(`sections "${body[i - 1].id}" and "${body[i].id}" are neighbours with the same layout family "${a}"; change one`)
+  }
+  for (const fam of ONCE_PER_PAGE) {
+    const n = body.filter(s => familyOf(s.layout) === fam).length
+    if (n > 1) out.push(`layout family "${fam}" is used ${n} times; at most once per page`)
+  }
+  return out
+}
+
+export function layoutProblems(b: DesignBrief): string[] {
+  return [...b.sections.flatMap(rowProblems), ...neighbourProblems(bodySections(b))]
+}
+
+// Share of positions where two signatures differ (the longer one's extra positions count as different).
+export function signatureDistance(a: string[], b: string[]): number {
+  const n = Math.max(a.length, b.length)
+  if (n === 0) return 0
+  let diff = 0
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) diff++
+  return diff / n
+}

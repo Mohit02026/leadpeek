@@ -1,0 +1,4 @@
+Slots: the heading (small label, no tracked caps) and the statement inside [data-ix-tr-text]. Keep it to about 25 to 45 words of the client's own wording from Facts. Plain text only; no inline markup inside the statement (JS rebuilds it word by word).
+Spectacle: counts against the page's single spectacle budget (with parallax-gallery). Do not combine with another text effect.
+Words not yet reached sit at 22% opacity by design while scrolling; the finished state is full strength. Reduced motion: full strength from the start.
+Words stay as real inline text with spaces between them, so screen readers read the sentence normally.

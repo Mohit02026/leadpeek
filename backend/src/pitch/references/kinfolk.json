@@ -1,0 +1,35 @@
+{
+  "id": "kinfolk",
+  "name": "Kinfolk (magazine)",
+  "url": "https://www.kinfolk.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/kinfolk.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:publishing", "photographer", "event-planner", "spa", "massage"],
+  "moods": ["editorial", "calm", "minimal", "natural"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 5, "maxWidth": 1372, "margin": 34, "gutter": 20 },
+  "type": {
+    "families": ["Kinfolk Serif (Deck/Text cuts)", "Kinfolk Sans"],
+    "sizes": [13, 15, 20, 25, 32, 50, 60],
+    "ratio": 4,
+    "weights": [400]
+  },
+  "palette": [
+    { "role": "white page", "hex": "#ffffff", "share": 0.75 },
+    { "role": "pale sage band (preview, product panels)", "hex": "#dbded5", "share": 0.047 },
+    { "role": "black text and rules", "hex": "#000000", "share": 0 }
+  ],
+  "radius": { "button": 2, "input": 0, "image": 0, "card": 0 },
+  "sectionPadding": [80, 170],
+  "hero": {
+    "pattern": "centred cover object on white (magazine cover as hero)",
+    "notes": "Fold is mostly white: tiny wordmark top-left and one link top-right, then a centred 50px uppercase serif 'ISSUE 61 / THE PLAY ISSUE' over a single cover image in the middle, with small prev/next controls. A black utility strip under it. Confidence comes from emptiness: one object, centred, lots of white around it."
+  },
+  "photography": "Art-directed editorial photos: portraits, still lifes, interiors, saturated colour fields (blue, orange) shot with flat light. Mixed aspect ratios in 5-up rows with small 13px caption text under each; occasional full-bleed spread with a 60px serif headline set across the photo ('TAKING PLAY SERIOUSLY'), plus full-width dark product banners. 53 large images; photos 20% of sampled area but they are the content.",
+  "rhythm": "Cover hero -> 5-up 'Inside Issue' row -> centred story teaser with small portrait -> dark full-width product banner -> sage 'Free preview' band with 3 covers -> newsletter line -> full-bleed photo spread with headline -> 'Come Out to Play' 5-up row -> second dark banner -> split interview teaser -> shop row (3 issues, centred captions) -> two tall grey promo panels -> 'In Conversation' list of big serif headlines with thumbnails -> 'Worth Revisiting' row. Sections divided by 1px rules with a small sans label and 'See all' at the right. Measured section padding mostly 170px (also 80, 120, 200).",
+  "navigation": "Almost none at the top: wordmark left, a single menu link right (1 link in the top bar measured), not sticky. Navigation is deferred to the section labels and the footer.",
+  "signatureInteraction": "Restraint itself: no motion beyond 2 animated elements and 2 videos. The memorable move is the issue cover switcher in the hero (prev/next) and full-bleed spreads that interrupt the grid.",
+  "detail": "Square everything (buttons 2px, images 0). No shadows or borders except hairline section rules. Only weight 400 on the whole page (measured 100%); hierarchy is size and serif vs sans. 13px uppercase captions tracked 0.78px (16.6% of text). Serif headings with slight negative tracking (-0.5px at 50px). Column count 5 is read from the screenshot; the DOM row measure found mostly 2-up flex rows (nested splits).",
+  "whyExpensive": "One weight, two families, and huge white margins between sections (170px) read as print. Photos are allowed to be different shapes and sizes, which looks curated rather than templated. Captions are tiny and quiet, so the images and serif headlines carry the page."
+}

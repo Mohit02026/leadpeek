@@ -1,0 +1,33 @@
+{
+  "id": "service-tab-rail",
+  "name": "Service tab rail",
+  "description": "A rail of services with one panel shown at a time. Vertical rail on desktop, a horizontally scrolling rail on phones. A sliding accent bar marks the active service. Full WAI-ARIA tabs keyboard model (arrows, Home, End). All panels share one grid cell so the section never changes height.",
+  "sourceUrl": "https://ui.aceternity.com/components/tabs",
+  "licence": "Aceternity UI licence (ui.aceternity.com/licence): items may be used and modified in unlimited end products for oneself or clients; redistribution of the source files and resale (including in templates) is prohibited. Keep the kit private. Only the active-indicator-plus-fading-panel idea is taken; the stacked 3D card effect and Framer Motion code are dropped.",
+  "suits": ["services"],
+  "spectacle": false,
+  "needsPhotos": false,
+  "tokens": ["--accent", "--accent-text", "--border", "--dur", "--ease", "--edge", "--font-body", "--font-display", "--max", "--muted", "--on-accent", "--pad-1", "--radius-button", "--radius-card", "--size-1", "--size-2", "--size-3", "--size-4", "--size-5", "--size-6", "--text"],
+  "test": [
+    {"expect": "attr", "sel": "#ix-tabs-t1", "name": "aria-selected", "value": "true"},
+    {"expect": "visible", "sel": "#ix-tabs-p1"},
+    {"do": "click", "sel": "#ix-tabs-t2"},
+    {"do": "wait", "ms": 450},
+    {"expect": "attr", "sel": "#ix-tabs-t2", "name": "aria-selected", "value": "true"},
+    {"expect": "attr", "sel": "#ix-tabs-t1", "name": "aria-selected", "value": "false"},
+    {"expect": "visible", "sel": "#ix-tabs-p2"},
+    {"expect": "hidden", "sel": "#ix-tabs-p1"},
+    {"do": "focus", "sel": "#ix-tabs-t2"},
+    {"do": "press", "name": "ArrowDown"},
+    {"do": "wait", "ms": 450},
+    {"expect": "attr", "sel": "#ix-tabs-t3", "name": "aria-selected", "value": "true"},
+    {"expect": "focused", "sel": "#ix-tabs-t3"},
+    {"do": "press", "name": "End"},
+    {"do": "wait", "ms": 450},
+    {"expect": "attr", "sel": "#ix-tabs-t4", "name": "aria-selected", "value": "true"},
+    {"expect": "visible", "sel": "#ix-tabs-p4"},
+    {"do": "press", "name": "Home"},
+    {"do": "wait", "ms": 450},
+    {"expect": "visible", "sel": "#ix-tabs-p1"}
+  ]
+}

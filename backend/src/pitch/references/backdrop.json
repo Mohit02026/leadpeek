@@ -1,0 +1,35 @@
+{
+  "id": "backdrop",
+  "name": "Backdrop (paint and wallcoverings)",
+  "url": "https://www.backdrophome.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/backdrop.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:paint-brand", "painter", "electrician", "plumber", "photographer"],
+  "moods": ["bold", "graphic", "editorial", "playful"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 2, "maxWidth": 1440, "margin": 65, "gutter": 0 },
+  "type": {
+    "families": ["Akzidenz-Grotesk"],
+    "sizes": [8, 11, 12, 15, 17, 24, 36],
+    "ratio": 2.12,
+    "weights": [400, 500]
+  },
+  "palette": [
+    { "role": "white page", "hex": "#ffffff", "share": 0.435 },
+    { "role": "black (type, buttons, bars, footer)", "hex": "#000000", "share": 0.096 },
+    { "role": "hairline grey", "hex": "#dadada", "share": 0.001 }
+  ],
+  "radius": { "button": 0, "input": 0, "image": 0, "card": 0 },
+  "sectionPadding": [40, 64, 128],
+  "hero": {
+    "pattern": "split photo/text framed by a giant running wordmark",
+    "notes": "Left half is one full-height interior photo; right half has a smaller square photo and the 36px uppercase tracked headline, a 17px line and two black square buttons. The brand word repeats as a huge black grotesk band across the top and turns down the right edge, overlapping both photos, so a split hero becomes a poster. Black announcement strip and a white nav with tracked uppercase links above. All colour comes from the photos; the UI is black on white."
+  },
+  "photography": "Styled interiors with strong colour (deep reds, greens, sunset pinks), product shots of the cans, collaborations, a person holding the product. Images bleed edge to edge in 50/50 rows, separated only by black hairlines; each row is one image plus one text panel. A dense 6x2 inspiration grid of small photos near the end. Images 47% of sampled area: needs strong photos to work.",
+  "rhythm": "Black strip + nav -> split hero with wordmark -> 3 equal category tiles (PAINT, WALLPAPER, RUGS label bar over photos) -> 5 alternating 50/50 rows (photo left/right, text panel with uppercase 36px head, short paragraph, black button) -> press logo row -> 12-photo gallery grid -> black footer. All white and black; rows separated by 1px rules, no tinted bands. Measured section paddings 40/67/93px; content gaps 40, 64, 128px.",
+  "navigation": "Black announcement strip with link, then white bar: 6 uppercase 15px links tracked about 1px on the left, search field with underline and a circled cart count right. Not sticky (measured). No hamburger at 1440.",
+  "signatureInteraction": "The oversized brand wordmark that runs across the hero and down the right edge of the page (a running marquee band that crosses images). Only 1 animated element measured; no scroll library detected.",
+  "detail": "Zero radius everywhere (buttons, inputs, images, cards all measured 0). No shadows; 1px black rules divide the grid. Uppercase tracked labels (11% of text; 0.75 to 1.5px tracking). One grotesk family; a Times New Roman fallback showed on 14% of characters (likely a font not loaded for some text; not investigated). Copy is witty and short ('Do you happen to have any walls?').",
+  "whyExpensive": "One family, black on white, square edges: the photos supply all the colour, so the page looks like a printed catalogue. The giant wordmark crossing the images gives an otherwise simple split layout a signature. Hairline rules instead of cards keep the grid tight and editorial."
+}

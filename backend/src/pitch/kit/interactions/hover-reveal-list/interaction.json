@@ -1,0 +1,20 @@
+{
+  "id": "hover-reveal-list",
+  "name": "Hover reveal list",
+  "description": "A list of large type rows (services, areas, projects). Hovering or focusing a row shifts it and swaps the photo in a sticky frame beside the list. Each row keeps its own one-line description so touch and keyboard users lose nothing; on phones the photo frame is dropped and the list stands alone.",
+  "sourceUrl": "https://ui.aceternity.com/components/link-preview",
+  "licence": "Aceternity UI licence (ui.aceternity.com/licence): items may be used and modified in unlimited end products for oneself or clients; redistribution of the source files and resale (including in templates) is prohibited. Keep the kit private. Only the hover-to-preview idea is taken; the popover and spring code are replaced by a sticky crossfade frame.",
+  "suits": ["services", "areas", "gallery"],
+  "spectacle": false,
+  "needsPhotos": true,
+  "tokens": ["--accent-text", "--border", "--dur", "--ease", "--edge", "--font-body", "--font-display", "--max", "--muted", "--pad-1", "--radius-card", "--radius-image", "--size-2", "--size-4", "--size-5", "--size-6", "--surface", "--text"],
+  "test": [
+    {"expect": "hasClass", "sel": ".ix-hr__li:nth-child(1) .ix-hr__row", "value": "is-active"},
+    {"do": "hover", "sel": ".ix-hr__li:nth-child(3) .ix-hr__row"},
+    {"expect": "hasClass", "sel": ".ix-hr__li:nth-child(3) .ix-hr__row", "value": "is-active"},
+    {"expect": "hasClass", "sel": "#ix-hr-p3", "value": "is-active"},
+    {"do": "focus", "sel": ".ix-hr__li:nth-child(2) .ix-hr__row"},
+    {"expect": "hasClass", "sel": "#ix-hr-p2", "value": "is-active"},
+    {"expect": "count", "sel": ".ix-hr__row.is-active", "eq": 1}
+  ]
+}

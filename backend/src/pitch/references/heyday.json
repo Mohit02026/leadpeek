@@ -1,0 +1,39 @@
+{
+  "id": "heyday",
+  "name": "Heyday (facial studios)",
+  "url": "https://www.heydayskincare.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/heyday.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:wellness-clinic", "spa", "massage", "chiropractor"],
+  "moods": ["calm", "clinical", "warm", "honest"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 2, "maxWidth": 1248, "margin": 96, "gutter": 24 },
+  "type": {
+    "families": ["Sunset Gothic (Light + Regular)"],
+    "sizes": [12, 14, 16, 20, 30, 40, 48, 72, 92],
+    "ratio": 4.5,
+    "weights": [300, 400, 700]
+  },
+  "palette": [
+    { "role": "warm off-white page", "hex": "#fffcf8", "share": 0.328 },
+    { "role": "white", "hex": "#ffffff", "share": 0.261 },
+    { "role": "pale blue band (process section)", "hex": "#f2f7fd", "share": 0.222 },
+    { "role": "aqua (primary buttons, wave)", "hex": "#a0cfdc", "share": 0.026 },
+    { "role": "butter yellow (secondary buttons, step chips)", "hex": "#fceaa8", "share": 0.012 },
+    { "role": "navy (text, announcement bar)", "hex": "#0f2a59", "share": 0.007 },
+    { "role": "light cyan", "hex": "#b6ebf9", "share": 0.001 }
+  ],
+  "radius": { "button": 4, "buttonPill": 999, "input": 4, "image": 6, "card": 6 },
+  "sectionPadding": [48, 156],
+  "hero": {
+    "pattern": "full-bleed close-up photo slider, headline left",
+    "notes": "Navy accessibility/offer strip, white nav (rotated italic wordmark, 5 links with plus toggles, aqua 'BOOK A FACIAL' button). Hero is an extreme close-up of a face mid-treatment, full width, with a 72px light-weight headline (-2.16px tracking), 20px line and a butter-yellow square button on the left. The left side is covered by a blue gradient wash for legibility - a gradient scrim, which the kit bans: translate with a solid panel or a plain photo area. Slider dots bottom-right; a press-logo marquee band in blue under it."
+  },
+  "photography": "Tight, clinical-but-warm skin close-ups, real treatment moments, diverse faces, soft daylight. Small product/face thumbnails inline with membership benefits. Footer has a big cropped portrait with the wordmark set across it. Images 14% of sampled area; the hero depends on a strong treatment photo.",
+  "rhythm": "Offer strip + nav -> photo slider hero -> press marquee -> intro block (scroll-revealed, blank in static capture) -> pale blue 'Our process is built for progress' with a wavy line connecting 1st/2nd/3rd facial chips -> reviews slider in a blue gradient panel -> centred membership list where each benefit is a 30px line with a small inline photo, separated by hairlines -> sign-up split with portrait -> footer. Several sections reveal on scroll and were blank in the full-page capture. Measured section padding 48px; content gaps up to 160px.",
+  "navigation": "Two bars: navy offer strip and white nav with accordion-style plus toggles on items, utility icons and a pale aqua booking button at right. Sticky on scroll (measured).",
+  "signatureInteraction": "The progress wave: a hand-drawn curved line with text on the path ('skin renewal + at-home routine') linking numbered facial steps, so 'how it works' becomes a single drawing instead of three cards. Swiper sliders for hero and reviews; 2 videos.",
+  "detail": "Soft 4-6px corners on buttons and images, pill on some chips; no shadows or card borders measured. Uppercase only on buttons and small labels (3.5%). Light 300-weight display at 72px with negative tracking; italic of the same face used for one emphasised word ('trusted'). Body 16px/1.5 in navy, never black.",
+  "whyExpensive": "Navy text on warm white and pale blue instead of black on white makes it feel clinical but gentle. One light display face with tight tracking at large sizes gives a confident editorial tone. The process drawing and the inline thumbnails in the membership list replace the usual icon cards."
+}

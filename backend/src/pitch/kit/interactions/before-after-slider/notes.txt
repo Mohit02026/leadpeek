@@ -1,0 +1,5 @@
+Slots: two photos of the same subject from the same angle (before first in DOM, after below it), their alt text, the caption. Replace the placeholder data: images; keep width/height attributes matching the real aspect.
+Set --ix-ba-ratio on .ix-ba__frame (inline) to the photos' aspect, e.g. 3 / 2.
+Only use real client job photos. Never present generated or stock photos as a client's work.
+The Before/After tags are flat chips, not a gradient scrim over the photo.
+Several on one page are fine (all state is per instance).

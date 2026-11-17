@@ -1,0 +1,79 @@
+<section class="ix-rv" data-ix="reviews-marquee" data-speed="40" aria-labelledby="ix-rv-title">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="ix-rv-star" viewBox="0 0 16 16"><path fill="currentColor" d="M8 .8l2.2 4.7 5.1.7-3.7 3.6.9 5.1L8 12.4 3.5 14.9l.9-5.1L.7 6.2l5.1-.7z"/></symbol></svg>
+  <div class="ix-rv__head">
+    <h2 class="ix-rv__title" id="ix-rv-title">What customers say</h2>
+    <button type="button" class="ix-rv__toggle" aria-pressed="false">Pause reviews</button>
+  </div>
+  <div class="ix-rv__viewport" tabindex="0" role="region" aria-label="Customer reviews">
+    <ul class="ix-rv__track">
+      <li class="ix-rv__item"><figure class="ix-rv__fig"><svg class="ix-rv__stars" viewBox="0 0 90 16" role="img" aria-label="5 out of 5 stars"><use href="#ix-rv-star" x="0" width="16" height="16"/><use href="#ix-rv-star" x="18" width="16" height="16"/><use href="#ix-rv-star" x="36" width="16" height="16"/><use href="#ix-rv-star" x="54" width="16" height="16"/><use href="#ix-rv-star" x="72" width="16" height="16"/></svg><blockquote class="ix-rv__quote"><p>Review text goes here, copied word for word from the client's real review source.</p></blockquote><figcaption class="ix-rv__by">Reviewer name</figcaption></figure></li>
+      <li class="ix-rv__item"><figure class="ix-rv__fig"><svg class="ix-rv__stars" viewBox="0 0 90 16" role="img" aria-label="5 out of 5 stars"><use href="#ix-rv-star" x="0" width="16" height="16"/><use href="#ix-rv-star" x="18" width="16" height="16"/><use href="#ix-rv-star" x="36" width="16" height="16"/><use href="#ix-rv-star" x="54" width="16" height="16"/><use href="#ix-rv-star" x="72" width="16" height="16"/></svg><blockquote class="ix-rv__quote"><p>A second, longer review text goes here so the row shows that quotes can run to a few lines without breaking the layout.</p></blockquote><figcaption class="ix-rv__by">Reviewer name</figcaption></figure></li>
+      <li class="ix-rv__item"><figure class="ix-rv__fig"><svg class="ix-rv__stars" viewBox="0 0 90 16" role="img" aria-label="5 out of 5 stars"><use href="#ix-rv-star" x="0" width="16" height="16"/><use href="#ix-rv-star" x="18" width="16" height="16"/><use href="#ix-rv-star" x="36" width="16" height="16"/><use href="#ix-rv-star" x="54" width="16" height="16"/><use href="#ix-rv-star" x="72" width="16" height="16"/></svg><blockquote class="ix-rv__quote"><p>Short review text.</p></blockquote><figcaption class="ix-rv__by">Reviewer name</figcaption></figure></li>
+      <li class="ix-rv__item"><figure class="ix-rv__fig"><svg class="ix-rv__stars" viewBox="0 0 90 16" role="img" aria-label="5 out of 5 stars"><use href="#ix-rv-star" x="0" width="16" height="16"/><use href="#ix-rv-star" x="18" width="16" height="16"/><use href="#ix-rv-star" x="36" width="16" height="16"/><use href="#ix-rv-star" x="54" width="16" height="16"/><use href="#ix-rv-star" x="72" width="16" height="16"/></svg><blockquote class="ix-rv__quote"><p>Review text goes here, copied word for word from the client's real review source.</p></blockquote><figcaption class="ix-rv__by">Reviewer name</figcaption></figure></li>
+    </ul>
+  </div>
+  <style>
+    .ix-rv { padding-block: var(--pad-1, 72px); color: var(--text, #0b1633); font-family: var(--font-body, sans-serif); font-size: var(--size-2, 16px); line-height: 1.55; overflow: clip; }
+    .ix-rv__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; width: min(var(--max, 1360px), 100% - 2 * var(--edge, 24px)); margin: 0 auto 32px; }
+    .ix-rv__title { margin: 0; font-family: var(--font-display, sans-serif); font-size: var(--size-6, var(--size-5, 40px)); line-height: 1.05; text-wrap: balance; }
+    .ix-rv__toggle { min-height: 48px; padding: 0 24px; border: 1px solid var(--text, #0b1633); border-radius: var(--radius-button, 999px); background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+    .ix-rv__toggle[aria-pressed="true"] { background: var(--text, #0b1633); color: var(--bg, #f3f1e8); }
+    .ix-rv__viewport { overflow: hidden; border-block: 1px solid var(--border, #c9c6b8); border-radius: 0; }
+    .ix-rv__viewport:focus-visible, .ix-rv__toggle:focus-visible { outline: 3px solid var(--accent-text, #1d4fd7); outline-offset: -3px; }
+    .ix-rv__toggle:focus-visible { outline-offset: 3px; }
+    .ix-rv__track { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; animation: ix-rv-slide var(--ix-rv-dur, 40s) linear infinite; }
+    .ix-rv:not(.ix-ready) .ix-rv__track { animation: none; }
+    .ix-rv__viewport:hover .ix-rv__track, .ix-rv__viewport:focus-within .ix-rv__track, .ix-rv.is-paused .ix-rv__track { animation-play-state: paused; }
+    .ix-rv__item { flex: none; width: clamp(260px, 30vw, 380px); padding: 28px 28px; border-right: 1px solid var(--border, #c9c6b8); }
+    .ix-rv__fig { margin: 0; display: flex; flex-direction: column; gap: 12px; height: 100%; }
+    .ix-rv__stars { width: 90px; height: 16px; color: var(--accent, #1d4fd7); }
+    .ix-rv__quote { margin: 0; flex: 1; }
+    .ix-rv__quote p { margin: 0; }
+    .ix-rv__by { color: var(--muted, #4a5470); font-size: var(--size-1, 14px); font-weight: 600; }
+    @keyframes ix-rv-slide { to { transform: translateX(-50%); } }
+    /* Reduced motion: no animation. The row becomes a plain swipe/scroll strip and the pause button has nothing to pause. */
+    @media (prefers-reduced-motion: reduce) {
+      .ix-rv__track { animation: none; }
+      .ix-rv__viewport { overflow-x: auto; scroll-snap-type: x proximity; }
+      .ix-rv__item { scroll-snap-align: start; }
+      .ix-rv__item[data-clone] { display: none; }
+      .ix-rv__toggle { display: none; }
+    }
+  </style>
+  <script>
+    (function () {
+      document.querySelectorAll('.ix-rv:not(.ix-ready)').forEach(function (root) {
+        var track = root.querySelector('.ix-rv__track');
+        var toggle = root.querySelector('.ix-rv__toggle');
+        var speed = parseFloat(root.getAttribute('data-speed')) || 40;
+        var originals = Array.prototype.slice.call(track.children);
+        function fill() {
+          // Measure one set of reviews, then build enough sets to fill the viewport twice.
+          Array.prototype.slice.call(track.querySelectorAll('[data-clone]')).forEach(function (n) { n.remove(); });
+          var vw = root.querySelector('.ix-rv__viewport').clientWidth;
+          var one = originals.reduce(function (w, n) { return w + n.getBoundingClientRect().width; }, 0) || 1;
+          var sets = Math.max(1, Math.ceil(vw / one));
+          // Track = sets copies, then sets copies again; moving by exactly half loops with no jump.
+          for (var k = 0; k < (2 * sets - 1) * originals.length; k++) {
+            var c = originals[k % originals.length].cloneNode(true);
+            c.setAttribute('data-clone', '');
+            c.setAttribute('aria-hidden', 'true');
+            c.inert = true;
+            track.appendChild(c);
+          }
+          track.style.setProperty('--ix-rv-dur', Math.max(10, (one * sets) / speed) + 's');
+        }
+        toggle.addEventListener('click', function () {
+          var paused = toggle.getAttribute('aria-pressed') !== 'true';
+          toggle.setAttribute('aria-pressed', paused ? 'true' : 'false');
+          toggle.textContent = paused ? 'Play reviews' : 'Pause reviews';
+          root.classList.toggle('is-paused', paused);
+        });
+        fill();
+        root.classList.add('ix-ready');
+        var timer;
+        window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(fill, 200); });
+      });
+    })();
+  </script>
+</section>

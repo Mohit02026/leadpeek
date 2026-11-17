@@ -1,0 +1,24 @@
+{
+  "id": "scroll-progress-timeline",
+  "name": "Scroll progress timeline",
+  "description": "A vertical timeline (process steps or the firm's history) with a line that fills as the visitor scrolls and dots that switch on when reached. On desktop each step's label sticks beside its text. Reduced motion shows the finished state, fully filled and static.",
+  "sourceUrl": "https://ui.aceternity.com/components/timeline",
+  "licence": "Aceternity UI licence (ui.aceternity.com/licence): items may be used and modified in unlimited end products for oneself or clients; redistribution of the source files and resale (including in templates) is prohibited. Keep the kit private. Only the sticky label and scroll-filled line are taken; the gradient beam and Framer Motion transforms are replaced by a flat scaleY fill.",
+  "suits": ["about", "services"],
+  "spectacle": false,
+  "needsPhotos": false,
+  "tokens": ["--accent", "--bg", "--border", "--dur", "--ease", "--edge", "--font-body", "--font-display", "--max", "--muted", "--pad-1", "--size-1", "--size-2", "--size-3", "--size-4", "--size-5", "--size-6", "--text"],
+  "test": [
+    {"expect": "cssvar", "sel": ".ix-tl", "name": "--ix-tl-p", "lt": 0.05, "only": "motion"},
+    {"expect": "count", "sel": ".ix-tl__step.is-passed", "eq": 0, "only": "motion"},
+    {"expect": "cssvar", "sel": ".ix-tl", "name": "--ix-tl-p", "eq": 1, "only": "reduced"},
+    {"do": "scrollTo", "sel": ".ix-tl__step:nth-child(3)", "align": "center"},
+    {"do": "wait", "ms": 400},
+    {"expect": "cssvar", "sel": ".ix-tl", "name": "--ix-tl-p", "gt": 0.2, "lt": 0.95, "only": "motion"},
+    {"expect": "count", "sel": ".ix-tl__step.is-passed", "gt": 0},
+    {"do": "scrollToEnd"},
+    {"do": "wait", "ms": 400},
+    {"expect": "cssvar", "sel": ".ix-tl", "name": "--ix-tl-p", "eq": 1},
+    {"expect": "count", "sel": ".ix-tl__step.is-passed", "eq": 4}
+  ]
+}

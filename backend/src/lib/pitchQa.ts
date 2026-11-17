@@ -12,7 +12,7 @@ export interface Check { rule: string; ok: boolean; detail?: string; kind?: 'qa'
 type Rule = (html: string, text: string, facts: SeoFacts) => Check
 
 const MAX_BYTES = 90_000
-const BANNED_COPY = /\b(unlock|elevate|seamless(ly)?|innovative solutions|next level|your journey|empower(s|ed|ing)?|award[- ]winning|trusted by)\b/i
+export const BANNED_COPY = /\b(unlock|elevate|seamless(ly)?|innovative solutions|next level|your journey|empower(s|ed|ing)?|award[- ]winning|trusted by)\b/i
 const BANNED_FONT = /font-family:\s*['"]?(inter|roboto|arial|system-ui|fraunces|instrument serif)\b/i
 const digits = (s: string) => s.replace(/\D/g, '')
 const has = (html: string, re: RegExp) => re.test(html)

@@ -1,0 +1,34 @@
+{
+  "id": "how-we-feel",
+  "name": "How We Feel (wellbeing journal app, nonprofit)",
+  "url": "https://howwefeel.org/",
+  "screenshot": "research/pitch-pipeline/references-shots/how-we-feel.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:nonprofit-wellbeing-app", "massage", "spa", "chiropractor", "photographer"],
+  "moods": ["calm", "playful", "honest", "minimal"],
+  "needsPhotos": false,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 2, "maxWidth": 1100, "margin": 170, "gutter": 32 },
+  "type": {
+    "families": ["Tiempos", "Söhne"],
+    "sizes": [12, 15, 16, 24, 40, 60],
+    "ratio": 4,
+    "weights": [400, 700]
+  },
+  "palette": [
+    { "role": "black page", "hex": "#000000", "share": 0.889 },
+    { "role": "white type", "hex": "#ffffff", "share": 0 }
+  ],
+  "radius": { "image": 0, "phoneVideo": 15, "button": 999 },
+  "sectionPadding": [80, 200],
+  "hero": {
+    "pattern": "type-only centred serif statement on black with small illustrated marks",
+    "notes": "Black page; small heart logo top-left, a serif wordmark and three tiny links top-right. Centred: a row of four small coloured character shapes (the app's mood creatures), then a 60px regular serif headline 'A journal for your wellbeing' and one outlined pill button with an arrow. Nothing else in the fold; most of the screen is black space."
+  },
+  "photography": "One portrait video inside a phone frame; everything else is flat illustration (a cluster of coloured mood bubbles, a small list of moods with counts, a pixel-shape mark). Images 11% of sampled area. Works without photos: the illustrations are simple coloured shapes that could be replaced by icons or type.",
+  "rhythm": "Centred hero -> three alternating rows: 40px serif statement on one side, one graphic on the other (bubble cluster right, mood list left, phone video right) -> centred 40px serif paragraph about the project -> small graphic mark -> two-column small-print 'About / Team / Acknowledgements' text -> full-width pink-to-coral gradient band with a centred serif line and the same pill button. Very long black gaps between rows. Measured section padding 80px; gaps 136 to 304px.",
+  "navigation": "Minimal: logo mark left; wordmark and 3 small text links right ('Practitioners | What people say | Home'). Not sticky (measured).",
+  "signatureInteraction": "Animated mood graphics (the bubbles and creatures move) and an autoplaying phone video; otherwise static. 1 animated element measured, 2 videos.",
+  "detail": "One serif for every statement (Tiempos 40/60px at weight 400, line-height 1.2), a grotesk at 15px for small text. White on pure black; colour only in the illustrations and the final gradient band. Outlined pill buttons with arrows (pill radius read from the screenshot; the DOM button filter found no filled or bordered button elements). No cards, borders or shadows. The closing band is a decorative gradient field, not a scrim over a photo.",
+  "whyExpensive": "Huge black space and only two type sizes that matter (40 and 60px serif) make each sentence feel deliberate. Statements are short and centred, so the page reads like a calm conversation. Colour is rationed to small playful shapes, which keeps a mental-health topic warm without stock photos."
+}

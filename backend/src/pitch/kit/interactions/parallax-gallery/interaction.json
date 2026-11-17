@@ -1,0 +1,21 @@
+{
+  "id": "parallax-gallery",
+  "name": "Parallax photo columns",
+  "description": "A gallery of the client's own photos in three columns (two on phones) that drift in opposite directions as the section scrolls past. Fixed aspect ratios, clipped inside the section so it never causes sideways scroll. High spectacle: use at most once per page, and never alongside another spectacle effect. Reduced motion: columns stay still.",
+  "sourceUrl": "https://ui.aceternity.com/components/parallax-scroll",
+  "licence": "Aceternity UI licence (ui.aceternity.com/licence): items may be used and modified in unlimited end products for oneself or clients; redistribution of the source files and resale (including in templates) is prohibited. Keep the kit private. Only the opposite-direction column parallax is taken; Framer Motion springs are replaced by a CSS variable updated on scroll.",
+  "suits": ["gallery", "about"],
+  "spectacle": true,
+  "needsPhotos": true,
+  "tokens": ["--edge", "--font-body", "--font-display", "--max", "--pad-1", "--radius-image", "--size-5", "--size-6", "--surface", "--text"],
+  "test": [
+    {"do": "scrollTo", "sel": ".ix-px__grid", "align": "start"},
+    {"do": "wait", "ms": 300},
+    {"do": "remember", "key": "a", "sel": ".ix-px__col--a", "name": "transform"},
+    {"do": "scrollBy", "y": 300},
+    {"do": "wait", "ms": 300},
+    {"expect": "changed", "key": "a", "sel": ".ix-px__col--a", "name": "transform", "only": "motion"},
+    {"expect": "same", "key": "a", "sel": ".ix-px__col--a", "name": "transform", "only": "reduced"},
+    {"expect": "count", "sel": ".ix-px__img", "eq": 9}
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "quilt",
+  "name": "Quilt (ductless heat pumps)",
+  "url": "https://www.quilt.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/quilt.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:home-energy-product", "electrician", "plumber", "painter"],
+  "moods": ["calm", "warm", "editorial", "honest"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 2, "maxWidth": 1088, "margin": 176, "gutter": 24 },
+  "type": {
+    "families": ["Quilt Serif", "Quilt Sans"],
+    "sizes": [12, 13, 15, 17, 20, 27, 34, 42, 60],
+    "ratio": 3.53,
+    "weights": [400, 700]
+  },
+  "palette": [
+    { "role": "background white", "hex": "#ffffff", "share": 0.583 },
+    { "role": "warm cream band", "hex": "#fef9f3", "share": 0.11 },
+    { "role": "deep teal (announcement bar)", "hex": "#186767", "share": 0.006 },
+    { "role": "black (primary buttons, footer, text)", "hex": "#000000", "share": 0.001 },
+    { "role": "coral accent (illustration, benefit tile)", "hex": "#ff7b5e", "share": 0 },
+    { "role": "muted grey text", "hex": "#6a6a6a", "share": 0 }
+  ],
+  "radius": { "button": 999, "buttonSmall": 10, "input": 8, "image": 0, "testimonialTile": 24 },
+  "sectionPadding": [80, 124],
+  "hero": {
+    "pattern": "full-bleed lifestyle photo, serif headline lower-left",
+    "notes": "Teal press-quote bar (Wirecutter quote) above a white nav. Photo of the indoor unit in a lived-in room fills the rest of the fold. 60px serif headline (line-height 1.08, -1.2px tracking) in two lines, 17px sans paragraph and two pill buttons (white filled, outlined) sit lower-left on the 176px text edge. The photo is darkened behind the text (looks like an overlay; not measured as gradient or flat) - the kit forbids gradient scrims, so translate this with a plain area of the photo or a solid panel."
+  },
+  "photography": "Real homes, warm daylight, product shown installed in context with people mid-action (hand placing flowers). Later: one wide product close-up, a collage of customer photos/video stills with coloured 24px-radius frames, outdoor unit in a garden. Line illustrations (isometric room) carry the technical explanation instead of photos. Images 30% of sampled area.",
+  "rhythm": "Hero photo -> centred serif statement + one wide product image with thumbnail switcher -> cream band: copy left, isometric illustration right -> 'Why homeowners love Quilt' staggered testimonial collage -> video block -> centred installation statement with two pills -> 4-tile benefits mosaic mixing coral, cyan, black tiles and photos -> specs teaser -> big centred CTA -> black footer. Measured section padding 80px (one 126px); content gaps 48 to 160px.",
+  "navigation": "Teal announcement strip, then white bar: wordmark left on the 176px edge, 4 centred text links, black pill 'Find an installer' right. Sticky on scroll (measured). No hamburger at 1440.",
+  "signatureInteraction": "Product image switcher (thumbnail chips under the wide product photo swap the finish) and video testimonials that play in place inside the collage. 5 video elements, 4 animated elements; no scroll library detected.",
+  "detail": "Pill buttons (999) for main CTAs, 10px on smaller ones, 8px inputs, square photos except 24px testimonial frames with thick coloured borders. No shadows, no card borders measured. 12px uppercase eyebrows tracked 2.8px (2.5% of text). Serif only for headings (42px section heads, -0.84px tracking), sans for everything else at 17px/1.55. Family names are the site's own; Google equivalents not measured.",
+  "whyExpensive": "A quiet serif at 42-60px with tight tracking reads as a home brand, not an HVAC catalogue. Big calm whitespace (80px sections, 1088px text measure) and a white/cream base let a few saturated tiles (coral, teal) feel deliberate. Technical content is shown as clean line illustration, so the page never looks like a spec sheet."
+}

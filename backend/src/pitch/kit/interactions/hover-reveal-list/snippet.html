@@ -1,0 +1,62 @@
+<section class="ix-hr" data-ix="hover-reveal-list" aria-labelledby="ix-hr-title">
+  <div class="ix-hr__inner">
+    <h2 class="ix-hr__title" id="ix-hr-title">Where we work</h2>
+    <div class="ix-hr__layout">
+      <ul class="ix-hr__list">
+      <li class="ix-hr__li"><a class="ix-hr__row" href="#contact" data-for="ix-hr-p1"><span class="ix-hr__name">Service one</span><span class="ix-hr__meta">One line from the client's own copy about this service.</span></a></li>
+      <li class="ix-hr__li"><a class="ix-hr__row" href="#contact" data-for="ix-hr-p2"><span class="ix-hr__name">Service two</span><span class="ix-hr__meta">One line from the client's own copy about this service.</span></a></li>
+      <li class="ix-hr__li"><a class="ix-hr__row" href="#contact" data-for="ix-hr-p3"><span class="ix-hr__name">Service three</span><span class="ix-hr__meta">One line from the client's own copy about this service.</span></a></li>
+      <li class="ix-hr__li"><a class="ix-hr__row" href="#contact" data-for="ix-hr-p4"><span class="ix-hr__name">Service four</span><span class="ix-hr__meta">One line from the client's own copy about this service.</span></a></li>
+      </ul>
+      <div class="ix-hr__preview" aria-hidden="true">
+      <figure class="ix-hr__fig is-active" id="ix-hr-p1"><img class="ix-hr__img" width="900" height="1100" loading="lazy" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='1100'%3E%3Crect width='100%25' height='100%25' fill='%23c9c6b8'/%3E%3C/svg%3E"></figure>
+      <figure class="ix-hr__fig" id="ix-hr-p2"><img class="ix-hr__img" width="900" height="1100" loading="lazy" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='1100'%3E%3Crect width='100%25' height='100%25' fill='%23a9b7e8'/%3E%3C/svg%3E"></figure>
+      <figure class="ix-hr__fig" id="ix-hr-p3"><img class="ix-hr__img" width="900" height="1100" loading="lazy" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='1100'%3E%3Crect width='100%25' height='100%25' fill='%23d8cfa8'/%3E%3C/svg%3E"></figure>
+      <figure class="ix-hr__fig" id="ix-hr-p4"><img class="ix-hr__img" width="900" height="1100" loading="lazy" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='1100'%3E%3Crect width='100%25' height='100%25' fill='%23b9c9b8'/%3E%3C/svg%3E"></figure>
+      </div>
+    </div>
+  </div>
+  <style>
+    .ix-hr { padding-block: var(--pad-1, 72px); color: var(--text, #0b1633); font-family: var(--font-body, sans-serif); font-size: var(--size-2, 16px); line-height: 1.5; }
+    .ix-hr__inner { width: min(var(--max, 1360px), 100% - 2 * var(--edge, 24px)); margin-inline: auto; }
+    .ix-hr__title { margin: 0 0 32px; font-family: var(--font-display, sans-serif); font-size: var(--size-4, 24px); }
+    .ix-hr__layout { display: grid; gap: 32px; }
+    .ix-hr__list { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--border, #c9c6b8); min-width: 0; }
+    .ix-hr__li { border-top: 1px solid var(--border, #c9c6b8); }
+    .ix-hr__row { display: flex; flex-direction: column; gap: 4px; min-height: 64px; padding: 20px 0; color: var(--muted, #4a5470); text-decoration: none; border-radius: var(--radius-card, 16px); }
+    .ix-hr__name { font-family: var(--font-display, sans-serif); font-size: var(--size-6, var(--size-5, 40px)); line-height: 1.05; font-weight: 700; color: var(--text, #0b1633); transition: transform var(--dur, 240ms) var(--ease, ease), color var(--dur, 240ms) var(--ease, ease); overflow-wrap: anywhere; }
+    .ix-hr__meta { max-width: 48ch; }
+    .ix-hr__row.is-active .ix-hr__name { color: var(--accent-text, #1d4fd7); transform: translateX(16px); }
+    .ix-hr__row:focus-visible { outline: 3px solid var(--accent-text, #1d4fd7); outline-offset: 2px; }
+    .ix-hr__preview { display: none; }
+    @media (min-width: 900px) {
+      .ix-hr__layout { grid-template-columns: 1.4fr 1fr; gap: 64px; align-items: start; }
+      .ix-hr__preview { display: block; position: sticky; top: 96px; aspect-ratio: 9 / 11; overflow: hidden; border-radius: var(--radius-image, 24px); background: var(--surface, #e6e3d6); }
+      .ix-hr__fig { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity var(--dur, 240ms) var(--ease, ease); }
+      .ix-hr__fig.is-active { opacity: 1; }
+      .ix-hr__img { width: 100%; height: 100%; object-fit: cover; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ix-hr__name, .ix-hr__fig { transition: none; }
+      .ix-hr__row.is-active .ix-hr__name { transform: none; }
+    }
+  </style>
+  <script>
+    (function () {
+      document.querySelectorAll('.ix-hr:not(.ix-ready)').forEach(function (root) {
+        var rows = Array.prototype.slice.call(root.querySelectorAll('.ix-hr__row'));
+        var figs = Array.prototype.slice.call(root.querySelectorAll('.ix-hr__fig'));
+        function show(i) {
+          rows.forEach(function (r, n) { r.classList.toggle('is-active', n === i); });
+          figs.forEach(function (f, n) { f.classList.toggle('is-active', n === i); });
+        }
+        rows.forEach(function (r, i) {
+          r.addEventListener('mouseenter', function () { show(i); });
+          r.addEventListener('focus', function () { show(i); });
+        });
+        root.classList.add('ix-ready');
+        show(0);
+      });
+    })();
+  </script>
+</section>

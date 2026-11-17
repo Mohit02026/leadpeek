@@ -1,0 +1,34 @@
+{
+  "id": "felix-peault",
+  "name": "Félix Péault (photographer)",
+  "url": "https://felixpeault.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/felix-peault.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:photo-studio", "photographer", "event-planner"],
+  "moods": ["bold", "graphic", "minimal", "playful"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 1, "maxWidth": 900, "margin": 16, "gutter": 0 },
+  "type": {
+    "families": ["Suisse Intl Condensed", "Archivo"],
+    "sizes": [16, 26, 50],
+    "ratio": 3.13,
+    "weights": [400, 700]
+  },
+  "palette": [
+    { "role": "pale blush page", "hex": "#f7eeec", "share": 0.747 },
+    { "role": "near-black type and initials", "hex": "#222222", "share": 0 }
+  ],
+  "radius": { "image": 0 },
+  "sectionPadding": [160],
+  "hero": {
+    "pattern": "single photo centred on a colour field, giant initials pinned to the corners",
+    "notes": "One landscape photo (aerial street scene with long shadows) centred in the upper half on a vertical gradient field that runs from blue through green to the page's pale blush. Giant black initials sit hard against the left edge: F at the top, P at the bottom of the fold (graphic letters, not live text). Navigation is three bold condensed words at right ('Series ◦ Elsewhere ◦ Info'). Below, a centred 50px bold condensed statement in three lines (line-height 0.96, -0.5px tracking). The colour field is a gradient behind the photo, not a scrim over it."
+  },
+  "photography": "Street photography: graphic, high-sun, long-shadow scenes with people small in the frame, saturated warm colour. One image per screen, shown whole and not cropped to fill. Images 25% of the fold. Built entirely to show the photographer's own work.",
+  "rhythm": "Measured only partly: the site scrolls inside its own container (document height 900px, Lenis smooth scroll), so window scroll, colour sampling and section spacing covered the first screen only; 13 large images exist in the DOM. Fold: photo on colour field -> statement paragraph. The 160px section padding is the gap between the photo block (ends y=580) and the statement (starts y=740), read from the screenshot.",
+  "navigation": "Three words joined by small circles, right-aligned at mid-height in a bold condensed face; no header bar, no logo other than the giant initials. Sticky behaviour not measurable (inner scroller).",
+  "signatureInteraction": "Gradient colour field behind each photo (looks drawn from the photo's palette) and Lenis smooth scrolling; 3 animated elements. The initials as corner anchors.",
+  "detail": "No radius, no borders, no shadows, no buttons. Only three live text sizes (16, 26, 50) and two weights. Condensed bold grotesk for everything visible; Archivo appears on 5% of text (small info text). Text colour #222222 on blush. Single centred 900px column (max-width measured 900px); the margin value 16px is the initials' edge offset read from the screenshot, not a DOM measure.",
+  "whyExpensive": "Radical reduction: one photo, one statement, three words of nav, three type sizes. Giant initials at the edges give a typographic identity without a logo. The colour field around the photo makes each image feel exhibited, like a print on a wall."
+}

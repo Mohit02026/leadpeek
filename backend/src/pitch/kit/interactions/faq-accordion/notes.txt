@@ -1,0 +1,5 @@
+Slots: .ix-faq__title (heading), one .ix-faq__item per question. Give every question a unique id pair (q/a) if more than one FAQ block is on a page.
+Place: faq section. Ids ix-faq-q1.. must be unique per page; rename when pasting twice.
+Match the visible questions to FAQPage JSON-LD exactly (repeated-claims rule).
+Heading level: h2 for the section, h3 for questions.
+Motion: height animation only; reduced motion removes it, open/close still works.

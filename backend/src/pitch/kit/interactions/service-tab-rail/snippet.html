@@ -1,0 +1,103 @@
+<section class="ix-tabs" data-ix="service-tab-rail" aria-labelledby="ix-tabs-title">
+  <div class="ix-tabs__inner">
+    <h2 class="ix-tabs__title" id="ix-tabs-title">What we do</h2>
+    <div class="ix-tabs__layout">
+      <div class="ix-tabs__rail" role="tablist" aria-label="Services">
+        <span class="ix-tabs__bar" aria-hidden="true"></span>
+        <button type="button" class="ix-tabs__tab" role="tab" id="ix-tabs-t1" aria-controls="ix-tabs-p1" aria-selected="true" tabindex="0"><span class="ix-tabs__name">Service one</span><span class="ix-tabs__hint">Short line about it</span></button>
+        <button type="button" class="ix-tabs__tab" role="tab" id="ix-tabs-t2" aria-controls="ix-tabs-p2" aria-selected="false" tabindex="-1"><span class="ix-tabs__name">Service two</span><span class="ix-tabs__hint">Short line about it</span></button>
+        <button type="button" class="ix-tabs__tab" role="tab" id="ix-tabs-t3" aria-controls="ix-tabs-p3" aria-selected="false" tabindex="-1"><span class="ix-tabs__name">Service three</span><span class="ix-tabs__hint">Short line about it</span></button>
+        <button type="button" class="ix-tabs__tab" role="tab" id="ix-tabs-t4" aria-controls="ix-tabs-p4" aria-selected="false" tabindex="-1"><span class="ix-tabs__name">Service four</span><span class="ix-tabs__hint">Short line about it</span></button>
+      </div>
+      <div class="ix-tabs__panels">
+        <div class="ix-tabs__panel" role="tabpanel" id="ix-tabs-p1" aria-labelledby="ix-tabs-t1" tabindex="0">
+          <h3 class="ix-tabs__h">Service one</h3>
+          <p>Two or three sentences from the client's own service page describing this service. Replace this copy.</p>
+          <a class="ix-tabs__link" href="#contact">Ask about service one</a>
+        </div>
+        <div class="ix-tabs__panel" role="tabpanel" id="ix-tabs-p2" aria-labelledby="ix-tabs-t2" tabindex="0">
+          <h3 class="ix-tabs__h">Service two</h3>
+          <p>Two or three sentences from the client's own service page describing this service. Replace this copy.</p>
+          <a class="ix-tabs__link" href="#contact">Ask about service two</a>
+        </div>
+        <div class="ix-tabs__panel" role="tabpanel" id="ix-tabs-p3" aria-labelledby="ix-tabs-t3" tabindex="0">
+          <h3 class="ix-tabs__h">Service three</h3>
+          <p>Two or three sentences from the client's own service page describing this service. Replace this copy.</p>
+          <a class="ix-tabs__link" href="#contact">Ask about service three</a>
+        </div>
+        <div class="ix-tabs__panel" role="tabpanel" id="ix-tabs-p4" aria-labelledby="ix-tabs-t4" tabindex="0">
+          <h3 class="ix-tabs__h">Service four</h3>
+          <p>Two or three sentences from the client's own service page describing this service. Replace this copy.</p>
+          <a class="ix-tabs__link" href="#contact">Ask about service four</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <style>
+    .ix-tabs { padding-block: var(--pad-1, 72px); color: var(--text, #0b1633); font-family: var(--font-body, sans-serif); font-size: var(--size-2, 16px); line-height: 1.6; }
+    .ix-tabs__inner { width: min(var(--max, 1200px), 100% - 2 * var(--edge, 24px)); margin-inline: auto; }
+    .ix-tabs__title { margin: 0 0 32px; font-family: var(--font-display, sans-serif); font-size: var(--size-6, var(--size-5, 40px)); line-height: 1.05; text-wrap: balance; }
+    .ix-tabs__layout { display: grid; gap: 32px; min-width: 0; }
+    .ix-tabs__rail { position: relative; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; scroll-snap-type: x proximity; border-bottom: 1px solid var(--border, #c9c6b8); min-width: 0; }
+    .ix-tabs__tab { flex: none; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 8px 16px; border: 0; border-radius: var(--radius-card, 16px); background: none; color: var(--muted, #4a5470); font: inherit; text-align: left; cursor: pointer; transition: color var(--dur, 240ms) var(--ease, ease); }
+    .ix-tabs__name { font-size: var(--size-3, 18px); font-weight: 600; }
+    .ix-tabs__hint { font-size: var(--size-1, 14px); }
+    .ix-tabs__tab[aria-selected="true"], .ix-tabs__tab:hover { color: var(--text, #0b1633); }
+    .ix-tabs__tab:focus-visible, .ix-tabs__panel:focus-visible, .ix-tabs__link:focus-visible { outline: 3px solid var(--accent-text, #1d4fd7); outline-offset: 2px; }
+    .ix-tabs__bar { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--ix-w, 0px); background: var(--accent, #1d4fd7); transform: translateX(var(--ix-x, 0px)); transition: transform var(--dur, 240ms) var(--ease, ease), width var(--dur, 240ms) var(--ease, ease); }
+    /* Panels share one grid cell so the box is always as tall as the tallest panel: switching never shifts the page. */
+    .ix-tabs__panels { display: grid; min-width: 0; }
+    .ix-tabs__panel { grid-area: 1 / 1; visibility: hidden; opacity: 0; transition: opacity var(--dur, 240ms) var(--ease, ease), visibility 0s linear var(--dur, 240ms); border-radius: var(--radius-card, 16px); }
+    .ix-tabs__panel.is-active { visibility: visible; opacity: 1; transition-delay: 0s; }
+    .ix-tabs:not(.ix-ready) .ix-tabs__panel:first-child { visibility: visible; opacity: 1; }
+    .ix-tabs__h { margin: 0 0 12px; font-family: var(--font-display, sans-serif); font-size: var(--size-4, 24px); }
+    .ix-tabs__panel p { margin: 0 0 20px; max-width: 60ch; color: var(--muted, #4a5470); }
+    .ix-tabs__link { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: var(--radius-button, 999px); background: var(--accent, #1d4fd7); color: var(--on-accent, #fff); font-weight: 600; text-decoration: none; }
+    @media (min-width: 900px) {
+      .ix-tabs__layout { grid-template-columns: minmax(240px, 320px) 1fr; gap: 64px; }
+      .ix-tabs__rail { flex-direction: column; overflow: visible; padding-bottom: 0; border-bottom: 0; border-left: 1px solid var(--border, #c9c6b8); }
+      .ix-tabs__tab { padding-left: 24px; }
+      .ix-tabs__bar { left: -1px; top: 0; bottom: auto; width: 3px; height: var(--ix-h, 0px); transform: translateY(var(--ix-y, 0px)); }
+    }
+    @media (prefers-reduced-motion: reduce) { .ix-tabs__tab, .ix-tabs__bar, .ix-tabs__panel { transition: none; } }
+  </style>
+  <script>
+    (function () {
+      document.querySelectorAll('.ix-tabs:not(.ix-ready)').forEach(function (root) {
+        var tabs = Array.prototype.slice.call(root.querySelectorAll('[role="tab"]'));
+        var panels = Array.prototype.slice.call(root.querySelectorAll('[role="tabpanel"]'));
+        var bar = root.querySelector('.ix-tabs__bar');
+        function placeBar() {
+          var tab = root.querySelector('[aria-selected="true"]');
+          bar.style.setProperty('--ix-x', tab.offsetLeft + 'px');
+          bar.style.setProperty('--ix-w', tab.offsetWidth + 'px');
+          bar.style.setProperty('--ix-y', tab.offsetTop + 'px');
+          bar.style.setProperty('--ix-h', tab.offsetHeight + 'px');
+        }
+        function select(i, focus) {
+          tabs.forEach(function (t, n) {
+            var on = n === i;
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+            t.tabIndex = on ? 0 : -1;
+            panels[n].classList.toggle('is-active', on);
+          });
+          placeBar();
+          if (focus) tabs[i].focus();
+        }
+        tabs.forEach(function (tab, i) {
+          tab.addEventListener('click', function () { select(i, false); });
+          tab.addEventListener('keydown', function (e) {
+            var next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+            if (next === undefined) return;
+            e.preventDefault();
+            select((next + tabs.length) % tabs.length, true);
+          });
+        });
+        window.addEventListener('resize', placeBar);
+        root.classList.add('ix-ready');
+        select(0, false);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeBar);
+      });
+    })();
+  </script>
+</section>

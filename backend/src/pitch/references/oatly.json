@@ -1,0 +1,34 @@
+{
+  "id": "oatly",
+  "name": "Oatly",
+  "url": "https://www.oatly.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/oatly.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:food-brand", "plumber", "electrician", "painter", "event-planner"],
+  "moods": ["playful", "bold", "honest", "graphic"],
+  "needsPhotos": false,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 5, "maxWidth": 1397, "margin": 21, "gutter": 0 },
+  "type": {
+    "families": ["Margo Pro"],
+    "sizes": [16, 19, 23, 30, 32],
+    "ratio": 2,
+    "weights": [400, 700]
+  },
+  "palette": [
+    { "role": "white page and panels (grid-paper pattern drawn on it)", "hex": "#ffffff", "share": 0.947 },
+    { "role": "black type, 1px frame rules, buttons", "hex": "#000000", "share": 0 }
+  ],
+  "radius": { "button": 0, "card": 0, "image": 0 },
+  "sectionPadding": [52, 84],
+  "hero": {
+    "pattern": "framed full-width image panel with giant hand-lettered title",
+    "notes": "The whole site sits inside a 1px black frame inset 21px from the window on a grid-paper background. Top row: home icon box, an empty long box, then 4 square icon boxes (FAQ, B2B, language, close). Second row: 5 equal uppercase nav cells. The hero is a photo panel inside the frame with a huge white hand-lettered title on the left (THE FUTURE OF TASTE REPORT) and the logo; a thin caption bar under it ('FUTURE OF TASTE REPORT VOL. 2' left, pink tag right). The title is artwork, not live text (largest live text measured is 32px), so the type-led version needs a heavy condensed display face instead."
+  },
+  "photography": "Snapshot-style, flash-lit, deliberately unpolished photos (drink on a table with polaroids). Photos sit inside framed boxes and never bleed past the frame. Photos 5% of sampled fold area beyond the hero. The frame-and-box system carries the identity, so it works with no photos (boxes of type and colour tags instead).",
+  "rhythm": "Measured only partly: the page renders inside an inner scrolling container (document height equals the 900px window), so window scrolling, colour sampling and section spacing covered the fold only. DOM text below the fold was still measured. From the fold: stacked framed rows (icon bar, nav cells, hero panel, caption bar), each separated by 1px black rules with no gaps. Content gaps measured 52, 84, 304, 324px.",
+  "navigation": "Two framed rows: square icon buttons right, then 5 equal-width uppercase 16px nav cells across the full frame. Inside the inner scroller, so sticky behaviour was not measurable from window scroll.",
+  "signatureInteraction": "The UI frame itself: a fixed boxy chrome around a scrolling inner page, like an app window. No animation or scroll library detected.",
+  "detail": "Square corners everywhere, 1px black rules as the only structure, 12 card shadows and 12 borders measured on promo tiles. 86% of live text is uppercase. One family (Margo Pro) at 400, bold for emphasis; body 16px/1.2 tight. Small colour tags (pink) as labels. Grid-paper texture on the page background. Copy is chatty and self-aware ('We know you didn't come here for cookies'). Cookie dialog hidden by CSS for the recapture; first capture of 2026-11-14 had it blocking the fold.",
+  "whyExpensive": "Commitment to one odd system: every element lives in a ruled box, so a playful brand still looks engineered. Almost no colour (black on white with grid paper), which lets the hand-made title and snapshot photo pop. Live type stays small and uppercase, so the one giant title has no competition."
+}

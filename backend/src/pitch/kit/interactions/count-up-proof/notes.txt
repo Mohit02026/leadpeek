@@ -1,0 +1,4 @@
+Slots: 2 to 4 .ix-cu__item blocks. data-to = target number, optional data-decimals, data-prefix, data-suffix. The text inside the span must already be the final formatted figure (same as what JS produces: en-US thousands commas).
+Use only figures from Facts (rating, review count, years, jobs) with the label saying where they come from. Never invent a statistic.
+The markup reads label then value (valid dl order); flex column-reverse shows the number above its label.
+Runs once per element, at 60% visible. Reduced motion or no IntersectionObserver: no counting, final text stays.

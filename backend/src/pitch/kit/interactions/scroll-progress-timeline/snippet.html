@@ -1,0 +1,96 @@
+<section class="ix-tl" data-ix="scroll-progress-timeline" aria-labelledby="ix-tl-title">
+  <div class="ix-tl__inner">
+    <h2 class="ix-tl__title" id="ix-tl-title">How a job runs</h2>
+    <ol class="ix-tl__list">
+      <li class="ix-tl__step">
+        <p class="ix-tl__when">Step label one</p>
+        <span class="ix-tl__dot" aria-hidden="true"></span>
+        <div class="ix-tl__body">
+          <h3 class="ix-tl__h">First step</h3>
+          <p>Replace with the client's own process or history. Keep each entry to two or three sentences so the line has room to travel.</p>
+        </div>
+      </li>
+      <li class="ix-tl__step">
+        <p class="ix-tl__when">Step label two</p>
+        <span class="ix-tl__dot" aria-hidden="true"></span>
+        <div class="ix-tl__body">
+          <h3 class="ix-tl__h">Second step</h3>
+          <p>Replace with the client's own process or history. Keep each entry to two or three sentences so the line has room to travel.</p>
+        </div>
+      </li>
+      <li class="ix-tl__step">
+        <p class="ix-tl__when">Step label three</p>
+        <span class="ix-tl__dot" aria-hidden="true"></span>
+        <div class="ix-tl__body">
+          <h3 class="ix-tl__h">Third step</h3>
+          <p>Replace with the client's own process or history. Keep each entry to two or three sentences so the line has room to travel.</p>
+        </div>
+      </li>
+      <li class="ix-tl__step">
+        <p class="ix-tl__when">Step label four</p>
+        <span class="ix-tl__dot" aria-hidden="true"></span>
+        <div class="ix-tl__body">
+          <h3 class="ix-tl__h">Fourth step</h3>
+          <p>Replace with the client's own process or history. Keep each entry to two or three sentences so the line has room to travel.</p>
+        </div>
+      </li>
+    </ol>
+  </div>
+  <style>
+    .ix-tl { --ix-tl-p: 0; padding-block: var(--pad-1, 72px); color: var(--text, #0b1633); font-family: var(--font-body, sans-serif); font-size: var(--size-2, 16px); line-height: 1.6; }
+    .ix-tl__inner { width: min(var(--max, 1200px), 100% - 2 * var(--edge, 24px)); margin-inline: auto; }
+    .ix-tl__title { margin: 0 0 48px; font-family: var(--font-display, sans-serif); font-size: var(--size-6, var(--size-5, 40px)); line-height: 1.05; text-wrap: balance; }
+    .ix-tl__list { position: relative; margin: 0; padding: 0; list-style: none; }
+    /* Track and fill are pseudo-elements so the list holds only list items. */
+    .ix-tl__list::before, .ix-tl__list::after { content: ""; position: absolute; top: 8px; bottom: 8px; left: 10px; width: 3px; border-radius: 2px; }
+    .ix-tl__list::before { background: var(--border, #c9c6b8); }
+    .ix-tl__list::after { background: var(--accent, #1d4fd7); transform-origin: top; transform: scaleY(var(--ix-tl-p, 0)); }
+    .ix-tl__step { position: relative; padding: 0 0 56px 44px; }
+    .ix-tl__step:last-child { padding-bottom: 0; }
+    .ix-tl__when { margin: 0 0 8px; color: var(--muted, #4a5470); font-size: var(--size-1, 14px); font-weight: 600; }
+    .ix-tl__dot { position: absolute; left: 1px; top: 4px; width: 21px; height: 21px; border-radius: 50%; background: var(--bg, #f3f1e8); border: 3px solid var(--border, #c9c6b8); transition: background var(--dur, 240ms) var(--ease, ease), border-color var(--dur, 240ms) var(--ease, ease); }
+    .ix-tl__step.is-passed .ix-tl__dot { background: var(--accent, #1d4fd7); border-color: var(--accent, #1d4fd7); }
+    .ix-tl__h { margin: 0 0 8px; font-family: var(--font-display, sans-serif); font-size: var(--size-4, 24px); }
+    .ix-tl__body p { margin: 0; max-width: 60ch; color: var(--muted, #4a5470); }
+    .ix-tl:not(.ix-ready) .ix-tl__list::after { transform: none; }
+    .ix-tl:not(.ix-ready) .ix-tl__dot { background: var(--accent, #1d4fd7); border-color: var(--accent, #1d4fd7); }
+    @media (min-width: 900px) {
+      .ix-tl__list::before, .ix-tl__list::after { left: 223px; }
+      .ix-tl__step { display: grid; grid-template-columns: 200px 1fr; column-gap: 64px; padding-left: 0; padding-bottom: 80px; }
+      .ix-tl__when { position: sticky; top: 96px; align-self: start; margin: 0; padding-top: 2px; font-size: var(--size-3, 18px); }
+      .ix-tl__dot { left: 214px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .ix-tl__dot { transition: none; } }
+  </style>
+  <script>
+    (function () {
+      var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.querySelectorAll('.ix-tl:not(.ix-ready)').forEach(function (root) {
+        var list = root.querySelector('.ix-tl__list');
+        var steps = Array.prototype.slice.call(root.querySelectorAll('.ix-tl__step'));
+        var ticking = false;
+        function update() {
+          ticking = false;
+          var vh = window.innerHeight, r = list.getBoundingClientRect();
+          var p = Math.min(1, Math.max(0, (vh * 0.55 - r.top) / r.height));
+          root.style.setProperty('--ix-tl-p', p.toFixed(3));
+          steps.forEach(function (s) {
+            var d = s.querySelector('.ix-tl__dot').getBoundingClientRect();
+            s.classList.toggle('is-passed', d.top + d.height / 2 < vh * 0.55);
+          });
+        }
+        root.classList.add('ix-ready');
+        if (reduce) {
+          // Static finished state: whole line filled, every step marked.
+          root.style.setProperty('--ix-tl-p', '1');
+          steps.forEach(function (s) { s.classList.add('is-passed'); });
+          return;
+        }
+        function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll);
+        update();
+      });
+    })();
+  </script>
+</section>

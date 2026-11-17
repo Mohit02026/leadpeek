@@ -1,0 +1,54 @@
+<div class="ix-callbar" data-ix="sticky-call-bar" data-after="320" data-hide-on="">
+  <div class="ix-callbar__bar" role="region" aria-label="Contact shortcuts">
+    <a class="ix-callbar__call" href="tel:+15555550100">Call (555) 555-0100</a>
+    <a class="ix-callbar__book" href="#contact">Request a quote</a>
+  </div>
+  <div class="ix-callbar__spacer" aria-hidden="true"></div>
+  <style>
+    .ix-callbar__bar { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 8px var(--edge, 24px) calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--bg, #f3f1e8); border-top: 1px solid var(--border, #c9c6b8); font-family: var(--font-body, sans-serif); font-size: var(--size-2, 16px); transform: translateY(100%); opacity: 0; visibility: hidden; transition: transform var(--dur, 240ms) var(--ease, ease), opacity var(--dur, 240ms) var(--ease, ease), visibility 0s linear var(--dur, 240ms); }
+    .ix-callbar.is-on .ix-callbar__bar { transform: none; opacity: 1; visibility: visible; transition-delay: 0s; }
+    .ix-callbar:not(.ix-ready) .ix-callbar__bar { transform: none; opacity: 1; visibility: visible; }
+    .ix-callbar__call, .ix-callbar__book { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 16px; border-radius: var(--radius-button, 999px); font-weight: 600; text-align: center; text-decoration: none; }
+    .ix-callbar__call { border: 1px solid var(--text, #0b1633); color: var(--text, #0b1633); background: var(--bg, #f3f1e8); }
+    .ix-callbar__book { border: 1px solid var(--accent, #1d4fd7); background: var(--accent, #1d4fd7); color: var(--on-accent, #fff); }
+    .ix-callbar a:focus-visible { outline: 3px solid var(--accent-text, #1d4fd7); outline-offset: 3px; }
+    .ix-callbar__book:focus-visible { outline-color: var(--text, #0b1633); }
+    /* Reserves the bar's height at the end of the page so nothing sits under it. Fixed size, so it never shifts. */
+    .ix-callbar__spacer { height: calc(64px + env(safe-area-inset-bottom, 0px)); }
+    @media (min-width: 900px) {
+      .ix-callbar__bar { left: 50%; right: auto; bottom: 24px; width: min(520px, 100% - 48px); padding: 8px; border: 1px solid var(--border, #c9c6b8); border-radius: var(--radius-button, 999px); translate: -50% 0; }
+      .ix-callbar__spacer { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { .ix-callbar__bar { transition: none; } }
+  </style>
+  <script>
+    (function () {
+      document.querySelectorAll('.ix-callbar:not(.ix-ready)').forEach(function (root) {
+        var after = root.getAttribute('data-after') || '320';
+        var hideSel = root.getAttribute('data-hide-on');
+        var hideEl = hideSel ? document.querySelector(hideSel) : null;
+        var afterEl = /^\d+$/.test(after) ? null : document.querySelector(after);
+        var afterPx = afterEl ? 0 : parseInt(after, 10);
+        var ticking = false;
+        function pastTrigger() {
+          if (afterEl) return afterEl.getBoundingClientRect().bottom < 0;
+          return window.scrollY > afterPx;
+        }
+        function overHide() {
+          if (!hideEl) return false;
+          var r = hideEl.getBoundingClientRect();
+          return r.top < window.innerHeight && r.bottom > 0;
+        }
+        function update() {
+          ticking = false;
+          root.classList.toggle('is-on', pastTrigger() && !overHide());
+        }
+        function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll);
+        root.classList.add('ix-ready');
+        update();
+      });
+    })();
+  </script>
+</div>

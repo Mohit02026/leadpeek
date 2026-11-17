@@ -1,0 +1,41 @@
+{
+  "id": "mymind",
+  "name": "mymind (private bookmarking app)",
+  "url": "https://mymind.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/mymind.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:software-app", "spa", "massage", "chiropractor", "event-planner", "photographer"],
+  "moods": ["calm", "warm", "editorial", "playful"],
+  "needsPhotos": false,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 2, "maxWidth": 1300, "margin": 70, "gutter": 26 },
+  "type": {
+    "families": ["Louize", "Inter"],
+    "sizes": [16, 18, 20, 24, 32, 42, 54, 96, 140],
+    "ratio": 7,
+    "weights": [400, 500]
+  },
+  "palette": [
+    { "role": "white", "hex": "#ffffff", "share": 0.18 },
+    { "role": "cool off-white (hero)", "hex": "#f9fafc", "share": 0.07 },
+    { "role": "warm paper", "hex": "#f6f4f2", "share": 0.057 },
+    { "role": "signal orange band and accents", "hex": "#ff5924", "share": 0.057 },
+    { "role": "pale blue tile", "hex": "#e5eaf2", "share": 0.027 },
+    { "role": "cream tile", "hex": "#f3f0e7", "share": 0.023 },
+    { "role": "sage tile", "hex": "#dde9d3", "share": 0.015 },
+    { "role": "blush tile", "hex": "#fff1f1", "share": 0.011 },
+    { "role": "slate body text", "hex": "#4a5465", "share": 0 }
+  ],
+  "radius": { "image": 0, "card": 16, "productFrame": 12 },
+  "sectionPadding": [100, 140, 200],
+  "hero": {
+    "pattern": "giant serif statement on a soft colour glow",
+    "notes": "Off-white fold with a large soft orange/pink radial glow behind the centre. Headline 'Remember everything. Organize nothing.' set at 140px in a light serif with very tight leading (119px) and -8.4px tracking, centred in two lines across nearly the full 1300px width; under it a short sentence with small coloured inline tags and three small store buttons, then a framed product window. Text is never on a photo."
+  },
+  "photography": "Product screenshots and saved images (objects, art, articles) inside framed windows and tiles; 53% of sampled area is image because of the lower feature grid. The opening half (hero statement, manifesto, 'NO' list) is pure type on soft colour and is the part to borrow; it needs no photos.",
+  "rhythm": "Glow hero with giant serif -> framed product window -> 'Our manifesto': a narrow serif column at 42px with a 84px italic drop word, ending in a stacked list of orange 'NO' lines (NO social features, NO vanity metrics...) -> second glow with italic script-like line -> browser icons row -> centred 54px serif statement -> warm paper section with a single object image -> full orange band with a centred serif statement -> rounded-tile feature grid in pastel tints (bento-like; do not borrow) -> more tiles. Measured section padding 100 to 200px.",
+  "navigation": "Small: wordmark left, 3 small centred links, 'Log in' and an orange pill 'Sign up' right. Not sticky (measured).",
+  "signatureInteraction": "Soft animated colour glows behind statements and scroll-triggered reveals (GSAP + ScrollTrigger detected, 13 animated elements, 6 videos). The manifesto 'NO' list is the memorable typographic moment.",
+  "detail": "Serif (Louize) for every statement at 42-140px with negative tracking; small uppercase eyebrows in a tracked sans (1 to 2px). Body slate #4a5465, not black. Feature tiles at 16px radius in pastel tints, no shadows or borders. Inter is the body face here and is banned as an identity face by the kit: keep the serif, swap the body sans. Six font families appear in the DOM (including Nunito and Open Sans in embedded widgets); Teardown lists the two that carry the page.",
+  "whyExpensive": "One enormous, tightly set serif line owns the first screen, with almost nothing else competing. Colour arrives as soft light (glows) rather than flat blocks, which reads calm and expensive. The manifesto is set like a printed page, with a single orange used to say no."
+}

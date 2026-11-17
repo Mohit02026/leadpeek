@@ -1,0 +1,20 @@
+{
+  "id": "count-up-proof",
+  "name": "Count-up proof numbers",
+  "description": "A row of big proof figures that count up once when scrolled into view. The final figure is the real text in the HTML, so search engines, no-JS visitors and reduced-motion users see it straight away. Width is held at the final size so nothing shifts while counting.",
+  "sourceUrl": "https://reactbits.dev/text-animations/count-up",
+  "licence": "React Bits: MIT + Commons Clause (github.com/DavidHDev/react-bits LICENSE). Commercial use of exported code in end products is allowed; selling, sublicensing or redistributing the components themselves (alone or bundled, including template packs) is not. Keep the kit private. This port is a small rewrite of the count-up idea in plain rAF with easeOut; no library code is copied.",
+  "suits": ["proof", "hero", "about"],
+  "spectacle": false,
+  "needsPhotos": false,
+  "tokens": ["--accent-text", "--border", "--edge", "--font-body", "--font-display", "--max", "--muted", "--pad-1", "--size-2", "--size-4", "--size-5", "--size-6", "--text"],
+  "test": [
+    {"expect": "text", "sel": ".ix-cu__num", "value": "^0([.]0)?$", "only": "motion"},
+    {"expect": "text", "sel": ".ix-cu__num", "value": "^4[.]9$", "only": "reduced"},
+    {"do": "scrollTo", "sel": ".ix-cu__list", "align": "center"},
+    {"do": "wait", "ms": 2200},
+    {"expect": "text", "sel": ".ix-cu__num", "value": "^4[.]9$"},
+    {"expect": "text", "sel": ".ix-cu__item:nth-child(2) .ix-cu__num", "value": "^1,250[+]$"},
+    {"expect": "text", "sel": ".ix-cu__item:nth-child(3) .ix-cu__num", "value": "^20 yrs$"}
+  ]
+}

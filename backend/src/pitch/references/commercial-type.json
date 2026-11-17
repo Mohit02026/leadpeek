@@ -1,0 +1,40 @@
+{
+  "id": "commercial-type",
+  "name": "Commercial Type (type foundry)",
+  "url": "https://commercialtype.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/commercial-type.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:type-foundry", "electrician", "plumber", "painter", "event-planner", "photographer"],
+  "moods": ["bold", "graphic", "playful", "technical"],
+  "needsPhotos": false,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 3, "maxWidth": 1398, "margin": 21, "gutter": 0 },
+  "type": {
+    "families": ["Styrene UI A", "Styrene UI B"],
+    "sizes": [13, 15, 21, 116, 182, 199, 331],
+    "ratio": 22.07,
+    "weights": [400]
+  },
+  "palette": [
+    { "role": "white (intro, three-column block)", "hex": "#ffffff", "share": 0.182 },
+    { "role": "band: bright blue", "hex": "#38a4fa", "share": 0.145 },
+    { "role": "band: black", "hex": "#000000", "share": 0.145 },
+    { "role": "band: plum", "hex": "#5a0050", "share": 0.127 },
+    { "role": "band: coral red", "hex": "#ff4b6c", "share": 0.127 },
+    { "role": "band: aqua", "hex": "#78fff0", "share": 0.109 },
+    { "role": "pale blue footer", "hex": "#e2f2ff", "share": 0.05 },
+    { "role": "charcoal nav chips and buttons", "hex": "#323232", "share": 0.012 }
+  ],
+  "radius": { "button": 0, "input": 0, "image": 0, "card": 0 },
+  "sectionPadding": [40, 116],
+  "hero": {
+    "pattern": "stack of full-bleed colour bands, one giant word each",
+    "notes": "No conventional hero. The page opens on a full-width aqua band holding one word (the typeface name) set at 331px, centred, with a 13px caption ('5 Styles') under it; then the next band (blue, 199px), then plum, coral, black. Each band is about 360px tall (one band and a half visible in the 900px fold). The nav floats over the first band: name in a white chip at left, a row of charcoal chips centred, a charcoal VIEW CART chip right. Two-colour pairs per band (dark ink on aqua, pale blue on blue, pink on plum)."
+  },
+  "photography": "None in the bands. Photos appear only in the three-column block below (product and lifestyle shots of client work), about 10% of sampled area. The core move (giant type on flat colour) needs no photos: for a trade page, the bands could carry service names, the phone number or area names.",
+  "rhythm": "Five colour bands of equal height, each a different hue and a different typeface, stacked with no gaps -> white intro sentence centred -> three equal columns (Custom, Design Studio, Goods) divided by 1px vertical rules, each with a heading, a short centred paragraph and an image slider -> pale blue footer. Measured vertical gaps 40 and 116px in the lower part; the bands themselves carry no inner spacing beyond centring.",
+  "navigation": "Chips: every nav item is its own charcoal box with white 21px text, butted together in a centred row; brand name in a white box at left; cart chip at right. Sticky on scroll (measured). 9 links in the top bar.",
+  "signatureInteraction": "Scrolling through the band stack is the experience: each screen is a new colour and a new voice. Small 1/3 image sliders with arrow buttons in the columns below. 4 animated elements; no scroll library detected.",
+  "detail": "Zero radius everywhere, flat chips with a faint drop shadow on the nav (not measured as card shadow), 1px column rules. UI text in a geometric sans at 15px, one weight (400). Each band pairs a dark and a light tint of the same hue for text and ground. Display faces in the bands are the foundry's products (Schenk, Spectator, New Doric, Action Grotesque); for a client page swap in one display face across all bands. Measured sizes include those specimen sizes; ratio 22 is band word vs body.",
+  "whyExpensive": "Scale contrast taken to the extreme: one word per screen at 200-330px with 13px captions, nothing in between. Each band is just two colours, so even loud hues look controlled. The page trusts typography alone and has almost no UI chrome."
+}

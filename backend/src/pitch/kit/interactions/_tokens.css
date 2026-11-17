@@ -1,0 +1,16 @@
+/* Stub of the token block the C1 kit emits (kit/buildSystem.ts renderTokensCss). Names match the kit:
+   colours, --font-*, --size-1..7 (2 is body), --pad-1/2, --edge, --max, --radius-<role>.
+   Every snippet carries a fallback, so it also works with none of these. --dur and --ease are not
+   emitted by the kit; snippets fall back to 240ms and the default ease. */
+:root {
+  --bg: #f3f1e8; --surface: #e6e3d6; --text: #0b1633; --muted: #4a5470;
+  --accent: #1d4fd7; --on-accent: #ffffff; --border: color-mix(in srgb, var(--text) 15%, var(--bg));
+  --accent-text: #1d4fd7; --on-surface: #0b1633; --on-surface-muted: #4a5470;
+  --font-display: 'Albert Sans', sans-serif; --font-body: 'Albert Sans', sans-serif;
+  --size-1: 14px; --size-2: 16px; --size-3: 18px; --size-4: 24px; --size-5: 40px; --size-6: 56px; --size-7: 80px;
+  --pad-1: 96px; --pad-2: 56px; --edge: 40px; --max: 1360px;
+  --radius-button: 999px; --radius-input: 8px; --radius-image: 20px; --radius-card: 20px;
+}
+@media (max-width: 600px) {
+  :root { --size-4: 20px; --size-5: 28px; --size-6: 36px; --size-7: 42px; --pad-1: 56px; --pad-2: 40px; --edge: 16px; }
+}

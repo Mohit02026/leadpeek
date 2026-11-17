@@ -1,0 +1,65 @@
+<section class="ix-px" data-ix="parallax-gallery" aria-labelledby="ix-px-title">
+  <div class="ix-px__inner">
+    <h2 class="ix-px__title" id="ix-px-title">Recent work</h2>
+    <div class="ix-px__grid">
+      <div class="ix-px__col ix-px__col--a">
+        <figure class="ix-px__fig" style="--ix-px-ratio: 4 / 5;"><img class="ix-px__img" width="800" height="1000" loading="lazy" alt="Describe photo one" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='5'%3E%3C/svg%3E"></figure>
+        <figure class="ix-px__fig" style="--ix-px-ratio: 1 / 1;"><img class="ix-px__img" width="800" height="800" loading="lazy" alt="Describe photo two" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3C/svg%3E"></figure>
+        <figure class="ix-px__fig" style="--ix-px-ratio: 4 / 5;"><img class="ix-px__img" width="800" height="1000" loading="lazy" alt="Describe photo three" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='5'%3E%3C/svg%3E"></figure>
+      </div>
+      <div class="ix-px__col ix-px__col--b">
+        <figure class="ix-px__fig" style="--ix-px-ratio: 1 / 1;"><img class="ix-px__img" width="800" height="800" loading="lazy" alt="Describe photo four" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3C/svg%3E"></figure>
+        <figure class="ix-px__fig" style="--ix-px-ratio: 4 / 5;"><img class="ix-px__img" width="800" height="1000" loading="lazy" alt="Describe photo five" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='5'%3E%3C/svg%3E"></figure>
+        <figure class="ix-px__fig" style="--ix-px-ratio: 1 / 1;"><img class="ix-px__img" width="800" height="800" loading="lazy" alt="Describe photo six" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3C/svg%3E"></figure>
+      </div>
+      <div class="ix-px__col ix-px__col--c">
+        <figure class="ix-px__fig" style="--ix-px-ratio: 4 / 5;"><img class="ix-px__img" width="800" height="1000" loading="lazy" alt="Describe photo seven" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='5'%3E%3C/svg%3E"></figure>
+        <figure class="ix-px__fig" style="--ix-px-ratio: 1 / 1;"><img class="ix-px__img" width="800" height="800" loading="lazy" alt="Describe photo eight" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3C/svg%3E"></figure>
+        <figure class="ix-px__fig" style="--ix-px-ratio: 4 / 5;"><img class="ix-px__img" width="800" height="1000" loading="lazy" alt="Describe photo nine" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='5'%3E%3C/svg%3E"></figure>
+      </div>
+    </div>
+  </div>
+  <style>
+    .ix-px { --ix-px-y: 0; --ix-px-amp: 80px; padding-block: calc(var(--pad-1, 72px) + var(--ix-px-amp)); color: var(--text, #0b1633); font-family: var(--font-body, sans-serif); overflow: clip; }
+    .ix-px__inner { width: min(var(--max, 1200px), 100% - 2 * var(--edge, 24px)); margin-inline: auto; }
+    .ix-px__title { margin: 0 0 40px; font-family: var(--font-display, sans-serif); font-size: var(--size-6, var(--size-5, 40px)); line-height: 1.05; text-wrap: balance; }
+    .ix-px__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .ix-px__col { display: grid; gap: 16px; align-content: start; will-change: transform; }
+    .ix-px__col--c { display: none; }
+    .ix-px__col--a { transform: translate3d(0, calc(var(--ix-px-y) * var(--ix-px-amp) * -1), 0); }
+    .ix-px__col--b { transform: translate3d(0, calc(var(--ix-px-y) * var(--ix-px-amp)), 0); }
+    .ix-px__col--c { transform: translate3d(0, calc(var(--ix-px-y) * var(--ix-px-amp) * -1), 0); }
+    .ix-px__fig { margin: 0; aspect-ratio: var(--ix-px-ratio, 4 / 5); overflow: hidden; border-radius: var(--radius-image, 24px); background: var(--surface, #e6e3d6); }
+    .ix-px__img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    @media (min-width: 700px) {
+      .ix-px { --ix-px-amp: 110px; }
+      .ix-px__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+      .ix-px__col { gap: 24px; }
+      .ix-px__col--c { display: grid; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ix-px { padding-block: var(--pad-1, 72px); }
+      .ix-px__col { transform: none; will-change: auto; }
+    }
+  </style>
+  <script>
+    (function () {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      document.querySelectorAll('.ix-px:not(.ix-ready)').forEach(function (root) {
+        var ticking = false;
+        function update() {
+          ticking = false;
+          var vh = window.innerHeight, r = root.getBoundingClientRect();
+          // -1 when the section has just entered from below, +1 as it leaves at the top.
+          var p = (vh / 2 - (r.top + r.height / 2)) / (vh / 2 + r.height / 2);
+          root.style.setProperty('--ix-px-y', Math.max(-1, Math.min(1, p)).toFixed(3));
+        }
+        function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll);
+        root.classList.add('ix-ready');
+        update();
+      });
+    })();
+  </script>
+</section>

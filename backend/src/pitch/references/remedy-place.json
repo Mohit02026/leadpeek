@@ -1,0 +1,39 @@
+{
+  "id": "remedy-place",
+  "name": "Remedy Place (social wellness club)",
+  "url": "https://www.remedyplace.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/remedy-place.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:wellness-club", "spa", "massage", "chiropractor", "event-planner"],
+  "moods": ["luxurious", "calm", "editorial"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 4, "maxWidth": 1280, "margin": 80, "gutter": 40 },
+  "type": {
+    "families": ["Beausite Slick", "Beausite Classic"],
+    "sizes": [9, 11, 12, 14, 20, 24, 33, 46, 60],
+    "ratio": 4.29,
+    "weights": [300, 400, 500]
+  },
+  "palette": [
+    { "role": "black page", "hex": "#000000", "share": 0.681 },
+    { "role": "warm near-black panel", "hex": "#0e0d0a", "share": 0.131 },
+    { "role": "warm brown-black panel", "hex": "#1c1814", "share": 0.081 },
+    { "role": "warm dark tile", "hex": "#161310", "share": 0.08 },
+    { "role": "bone (light buttons, headings)", "hex": "#edecea", "share": 0.004 },
+    { "role": "taupe body text", "hex": "#b9b2aa", "share": 0 },
+    { "role": "sand accent button", "hex": "#ac9e83", "share": 0 }
+  ],
+  "radius": { "button": 0, "buttonPill": 999, "input": 0, "image": 0, "card": 0 },
+  "sectionPadding": [100, 120],
+  "hero": {
+    "pattern": "full-bleed dim photo/video, centred light-weight headline",
+    "notes": "Dark, low-light interior photo of the club (ice bath/sauna) fills the fold; small tracked uppercase eyebrow, then a 60px weight-300 headline in two centred lines (0.6px tracking), one 20px line and two square buttons (light filled, outlined). A full-width reservation bar (location, date, guests, experience, Reserve) closes the hero. Text sits on the darkest part of the image; a darkening layer was not separately measured."
+  },
+  "photography": "Moody, low-key interiors in warm brown light, close crops of skin and water, editorial portraits (founder in black and white). Images live in square-edged tiles with captions over their dark lower part. Photos only 2% of sampled points hit image elements because most tiles are background video/dark panels; visually the page is image-led and needs atmospheric photos.",
+  "rhythm": "Dark hero + booking bar -> 'The Remedies' asymmetric mosaic (one tall tile, four small) -> centred founder quote, light weight 33px -> 'The Clubs' 4 tall location tiles -> indented manifesto paragraph with a vertical rule -> 3-up carousel 'A World Designed to Heal' -> split founder bio with B/W portrait -> press logo strip -> centred events statement + carousel -> newsletter + 5-column footer. Entirely black/near-black; tone shifts are tiny (#000 to #1c1814). Measured section padding mostly 100 to 120px; gaps up to 340px.",
+  "navigation": "Thin black bar: spaced uppercase wordmark left, 6 small tracked uppercase links centred with dropdowns, outlined BOOK button right. Sticky on scroll (measured). No hamburger at 1440.",
+  "signatureInteraction": "Reservation bar welded to the hero (pick location/date/guests then Reserve) and side-scrolling carousels with round arrow buttons. 5 animated elements, 1 video; no scroll library detected.",
+  "detail": "Square corners on tiles and most buttons; pill only on carousel arrows and a few chips. No shadows, no card borders. Tiny 9-11px uppercase labels with wide tracking (2 to 3px) carry the luxury tone; body is taupe #b9b2aa on black at 14px/1.7 rather than white. Display weight 300 throughout. h1 position reads -1129px in the DOM measure (page likely scrolls an inner container or reorders on load); not investigated.",
+  "whyExpensive": "Light 300-weight display type and wide-tracked micro labels on a black page read as hotel, not clinic. Body text is a soft taupe instead of white, so contrast is calm. Generous 100-120px section spacing and square-edged dark imagery make every tile feel like a room."
+}

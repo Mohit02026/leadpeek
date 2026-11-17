@@ -1,0 +1,5 @@
+Slots: section title, 3 to 8 <li class="ix-tl__step">: label (a year, or "Step 1"), heading, two or three sentences. Use real history from the client's own site or a process they describe; do not invent dates or years in business.
+Label text is a plain paragraph. Use numbers only when the content is genuinely a sequence.
+The line fills from the first dot to the last as the list passes 55% of the viewport height (--ix-tl-p on the root, 0 to 1).
+Sticky labels use top: 96px; change it if the page has a taller sticky header.
+No JS: the line and all dots show as complete. Reduced motion: same, set at load.

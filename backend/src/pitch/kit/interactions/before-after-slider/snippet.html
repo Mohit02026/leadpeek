@@ -1,0 +1,47 @@
+<figure class="ix-ba" data-ix="before-after-slider">
+  <div class="ix-ba__frame" style="--ix-ba-pos: 50%; --ix-ba-ratio: 4 / 3;">
+    <img class="ix-ba__img ix-ba__after" width="1200" height="900" loading="lazy" alt="After the work" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='900'%3E%3Crect width='100%25' height='100%25' fill='%23a9b7e8'/%3E%3C/svg%3E">
+    <img class="ix-ba__img ix-ba__before" width="1200" height="900" loading="lazy" alt="Before the work" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='900'%3E%3Crect width='100%25' height='100%25' fill='%23c9c6b8'/%3E%3C/svg%3E">
+    <span class="ix-ba__tag ix-ba__tag--before" aria-hidden="true">Before</span>
+    <span class="ix-ba__tag ix-ba__tag--after" aria-hidden="true">After</span>
+    <input class="ix-ba__range" type="range" min="0" max="100" step="1" value="50" aria-label="Reveal before and after photo">
+    <span class="ix-ba__handle" aria-hidden="true"><span class="ix-ba__knob"></span></span>
+  </div>
+  <figcaption class="ix-ba__cap">Caption: what was done and where.</figcaption>
+  <style>
+    .ix-ba { margin: 0; width: min(var(--max, 1100px), 100% - 2 * var(--edge, 24px)); margin-inline: auto; font-family: var(--font-body, sans-serif); color: var(--text, #0b1633); }
+    .ix-ba__frame { position: relative; overflow: hidden; aspect-ratio: var(--ix-ba-ratio, 4 / 3); border-radius: var(--radius-image, 24px); background: var(--surface, #e6e3d6); touch-action: pan-y; }
+    .ix-ba__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
+    .ix-ba__before { clip-path: inset(0 calc(100% - var(--ix-ba-pos, 50%)) 0 0); }
+    /* Native range sits invisibly over the whole frame: drag, touch, arrows, Home and End all come for free. */
+    .ix-ba__range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; -webkit-appearance: none; appearance: none; background: transparent; cursor: ew-resize; touch-action: pan-y; border-radius: var(--radius-image, 24px); }
+    .ix-ba__range::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+    .ix-ba__range::-moz-range-track { height: 100%; background: transparent; }
+    .ix-ba__range::-webkit-slider-thumb { -webkit-appearance: none; width: 48px; height: 100%; background: transparent; border: 0; }
+    .ix-ba__range::-moz-range-thumb { width: 48px; height: 100%; background: transparent; border: 0; }
+    .ix-ba__range:focus-visible { outline: 3px solid var(--accent-text, #1d4fd7); outline-offset: -3px; }
+    .ix-ba__handle { position: absolute; top: 0; bottom: 0; left: var(--ix-ba-pos, 50%); width: 3px; margin-left: -1.5px; background: var(--bg, #f3f1e8); pointer-events: none; }
+    .ix-ba__knob { position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: var(--bg, #f3f1e8); border: 1px solid var(--border, #c9c6b8); }
+    .ix-ba__knob::before, .ix-ba__knob::after { content: ""; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-top: 2px solid var(--text, #0b1633); border-left: 2px solid var(--text, #0b1633); }
+    .ix-ba__knob::before { left: 13px; transform: rotate(-45deg); }
+    .ix-ba__knob::after { right: 13px; transform: rotate(135deg); }
+    .ix-ba__range:focus-visible ~ .ix-ba__handle .ix-ba__knob { border-color: var(--accent-text, #1d4fd7); border-width: 3px; }
+    .ix-ba__tag { position: absolute; top: 16px; padding: 6px 14px; border-radius: var(--radius-button, 999px); background: var(--bg, #f3f1e8); color: var(--text, #0b1633); font-size: var(--size-1, 14px); font-weight: 600; pointer-events: none; }
+    .ix-ba__tag--before { left: 16px; }
+    .ix-ba__tag--after { right: 16px; }
+    .ix-ba__frame, .ix-ba__cap { max-width: 1100px; }
+    .ix-ba__cap { margin-top: 12px; color: var(--muted, #4a5470); font-size: var(--size-1, 14px); }
+  </style>
+  <script>
+    (function () {
+      document.querySelectorAll('.ix-ba:not(.ix-ready)').forEach(function (root) {
+        var frame = root.querySelector('.ix-ba__frame');
+        var range = root.querySelector('.ix-ba__range');
+        function sync() { frame.style.setProperty('--ix-ba-pos', range.value + '%'); }
+        range.addEventListener('input', sync);
+        sync();
+        root.classList.add('ix-ready');
+      });
+    })();
+  </script>
+</figure>

@@ -5,6 +5,19 @@
 
 export type Checker = 'auto' | 'render' | 'reviewer' | 'human'
 
+// The client facts the 'content-depth' criterion can look for. A page can only
+// show a fact it was given: Conway Electric has services, phone and hours but no
+// rating, reviews or usable address, so 3 of 3 is a full score for it.
+// evalStatic(html, available) takes the keys the page was GIVEN (the QA loop
+// derives them from Facts in pitch/qa/context.ts). Omitted, the original rule
+// applies unchanged: at least 5 of all 6. With a list, the page must show
+// min(5, available.length) of those; an empty list passes. With a list, service
+// and address detection also accept hand-written markup (a headed services
+// section of 3+ items, "Street, City, ST 12345") instead of only tokens and
+// class="row" lists, because finished pages are not built on the template.
+export const FACT_KEYS = ['services', 'rating', 'reviews', 'address', 'phone', 'hours'] as const
+export type FactKey = (typeof FACT_KEYS)[number]
+
 export interface Criterion {
   id: string
   title: string
@@ -15,8 +28,9 @@ export interface Criterion {
 
 export const RUBRIC: Criterion[] = [
   // Richness: a page with little on it cannot read as a studio page
-  { id: 'sections', title: 'At least 6 distinct content sections', checker: 'auto', must: true, source: 'modern-bar: section rhythm' },
-  { id: 'copy', title: 'At least 350 words of real copy outside the tokens', checker: 'auto', must: true, source: 'modern-bar: busy vs empty' },
+  // Tier-aware since C7 (evalStatic opts.tier): tier B/C need 4 sections and 250 words.
+  { id: 'sections', title: 'At least 6 distinct content sections (tier B/C: 4)', checker: 'auto', must: true, source: 'modern-bar: section rhythm' },
+  { id: 'copy', title: 'At least 350 words of real copy outside the tokens (tier B/C: 250)', checker: 'auto', must: true, source: 'modern-bar: busy vs empty' },
   { id: 'media', title: 'The hero carries media (image, video or art-directed SVG), not type alone', checker: 'auto', must: true, source: 'modern-bar: media-led heroes' },
   { id: 'interaction', title: 'At least one signature interaction written in script, plus CSS motion', checker: 'auto', must: true, source: 'modern-bar: purposeful motion' },
   { id: 'content-depth', title: 'Uses the client facts it has (services, rating, reviews, address)', checker: 'auto', must: true, source: 'seo-gap-ledger: real content' },

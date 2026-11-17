@@ -1,0 +1,25 @@
+{
+  "id": "reviews-marquee",
+  "name": "Reviews marquee",
+  "description": "A slow row of real review quotes that scrolls sideways on a seamless loop. Pauses on hover, on keyboard focus and with a visible Pause button. Under reduced motion it becomes a plain swipe/scroll strip with no animation. Plain ruled columns, no card boxes, no edge fades.",
+  "sourceUrl": "https://ui.aceternity.com/components/infinite-moving-cards",
+  "licence": "Aceternity UI licence (ui.aceternity.com/licence): items may be used and modified in unlimited end products for oneself or clients; redistribution of the source files and resale (including in templates) is prohibited. Keep the kit private. Only the duplicate-list-and-translate loop with pause-on-hover is taken; the card styling and gradient mask are dropped.",
+  "suits": ["reviews", "proof"],
+  "spectacle": false,
+  "needsPhotos": false,
+  "tokens": ["--accent", "--accent-text", "--bg", "--border", "--edge", "--font-body", "--font-display", "--max", "--muted", "--pad-1", "--radius-button", "--size-1", "--size-2", "--size-5", "--size-6", "--text"],
+  "test": [
+    {"do": "scrollTo", "sel": ".ix-rv__viewport", "align": "center"},
+    {"do": "wait", "ms": 300},
+    {"expect": "style", "sel": ".ix-rv__track", "name": "animationPlayState", "value": "running", "only": "motion"},
+    {"do": "hover", "sel": ".ix-rv__viewport"},
+    {"expect": "style", "sel": ".ix-rv__track", "name": "animationPlayState", "value": "paused", "only": "motion"},
+    {"do": "click", "sel": ".ix-rv__toggle", "only": "motion"},
+    {"expect": "attr", "sel": ".ix-rv__toggle", "name": "aria-pressed", "value": "true", "only": "motion"},
+    {"do": "click", "sel": ".ix-rv__toggle", "only": "motion"},
+    {"expect": "attr", "sel": ".ix-rv__toggle", "name": "aria-pressed", "value": "false", "only": "motion"},
+    {"expect": "style", "sel": ".ix-rv__track", "name": "animationName", "value": "none", "only": "reduced"},
+    {"expect": "hidden", "sel": ".ix-rv__toggle", "only": "reduced"},
+    {"expect": "count", "sel": ".ix-rv__item:not([data-clone])", "gt": 3}
+  ]
+}

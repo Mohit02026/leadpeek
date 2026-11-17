@@ -1,0 +1,5 @@
+Slots: one <li> per item with name (the client's service or area name), one-line description, link target (their real page or the contact anchor), and a matching <figure id="ix-hr-pN"> with a real photo from the client's own site. data-for on the row names its figure; keep row and figure order the same.
+Preview photos are decorative (alt empty, whole frame aria-hidden). Do not put information only in the photo.
+Frame is 9:11, set by aspect-ratio, so no layout shift. Photos use object-fit: cover; check the crop does not cut the subject.
+No photos? Use the service-tab-rail instead.
+Preview shows from 900px up; below that only the list renders.

@@ -1,0 +1,4 @@
+Slots: the tel: href and its label (use the verified phone from Facts, same string as header and JSON-LD), the second link's target and label (the page's real contact anchor).
+Attributes on the root: data-after = scroll distance in px, or a CSS selector (shows once that element has scrolled out); data-hide-on = selector of a section (usually the contact block) over which the bar hides.
+Place: last element inside <body>. Contains a fixed-height spacer so the page end is never covered on phones.
+Only one per page. Hidden via visibility so it cannot be tabbed to while off-screen.

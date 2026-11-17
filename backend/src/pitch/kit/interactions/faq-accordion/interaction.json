@@ -1,0 +1,29 @@
+{
+  "id": "faq-accordion",
+  "name": "FAQ accordion",
+  "description": "Ruled question rows that open in place. No cards: hairline dividers, a plus that turns into a minus, height animated with grid rows. Closed answers are removed from the tab order. With JS off every answer is open.",
+  "sourceUrl": "https://21st.dev/community/components/s/accordion",
+  "licence": "21st.dev: repository is MIT (copyright 2024 21st.dev); each community component carries its author's licence, which is not stated on the search page. Mechanics rewritten from scratch as a standard WAI-ARIA disclosure pattern; no author code copied.",
+  "suits": ["faq", "services"],
+  "spectacle": false,
+  "needsPhotos": false,
+  "tokens": ["--accent", "--accent-text", "--border", "--dur", "--ease", "--edge", "--font-body", "--font-display", "--max", "--muted", "--pad-1", "--radius-card", "--size-2", "--size-3", "--size-5", "--size-6", "--text"],
+  "test": [
+    {"expect": "attr", "sel": "#ix-faq-q1", "name": "aria-expanded", "value": "false"},
+    {"expect": "hidden", "sel": "#ix-faq-a1"},
+    {"do": "click", "sel": "#ix-faq-q1"},
+    {"do": "wait", "ms": 450},
+    {"expect": "attr", "sel": "#ix-faq-q1", "name": "aria-expanded", "value": "true"},
+    {"expect": "visible", "sel": "#ix-faq-a1"},
+    {"do": "click", "sel": "#ix-faq-q1"},
+    {"do": "wait", "ms": 450},
+    {"expect": "hidden", "sel": "#ix-faq-a1"},
+    {"do": "focus", "sel": "#ix-faq-q2"},
+    {"do": "press", "name": "Enter"},
+    {"do": "wait", "ms": 450},
+    {"expect": "attr", "sel": "#ix-faq-q2", "name": "aria-expanded", "value": "true"},
+    {"do": "press", "name": "Space"},
+    {"do": "wait", "ms": 450},
+    {"expect": "attr", "sel": "#ix-faq-q2", "name": "aria-expanded", "value": "false"}
+  ]
+}

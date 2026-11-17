@@ -1,0 +1,71 @@
+<section class="ix-cu" data-ix="count-up-proof" aria-labelledby="ix-cu-title">
+  <div class="ix-cu__inner">
+    <h2 class="ix-cu__title" id="ix-cu-title">The numbers</h2>
+    <dl class="ix-cu__list">
+      <div class="ix-cu__item">
+        <dt class="ix-cu__label">Average rating, from the real review source</dt>
+        <dd class="ix-cu__val"><span class="ix-cu__num" data-to="4.9" data-decimals="1">4.9</span></dd>
+      </div>
+      <div class="ix-cu__item">
+        <dt class="ix-cu__label">Second verified figure from the client's own site</dt>
+        <dd class="ix-cu__val"><span class="ix-cu__num" data-to="1250" data-suffix="+">1,250+</span></dd>
+      </div>
+      <div class="ix-cu__item">
+        <dt class="ix-cu__label">Third verified figure</dt>
+        <dd class="ix-cu__val"><span class="ix-cu__num" data-to="20" data-suffix=" yrs">20 yrs</span></dd>
+      </div>
+    </dl>
+  </div>
+  <style>
+    .ix-cu { padding-block: var(--pad-1, 72px); color: var(--text, #0b1633); font-family: var(--font-body, sans-serif); font-size: var(--size-2, 16px); line-height: 1.5; }
+    .ix-cu__inner { width: min(var(--max, 1200px), 100% - 2 * var(--edge, 24px)); margin-inline: auto; }
+    .ix-cu__title { margin: 0 0 40px; font-family: var(--font-display, sans-serif); font-size: var(--size-4, 24px); }
+    .ix-cu__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 40px 32px; margin: 0; }
+    .ix-cu__item { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 8px; padding-top: 20px; border-top: 1px solid var(--border, #c9c6b8); min-width: 0; }
+    .ix-cu__val { margin: 0; font-family: var(--font-display, sans-serif); font-size: var(--size-6, var(--size-5, 64px)); line-height: 1; font-weight: 700; color: var(--accent-text, #1d4fd7); }
+    .ix-cu__num { display: inline-block; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .ix-cu__label { color: var(--muted, #4a5470); max-width: 28ch; }
+    @media (max-width: 480px) { .ix-cu__val { font-size: min(var(--size-6, var(--size-5, 64px)), 15vw); } }
+  </style>
+  <script>
+    (function () {
+      var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.querySelectorAll('.ix-cu:not(.ix-ready)').forEach(function (root) {
+        var nums = Array.prototype.slice.call(root.querySelectorAll('.ix-cu__num'));
+        function fmt(el, v) {
+          var d = parseInt(el.getAttribute('data-decimals') || '0', 10);
+          var text = v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+          return (el.getAttribute('data-prefix') || '') + text + (el.getAttribute('data-suffix') || '');
+        }
+        function run(el) {
+          var to = parseFloat(el.getAttribute('data-to'));
+          var t0 = null, dur = 1400;
+          function frame(t) {
+            if (t0 === null) t0 = t;
+            var p = Math.min(1, (t - t0) / dur);
+            var eased = 1 - Math.pow(1 - p, 4);
+            el.textContent = fmt(el, to * eased);
+            if (p < 1) requestAnimationFrame(frame);
+            else el.textContent = fmt(el, to);
+          }
+          requestAnimationFrame(frame);
+        }
+        root.classList.add('ix-ready');
+        if (reduce || !('IntersectionObserver' in window)) return;
+        nums.forEach(function (el) {
+          // Hold the final width so the digits growing never moves the label below.
+          el.style.minWidth = el.getBoundingClientRect().width + 'px';
+          el.textContent = fmt(el, 0);
+        });
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) {
+            if (!e.isIntersecting) return;
+            io.unobserve(e.target);
+            run(e.target);
+          });
+        }, { threshold: 0.6 });
+        nums.forEach(function (el) { io.observe(el); });
+      });
+    })();
+  </script>
+</section>

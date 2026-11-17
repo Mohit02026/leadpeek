@@ -1,0 +1,39 @@
+{
+  "id": "rewiring-america",
+  "name": "Rewiring America",
+  "url": "https://www.rewiringamerica.org/",
+  "screenshot": "research/pitch-pipeline/references-shots/rewiring-america.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:nonprofit-energy", "electrician", "plumber", "painter"],
+  "moods": ["bold", "warm", "honest", "graphic"],
+  "needsPhotos": false,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 3, "maxWidth": 1232, "margin": 104, "gutter": 16 },
+  "type": {
+    "families": ["Quincy CF", "GT America"],
+    "sizes": [12, 13, 14, 16, 20, 22, 30, 36, 90],
+    "ratio": 5.63,
+    "weights": [300, 400, 500, 700]
+  },
+  "palette": [
+    { "role": "pale blue background (lower page)", "hex": "#edf7f8", "share": 0.578 },
+    { "role": "signature yellow (hero, CTA band)", "hex": "#fade7c", "share": 0.299 },
+    { "role": "white", "hex": "#ffffff", "share": 0.068 },
+    { "role": "lilac announcement bar", "hex": "#dbccf3", "share": 0.007 },
+    { "role": "cream tool strip", "hex": "#fef2ca", "share": 0.005 },
+    { "role": "charcoal text and dark buttons", "hex": "#2b2b2b", "share": 0.002 },
+    { "role": "violet accent button", "hex": "#4a00c3", "share": 0.001 }
+  ],
+  "radius": { "button": 4, "input": 4, "image": 0, "ring": 999 },
+  "sectionPadding": [80, 128, 192],
+  "hero": {
+    "pattern": "type-only centred statement on solid colour",
+    "notes": "Whole fold is signature yellow with a faint lighter US-map silhouette behind the text. Headline is a 90px bold serif (Quincy CF, line-height 1.25) in three centred lines with a white highlighter bar under the last line; 30px light sans subline. Scattered small photo tiles start at the bottom of the fold and form a loose collage below; the headline does not depend on them. A cream 'tools' strip with two dark buttons sits under the nav as a second, practical CTA."
+  },
+  "photography": "Documentary photos of real people (installers, homeowners) as small scattered tiles of different sizes, plus flat illustrations of appliances on pale tiles and coloured editorial cards for news. Photos cover only 4% of sampled area: the design carries itself on colour and type, so it works with few or no client photos.",
+  "rhythm": "Lilac announcement bar -> yellow type hero with photo collage -> long pale-blue scroll section with illustrated appliance tiles (scroll-revealed, blank in the static full-page capture) -> big yellow ring framing a centred 'Get involved' statement -> section intro + wide photo -> 4 news cards -> yellow sign-up band -> dark rounded footer panel on yellow. Background moves from yellow to pale blue by a long gradient wash. Measured section padding 80/128/192px; content gaps 40 to 492px.",
+  "navigation": "Lilac strip, then wordmark left at 104px and 6 bold 16px links plus a white 'Donate' chip right; a cream inset strip below holds the practical actions. Sticky on scroll (measured). No hamburger at 1440.",
+  "signatureInteraction": "Scroll-driven reveals: appliance illustration tiles and the large yellow ring animate in as you scroll; the full-page static capture shows those zones empty, which confirms they are scroll-triggered. No scroll library global detected; 1 video.",
+  "detail": "Nearly square corners (4px buttons and inputs), dark solid buttons, no shadows or card borders measured. Uppercase only for the 14px eyebrow/strip text, tracked 0.7px (7.8% of text). Serif for every heading (36px section heads), sans light/regular for reading at 16px/1.5. Highlighter underline under key words. Collage image radius measured 0 (any rounding comes from a wrapper, not measured). Closest Google matches for Quincy/GT America not measured.",
+  "whyExpensive": "A single very large serif headline on one flat colour is the whole hero: confident, no stock photo needed. Two colour fields (yellow, pale blue) dominate 88% of the page, so the few accents feel intentional. Heavy whitespace between sections (128-192px) makes a dense advocacy site feel calm."
+}

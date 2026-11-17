@@ -1,0 +1,22 @@
+{
+  "id": "scroll-text-reveal",
+  "name": "Scroll text reveal",
+  "description": "One large statement whose words go from faint to full strength one by one as the visitor scrolls past. High spectacle (one text effect per page): use it for a single about or intro statement. Reduced motion and no-JS show the whole sentence at full strength. Words stay as real text, so screen readers read the sentence normally.",
+  "sourceUrl": "https://reactbits.dev/text-animations/scroll-reveal",
+  "licence": "React Bits: MIT + Commons Clause (github.com/DavidHDev/react-bits LICENSE). Commercial use of exported code in end products is allowed; selling, sublicensing or redistributing the components themselves (alone or bundled, including template packs) is not. Keep the kit private. Port keeps the word-by-word scroll-linked opacity idea; GSAP, blur and rotation are dropped.",
+  "suits": ["about", "hero"],
+  "spectacle": true,
+  "needsPhotos": false,
+  "tokens": ["--dur", "--ease", "--edge", "--font-body", "--font-display", "--max", "--muted", "--pad-1", "--size-2", "--size-4", "--size-5", "--size-6", "--text"],
+  "test": [
+    {"expect": "count", "sel": ".ix-tr__w.is-on", "eq": 0, "only": "motion"},
+    {"do": "scrollTo", "sel": ".ix-tr__text", "align": "end"},
+    {"do": "wait", "ms": 400},
+    {"expect": "count", "sel": ".ix-tr__w.is-on", "gt": 0, "only": "motion"},
+    {"expect": "count", "sel": ".ix-tr__w:not(.is-on)", "gt": 0, "only": "motion"},
+    {"do": "scrollToEnd"},
+    {"do": "wait", "ms": 400},
+    {"expect": "count", "sel": ".ix-tr__w:not(.is-on)", "eq": 0},
+    {"expect": "text", "sel": ".ix-tr__text", "value": "^One strong statement.*single pass[.]$"}
+  ]
+}

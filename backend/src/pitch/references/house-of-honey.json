@@ -1,0 +1,36 @@
+{
+  "id": "house-of-honey",
+  "name": "House of Honey (interior design studio)",
+  "url": "https://www.houseofhoney.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/house-of-honey.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:design-studio", "event-planner", "photographer", "spa", "painter"],
+  "moods": ["luxurious", "warm", "playful", "editorial"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 3, "maxWidth": 1424, "margin": 8, "gutter": 16 },
+  "type": {
+    "families": ["Noe Text", "Neue Haas Grotesk"],
+    "sizes": [15, 16, 18, 20, 21, 31, 45, 61, 537],
+    "ratio": 2.5,
+    "weights": [400]
+  },
+  "palette": [
+    { "role": "deep chocolate band", "hex": "#331917", "share": 0.449 },
+    { "role": "blush band", "hex": "#edccbe", "share": 0.356 },
+    { "role": "near-black", "hex": "#0e0e0e", "share": 0.021 },
+    { "role": "hot pink script accent", "hex": "#fc72c4", "share": 0 }
+  ],
+  "radius": { "button": 0, "image": 0 },
+  "sectionPadding": [80, 102, 264],
+  "hero": {
+    "pattern": "edge-to-edge wordmark over a full-width interior photo",
+    "notes": "Blush ground. A tiny nav row, then the name set edge to edge (8px margins) in a heavy serif with an italic script 'of', then two small serif uppercase lines left and right ('Interiors, objects & atmospheres' / 'Designed with pleasure'), then one wide interior photo filling the rest of the fold and beyond. Text never touches the photo."
+  },
+  "photography": "Styled interior photography: whole rooms in daylight, then moody close details (candles, dining). Projects in a 3-up grid of square-edged images with small uppercase captions and location/date; one full-bleed photo with an inset blush text card; a circular arch photo near the end. Images 17% of sampled area but every section anchors on one.",
+  "rhythm": "Blush wordmark hero + photo -> chocolate band: centred 45px uppercase serif statement with a giant pink script ribbon (537px Canora, the name) running behind and off both edges -> full-bleed photo with inset collaboration card -> blush 'Spaces with story' header with the script ribbon again, then 6 projects in a 3x2 grid -> chocolate 'Dear Honey' journal section with ribbon and one wide feature photo -> photo with inset contact card -> chocolate/blush graphic footer with a giant arch shape. Bands alternate blush and chocolate. Measured section padding 80 and 102px; big gaps 264px and more around the ribbons.",
+  "navigation": "Tiny single row: logo mark, 4 small links left, 'Get in touch' right. Sticky on scroll (measured). Lenis smooth scroll present.",
+  "signatureInteraction": "The oversized pink script ribbon: the brand name in a 537px script face slides across each section heading behind the centred serif title (7 animated elements, lenis smooth scroll, 1 canvas).",
+  "detail": "Square corners; a 999 pill appears on one control only. No shadows. 44% of text is uppercase, set in the serif at 31-45px with slight negative tracking (-0.6 to -0.9px) - uppercase serif rather than uppercase sans is the distinctive choice. Three faces in use: Noe Text (serif), Neue Haas Grotesk (small sans text) and Canora (script, decorative only); Teardown lists the two working faces. Ratio 2.5 is the 45px heading to 18px body; the 537px script ribbon is decoration.",
+  "whyExpensive": "Only two colours (chocolate and blush) plus one shocking pink, used in big alternating fields. Headings are uppercase serif at a calm size while one decorative element is enormous, so scale contrast comes from a single gesture. The wordmark runs to the page edges, giving the page a magazine-cover start."
+}

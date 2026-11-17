@@ -1,0 +1,6 @@
+Slots: section title, one <li class="ix-rv__item"> per review: star line, quote (verbatim from the real source), reviewer name. Use 4 to 12 real reviews from Facts only. Never invent or paraphrase.
+Set the star label to the review's real rating or delete the star svg for reviews without a rating.
+data-speed on the root = pixels per second (default 40, slow). JS clones the set to fill the width; clones are aria-hidden and inert.
+Pause: hover, keyboard focus inside the strip (the strip itself is focusable), or the Pause button (WCAG 2.2.2).
+Reduced motion: animation off, clones hidden, Pause button hidden, strip scrolls by hand.
+One marquee per page at most (anti-AI gate: more than one moving strip counts as a spectacle moment).

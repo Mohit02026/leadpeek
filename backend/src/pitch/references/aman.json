@@ -1,0 +1,37 @@
+{
+  "id": "aman",
+  "name": "Aman (hotels and resorts)",
+  "url": "https://www.aman.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/aman.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:hospitality", "spa", "massage", "event-planner", "photographer"],
+  "moods": ["luxurious", "calm", "editorial", "minimal"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 3, "maxWidth": 1390, "margin": 25, "gutter": 48 },
+  "type": {
+    "families": ["Lyon (Display + Text)", "Whitney SSm"],
+    "sizes": [10, 12, 13, 14, 20, 24, 31],
+    "ratio": 2.21,
+    "weights": [400]
+  },
+  "palette": [
+    { "role": "warm stone background", "hex": "#f3eee7", "share": 0.421 },
+    { "role": "white band", "hex": "#ffffff", "share": 0.19 },
+    { "role": "deeper stone band", "hex": "#e6e2db", "share": 0.073 },
+    { "role": "charcoal (text, Reserve button)", "hex": "#313131", "share": 0.001 },
+    { "role": "grey secondary text", "hex": "#585858", "share": 0 }
+  ],
+  "radius": { "button": 0, "image": 0 },
+  "sectionPadding": [80, 176],
+  "hero": {
+    "pattern": "inset wide photo/video under a quiet header, no headline over it",
+    "notes": "Stone-coloured header: hamburger + 'Menu' and search left, spaced wordmark centred, square charcoal 'Reserve' button right. Below, one wide cinematic image (overhead shot of musicians on a zebra crossing) inset 25px from both edges and running past the fold. No text sits on the photo; the caption block (tiny tracked eyebrow, 31px serif title, 'Discover more' underlined link) sits under the image on the stone ground. Colour sampler read the fold as stone only (the image is not an img/video element at the hit point; likely an overlay layer)."
+  },
+  "photography": "Cinematic, story-led photography: architecture reflected in water, aerial people shots, dusk interiors, fabric in motion. Warm, slightly desaturated grade. One dominant image per row with a smaller partner (2/3 + 1/3 splits), then a horizontally scrolling row of smaller destination images. Images 31% of sampled area; every block is image + caption, so it needs good photos.",
+  "rhythm": "Header -> inset hero image + caption -> 2/3 + 1/3 image pair with captions -> 'Seasonal Experiences' intro text left + horizontal card scroller right -> deeper stone band with another 2/3 + 1/3 pair (residences) -> centred 31px 'The World of Aman' + three-up (gift card, calendar, new opening) -> newsletter line -> long destination index footer in serif. Tone changes only between two stone shades and white. Measured section padding 80px; larger gaps 96, 176, 244px.",
+  "navigation": "Hamburger with the word 'Menu' (menu button detected) at left, search icon, centred wordmark, one square Reserve button. Only 3 links in the top bar. Sticky on scroll (measured).",
+  "signatureInteraction": "Many quiet fade/slide reveals (45 animated elements measured) and a horizontal scroller for seasonal experiences with a progress bar. No scroll library detected.",
+  "detail": "Zero radius everywhere. No shadows, no borders. Captions are a 10px uppercase eyebrow tracked 2px, a 20-31px serif title, a 13-14px sans paragraph and an underlined 'Discover more' link. Single weight 400 across both families. The footer lists every property as plain serif text, which reads as a printed directory.",
+  "whyExpensive": "Very few type sizes (seven, all small except a 31px serif) and one weight: the photography does the shouting. Text never sits on photos; captions sit below on a warm stone ground, like a gallery label. The only button is small, square and charcoal."
+}

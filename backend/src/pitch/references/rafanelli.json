@@ -1,0 +1,38 @@
+{
+  "id": "rafanelli",
+  "name": "Rafanelli Events (event planner)",
+  "url": "https://www.rafanellievents.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/rafanelli.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:event-studio", "event-planner", "photographer", "spa"],
+  "moods": ["luxurious", "calm", "editorial", "warm"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 2, "maxWidth": 1320, "margin": 75, "gutter": 110 },
+  "type": {
+    "families": ["Dejanire Headline", "Nunito"],
+    "sizes": [12, 13, 14, 16, 20, 28, 30, 42, 88],
+    "ratio": 4.4,
+    "weights": [300, 400, 700]
+  },
+  "palette": [
+    { "role": "warm ivory", "hex": "#faf8f5", "share": 0.338 },
+    { "role": "white", "hex": "#ffffff", "share": 0.311 },
+    { "role": "stone band", "hex": "#f2f0ec", "share": 0.151 },
+    { "role": "black footer", "hex": "#000000", "share": 0.057 },
+    { "role": "slate body text", "hex": "#46484e", "share": 0 },
+    { "role": "antique gold link accent", "hex": "#aa8b5a", "share": 0 }
+  ],
+  "radius": { "button": 0, "buttonPill": 999, "image": 0, "imageArch": 999 },
+  "sectionPadding": [80, 160],
+  "hero": {
+    "pattern": "full-bleed event photo, centred light serif headline",
+    "notes": "One wide photo of a finished ballroom installation (hanging flowers and chandeliers) fills the fold; the 88px light (300) serif headline 'Where Every Event Tells A Story' sits centred across the middle on a busy area of the photo (darkening layer not measured; the kit forbids a gradient scrim, use a plain photo area or solid panel). Spaced uppercase wordmark left, small tracked uppercase links centred, phone number and CONTACT right, all in white over the photo. A small scroll cue at the bottom."
+  },
+  "photography": "Their own finished events: wide venue shots, tablescapes on water, outdoor ceremony aisles. Big and atmospheric, mostly full-bleed or in large frames; one photo cropped into an arch with an offset outline frame behind it. Images 13.5% of sampled area but each section leans on one strong event photo.",
+  "rhythm": "Photo hero -> centred intro: tiny tracked eyebrow, 42px uppercase light serif title in three lines, thin vertical rule, long centred paragraph with gold inline links, outlined square button -> 'What we do' header row -> vertical list of event types (Destination, Social, Non-profit, Weddings, Corporate, Consulting) beside a large photo with an inset white caption card -> stone band: arch-cropped photo with an italic serif testimonial and pager -> press logos -> dark photo CTA band with phone number -> social header row and feed -> black footer. Measured section padding 64 to 112px; gaps 160 to 216px.",
+  "navigation": "White text over the hero: wordmark left, 5 small uppercase links (13px, 2.2px tracking) centred, phone number with icon right. Sticky on scroll (measured).",
+  "signatureInteraction": "Event-type switcher: a vertical uppercase list where the active item swaps the large photo and its caption card (works like tabs but reads as an index). Arch photo with offset outline. No animation library detected.",
+  "detail": "Square outlined buttons with tracked uppercase labels; pill only on small controls; arch crop (999 radius) for the testimonial photo. No shadows or card borders measured. Tiny uppercase eyebrows tracked 2.2 to 4px. Light 300 serif for all headings (42px uppercase, 88px hero); slate grey body at 20px/1.6 with gold inline links. The phone number appears in the nav and again in the CTA band.",
+  "whyExpensive": "Light-weight serif headings and widely tracked micro labels give a quiet wedding-stationery tone. Generous ivory space (160px gaps) around a few large event photos lets the work carry the luxury. The arch crop and thin rules add craft without adding colour."
+}

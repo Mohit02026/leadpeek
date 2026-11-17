@@ -1,0 +1,24 @@
+{
+  "id": "before-after-slider",
+  "name": "Before and after slider",
+  "description": "Two photos of the same job in one frame with a draggable divider. A native range input drives it, so mouse, touch, arrow keys, Home and End all work. Fixed aspect ratio, no layout shift. No motion to remove.",
+  "sourceUrl": "https://ui.aceternity.com/components/compare",
+  "licence": "Aceternity UI licence (ui.aceternity.com/licence): items may be used and modified in unlimited end products for oneself or clients; redistribution of the source files and resale (including in templates) is prohibited. Keep the kit private. Only the clip-and-divider mechanic is taken; the autoplay, sparkles and drag code are not.",
+  "suits": ["gallery", "proof", "services"],
+  "spectacle": false,
+  "needsPhotos": true,
+  "tokens": ["--accent-text", "--bg", "--border", "--edge", "--font-body", "--max", "--muted", "--radius-button", "--radius-image", "--size-1", "--surface", "--text"],
+  "test": [
+    {"expect": "prop", "sel": ".ix-ba__range", "name": "value", "value": "50"},
+    {"do": "focus", "sel": ".ix-ba__range"},
+    {"do": "press", "name": "End"},
+    {"expect": "prop", "sel": ".ix-ba__range", "name": "value", "value": "100"},
+    {"expect": "cssvar", "sel": ".ix-ba__frame", "name": "--ix-ba-pos", "value": "100%"},
+    {"do": "press", "name": "Home"},
+    {"expect": "prop", "sel": ".ix-ba__range", "name": "value", "value": "0"},
+    {"do": "press", "name": "ArrowRight"},
+    {"expect": "prop", "sel": ".ix-ba__range", "name": "value", "value": "1"},
+    {"do": "drag", "sel": ".ix-ba__frame", "dx": 60},
+    {"expect": "prop", "sel": ".ix-ba__range", "name": "value", "gt": 20}
+  ]
+}

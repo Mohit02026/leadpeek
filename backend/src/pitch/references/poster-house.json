@@ -1,0 +1,34 @@
+{
+  "id": "poster-house",
+  "name": "Poster House (museum)",
+  "url": "https://posterhouse.org/",
+  "screenshot": "research/pitch-pipeline/references-shots/poster-house.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:museum", "event-planner", "photographer", "painter"],
+  "moods": ["bold", "editorial", "graphic", "playful"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 2, "maxWidth": 1280, "margin": 80, "gutter": 40 },
+  "type": {
+    "families": ["Futura Maxi", "Tiempos Text"],
+    "sizes": [12, 14, 16, 17, 20, 24, 25, 52],
+    "ratio": 2.6,
+    "weights": [400]
+  },
+  "palette": [
+    { "role": "near-white page", "hex": "#fefefe", "share": 0.578 },
+    { "role": "near-black type, rules, pill buttons", "hex": "#0a0a0a", "share": 0.001 }
+  ],
+  "radius": { "button": 999, "input": 999, "image": 0 },
+  "sectionPadding": [64, 96, 176],
+  "hero": {
+    "pattern": "full-width video panel framed by a vertical giant wordmark",
+    "notes": "White nav (stacked wordmark left, 4 links, black pill 'Join our newsletter' right). The hero is a wide video/photo of the galleries inset from the page edges; the name is set huge in a heavy black geometric face running vertically down the left edge (POSTER) and the right edge (HOUSE), framing the image. No headline over the image. All colour comes from the posters and the video."
+  },
+  "photography": "The collection is the photography: posters shown flat and whole, never cropped, one per row, alternating left and right of the text (zig-zag). The hero is documentary video of visitors in the galleries. Images 42% of sampled area; needs strong work images (a photographer's or an event planner's portfolio fits this zig-zag).",
+  "rhythm": "Hero with vertical wordmark -> 'On View' header row (24px heading left, underlined 'View Exhibitions ->' right) -> 4 exhibitions in a zig-zag: big poster on one side, 24px underlined title + date on the other, alternating -> 'Upcoming Events' 3-up text list with tags (images lazy, blank in capture) -> 'Featured Posts' 4-up -> full-width bright green First Friday banner -> footer with 5 columns. Every section opens with the same header row. Measured section padding 64px; gaps 96 and 176px.",
+  "navigation": "Wordmark left, 4 links with a search icon, black pill newsletter button right; sticky on scroll (measured). 13 links counted in the top 140px including the hero wordmark area.",
+  "signatureInteraction": "The vertical wordmark frame and a Flickity carousel; GSAP present. 2 videos, 2 animated elements. Titles are links with heavy underlines that read as the call to action.",
+  "detail": "Pill buttons and inputs (999), images square. No shadows, no card borders. Display face is a very wide, heavy geometric sans (52px for big menu headings, 24px for titles); body in a text serif at 16-20px. Uppercase almost absent (2%). Underlined titles instead of buttons. The green banner colour was not captured by the colour sampler (it is an image).",
+  "whyExpensive": "The wordmark turned on its side frames the page like a poster border, so a simple image-plus-text layout feels designed. Work is shown whole and large, alternating sides, with no cards or boxes around it. Two type voices (heavy wide sans, quiet serif) and a black-on-white UI let the content be the colour."
+}

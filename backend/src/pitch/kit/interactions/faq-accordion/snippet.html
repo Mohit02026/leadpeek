@@ -1,0 +1,56 @@
+<section class="ix-faq" data-ix="faq-accordion" aria-labelledby="ix-faq-title">
+  <div class="ix-faq__inner">
+    <h2 class="ix-faq__title" id="ix-faq-title">Questions we get asked</h2>
+    <div class="ix-faq__list">
+      <div class="ix-faq__item">
+        <h3 class="ix-faq__h"><button type="button" class="ix-faq__q" id="ix-faq-q1" aria-expanded="false" aria-controls="ix-faq-a1">Question one goes here<span class="ix-faq__icon" aria-hidden="true"></span></button></h3>
+        <div class="ix-faq__a" id="ix-faq-a1" role="region" aria-labelledby="ix-faq-q1"><div class="ix-faq__a-in"><p>Answer one. Replace this with the client's own wording from their site.</p></div></div>
+      </div>
+      <div class="ix-faq__item">
+        <h3 class="ix-faq__h"><button type="button" class="ix-faq__q" id="ix-faq-q2" aria-expanded="false" aria-controls="ix-faq-a2">A longer question two that wraps onto a second line on narrow phones, to prove the row grows cleanly<span class="ix-faq__icon" aria-hidden="true"></span></button></h3>
+        <div class="ix-faq__a" id="ix-faq-a2" role="region" aria-labelledby="ix-faq-q2"><div class="ix-faq__a-in"><p>Answer two. Replace this with the client's own wording from their site.</p><p>A second paragraph can sit here.</p></div></div>
+      </div>
+      <div class="ix-faq__item">
+        <h3 class="ix-faq__h"><button type="button" class="ix-faq__q" id="ix-faq-q3" aria-expanded="false" aria-controls="ix-faq-a3">Question three goes here<span class="ix-faq__icon" aria-hidden="true"></span></button></h3>
+        <div class="ix-faq__a" id="ix-faq-a3" role="region" aria-labelledby="ix-faq-q3"><div class="ix-faq__a-in"><p>Answer three. Replace this with the client's own wording from their site.</p></div></div>
+      </div>
+    </div>
+  </div>
+  <style>
+    .ix-faq { padding-block: var(--pad-1, 72px); color: var(--text, #0b1633); font-family: var(--font-body, sans-serif); font-size: var(--size-2, 16px); line-height: 1.6; }
+    .ix-faq__inner { width: min(var(--max, 860px), 100% - 2 * var(--edge, 24px)); margin-inline: auto; }
+    .ix-faq__title { margin: 0 0 32px; font-family: var(--font-display, sans-serif); font-size: var(--size-6, var(--size-5, 40px)); line-height: 1.05; text-wrap: balance; }
+    .ix-faq__list { max-width: 860px; border-bottom: 1px solid var(--border, #c9c6b8); }
+    .ix-faq__item { border-top: 1px solid var(--border, #c9c6b8); }
+    .ix-faq__h { margin: 0; font: inherit; }
+    .ix-faq__q { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 24px; min-height: 64px; padding: 16px 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--size-3, 18px); font-weight: 600; text-align: left; cursor: pointer; border-radius: var(--radius-card, 16px); }
+    .ix-faq__q:focus-visible { outline: 3px solid var(--accent-text, #1d4fd7); outline-offset: 2px; }
+    .ix-faq__icon { position: relative; flex: none; width: 20px; height: 20px; }
+    .ix-faq__icon::before, .ix-faq__icon::after { content: ""; position: absolute; left: 0; top: 9px; width: 20px; height: 2px; background: var(--accent, #1d4fd7); transition: transform var(--dur, 240ms) var(--ease, ease); }
+    .ix-faq__icon::after { transform: rotate(90deg); }
+    .ix-faq__q[aria-expanded="true"] .ix-faq__icon::after { transform: rotate(0deg); }
+    .ix-faq__a { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--dur, 240ms) var(--ease, ease), visibility 0s linear var(--dur, 240ms); }
+    .ix-faq__a-in { overflow: hidden; min-height: 0; color: var(--muted, #4a5470); }
+    .ix-faq__a-in > :first-child { margin-top: 0; }
+    .ix-faq__a-in > :last-child { margin-bottom: 24px; }
+    .ix-faq__item[data-open] .ix-faq__a { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
+    .ix-faq:not(.ix-ready) .ix-faq__a { grid-template-rows: 1fr; visibility: visible; }
+    @media (prefers-reduced-motion: reduce) {
+      .ix-faq__a, .ix-faq__icon::before, .ix-faq__icon::after { transition: none; }
+    }
+  </style>
+  <script>
+    (function () {
+      document.querySelectorAll('.ix-faq:not(.ix-ready)').forEach(function (root) {
+        root.querySelectorAll('.ix-faq__q').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var open = btn.getAttribute('aria-expanded') !== 'true';
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            btn.closest('.ix-faq__item').toggleAttribute('data-open', open);
+          });
+        });
+        root.classList.add('ix-ready');
+      });
+    })();
+  </script>
+</section>

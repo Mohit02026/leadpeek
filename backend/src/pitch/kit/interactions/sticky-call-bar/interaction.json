@@ -1,0 +1,26 @@
+{
+  "id": "sticky-call-bar",
+  "name": "Sticky call bar",
+  "description": "A Call and Request-a-quote bar that slides in once the visitor scrolls past the hero. Full-width at the bottom on phones, a compact pill on desktop. Hidden (and out of the tab order) until it appears, and can hide itself over the contact section.",
+  "sourceUrl": "https://ui.aceternity.com/components/floating-navbar",
+  "licence": "Aceternity UI licence (ui.aceternity.com/licence): items may be used and modified in unlimited end products for oneself or clients; redistribution of the source files and resale (including in templates) is prohibited. Keep the kit private. Only the show-after-scroll mechanic is taken; code is rewritten in vanilla JS.",
+  "suits": ["hero", "contact", "services"],
+  "spectacle": false,
+  "needsPhotos": false,
+  "tokens": ["--accent", "--accent-text", "--bg", "--border", "--dur", "--ease", "--edge", "--font-body", "--on-accent", "--radius-button", "--size-2", "--text"],
+  "test": [
+    {"expect": "hidden", "sel": ".ix-callbar__bar"},
+    {"do": "scrollBy", "y": 900},
+    {"do": "wait", "ms": 500},
+    {"expect": "visible", "sel": ".ix-callbar__bar"},
+    {"expect": "attr", "sel": ".ix-callbar__call", "name": "href", "value": "tel:+15555550100"},
+    {"do": "focus", "sel": ".ix-callbar__call"},
+    {"expect": "focused", "sel": ".ix-callbar__call"},
+    {"do": "scrollBy", "y": -2000},
+    {"do": "wait", "ms": 500},
+    {"expect": "hidden", "sel": ".ix-callbar__bar"},
+    {"do": "scrollBy", "y": 900},
+    {"do": "wait", "ms": 500},
+    {"expect": "visible", "sel": ".ix-callbar__bar"}
+  ]
+}

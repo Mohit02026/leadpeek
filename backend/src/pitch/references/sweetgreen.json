@@ -1,0 +1,38 @@
+{
+  "id": "sweetgreen",
+  "name": "Sweetgreen",
+  "url": "https://www.sweetgreen.com/",
+  "screenshot": "research/pitch-pipeline/references-shots/sweetgreen.png",
+  "capturedAt": "2026-11-14",
+  "trades": ["origin:food-restaurant", "plumber", "electrician", "painter", "event-planner"],
+  "moods": ["warm", "natural", "honest", "calm"],
+  "needsPhotos": true,
+  "usesDefaultSkeleton": false,
+  "grid": { "columns": 3, "maxWidth": 1360, "margin": 40, "gutter": 40 },
+  "type": {
+    "families": ["SweetSans (Text + Display cuts)", "Grenette"],
+    "sizes": [12, 16, 18, 24, 40, 48, 70, 80],
+    "ratio": 4.44,
+    "weights": [200, 400]
+  },
+  "palette": [
+    { "role": "background cream", "hex": "#f4f3e7", "share": 0.324 },
+    { "role": "section tint sage", "hex": "#d8e5d6", "share": 0.188 },
+    { "role": "section tint sand", "hex": "#e8dcc6", "share": 0.03 },
+    { "role": "accent lime (primary button fill)", "hex": "#e6ff55", "share": 0.004 },
+    { "role": "brand deep green (nav button, links)", "hex": "#00473c", "share": 0.001 },
+    { "role": "text near-black", "hex": "#0e150e", "share": 0 }
+  ],
+  "radius": { "button": 999, "input": 10, "imageHero": 0, "imageCard": 20 },
+  "sectionPadding": [60, 116],
+  "hero": {
+    "pattern": "full-bleed photo, headline bottom-left",
+    "notes": "Single food photograph bleeds edge to edge under a cream nav bar (logo centred, 3 links each side, pill ORDER button right). Hero runs 113px to about 845px of the 900px fold. Small uppercase eyebrow and an 80px regular-weight headline (line-height 0.85) sit bottom-left on the 40px text edge, directly on a dark plain area of the photo (wood table), no scrim; a lime pill CTA under it."
+  },
+  "photography": "Overhead product photography, tight crops on bowls, warm natural light, real food texture. Hero is one photo filling the fold; menu row is 3 same-size product shots on a pale grey sweep with 20px radius; a single tall still-life (vegetables on shelving) beside the catering copy. Images cover 45% of sampled page area.",
+  "rhythm": "Hero photo -> tabbed menu row (3 product cards, text-only, no card chrome) on cream -> sage full-width band with big 70px statement left and one tall photo right -> sand band with type-only statement and a link -> two-column newsletter/app strip split by a hairline -> sage footer with 5 link columns. Background tone changes every section (cream, sage, sand, cream, sage). Measured section padding 60px; gaps between content blocks 44, 64, 72, 116px.",
+  "navigation": "Top bar: accessibility link strip, then cream nav with logo centred and 3 uppercase 16px links each side, deep green pill 'ORDER' at right. Sticky on scroll (measured). 11 links in the top 140px; no hamburger at 1440.",
+  "signatureInteraction": "Menu category switcher set in a second serif face (Grenette 48px weight 200, -2.25px tracking): the active category is dark with a dot under it, inactive ones grey; switching swaps the 3-card row. Otherwise motion is minimal (2 animated elements measured, no scroll library detected).",
+  "detail": "Pill buttons (radius 999), inputs 10px, card images 20px, hero image square-edged. No card shadows or borders (0 measured). 13% of text uppercase (eyebrows and nav at 16px with 0.8px tracking). Arrows on text links. One display weight (400) for all big type; the only contrast is the Grenette light serif on the menu tabs. Body 18px/1.25. Family names are the site's custom faces; closest Google matches are not measured. Cookie dialog was hidden by CSS for the screenshot; nothing was clicked. Recaptured 2026-11-14 (first shot in reference-build/).",
+  "whyExpensive": "Only one big-type weight and a tight 0.85 line-height on 70-80px headlines give it a confident, poster-like voice. Photos bleed, text never does: everything sits on one 40px edge. Colour comes from three quiet full-width tints, with the lime accent used on under 1% of the page."
+}

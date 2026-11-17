@@ -1,0 +1,11 @@
+/* Worst case the kit can emit: three sizes only, one padding, no radius roles that match,
+   square buttons. Proves every fallback in the snippets holds. */
+:root {
+  --bg: #ffffff; --surface: #eeeeee; --text: #111111; --muted: #555555;
+  --accent: #b3261e; --on-accent: #ffffff; --border: color-mix(in srgb, var(--text) 15%, var(--bg));
+  --accent-text: #b3261e; --on-surface: #111111; --on-surface-muted: #555555;
+  --font-display: Georgia, serif; --font-body: Verdana, sans-serif;
+  --size-1: 13px; --size-2: 15px; --size-3: 32px;
+  --pad-1: 48px; --edge: 20px; --max: 1100px;
+  --radius-buttonPill: 999px; --radius-imageHero: 0px;
+}

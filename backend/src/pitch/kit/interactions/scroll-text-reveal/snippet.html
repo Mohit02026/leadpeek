@@ -1,0 +1,49 @@
+<section class="ix-tr" data-ix="scroll-text-reveal" aria-labelledby="ix-tr-title">
+  <div class="ix-tr__inner">
+    <h2 class="ix-tr__title" id="ix-tr-title">About us</h2>
+    <p class="ix-tr__text" data-ix-tr-text>One strong statement of three or four sentences, written from the client's own words about who they are and what they do. Each word lights up as the visitor scrolls, so keep it short enough to read in a single pass.</p>
+  </div>
+  <style>
+    .ix-tr { padding-block: calc(var(--pad-1, 72px) * 1.5); color: var(--text, #0b1633); font-family: var(--font-body, sans-serif); }
+    .ix-tr__inner { width: min(var(--max, 1100px), 100% - 2 * var(--edge, 24px)); margin-inline: auto; }
+    .ix-tr__title { margin: 0 0 24px; font-family: var(--font-display, sans-serif); font-size: var(--size-2, 16px); font-weight: 600; color: var(--muted, #4a5470); }
+    .ix-tr__text { margin: 0; max-width: 26em; font-family: var(--font-display, sans-serif); font-size: clamp(var(--size-4, 24px), 4.2vw, var(--size-6, var(--size-5, 40px))); line-height: 1.2; font-weight: 600; text-wrap: pretty; }
+    .ix-tr__w { opacity: 0.22; transition: opacity var(--dur, 240ms) var(--ease, ease); }
+    .ix-tr__w.is-on { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) { .ix-tr__w { opacity: 1; transition: none; } }
+  </style>
+  <script>
+    (function () {
+      var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.querySelectorAll('.ix-tr:not(.ix-ready)').forEach(function (root) {
+        var p = root.querySelector('[data-ix-tr-text]');
+        var words = p.textContent.trim().split(/\s+/);
+        // Words are wrapped for the effect; spaces stay as text nodes, so the sentence still reads as one.
+        p.textContent = '';
+        var spans = words.map(function (w, i) {
+          var s = document.createElement('span');
+          s.className = 'ix-tr__w' + (reduce ? ' is-on' : '');
+          s.textContent = w;
+          p.appendChild(s);
+          if (i < words.length - 1) p.appendChild(document.createTextNode(' '));
+          return s;
+        });
+        root.classList.add('ix-ready');
+        if (reduce) return;
+        var ticking = false;
+        function update() {
+          ticking = false;
+          var vh = window.innerHeight, r = p.getBoundingClientRect();
+          // 0 when the text top reaches 85% of the viewport, 1 when its bottom reaches 45%.
+          var prog = (vh * 0.85 - r.top) / (vh * 0.4 + r.height);
+          var lit = Math.round(Math.max(0, Math.min(1, prog)) * spans.length);
+          spans.forEach(function (s, i) { s.classList.toggle('is-on', i < lit); });
+        }
+        function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll);
+        update();
+      });
+    })();
+  </script>
+</section>

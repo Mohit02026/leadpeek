@@ -1,0 +1,4 @@
+Slots: section title, one tab + one panel per service (2 to 7 works; the rail scrolls sideways on phones). Tab name = the client's service name, hint = one short line, panel = their own copy plus one link to the service page or contact.
+Ids ix-tabs-t1/p1.. must be unique if used twice on one page.
+Keep panel lengths similar: the box is as tall as the tallest panel.
+Each panel is also focusable (tabindex 0) so keyboard users can scroll long panel text.
