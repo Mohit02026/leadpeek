@@ -11,6 +11,9 @@ const MAX_PAGES = 50
 const MAX_KEYWORDS = 8
 const POLL_MS = 4_000
 const POLL_LIMIT_MS = 5 * 60_000
+// Review collection runs in the background on OpenSEO and answers with a taskId first.
+const REVIEW_POLL_MS = 30_000
+const REVIEW_POLLS = 6
 const PROJECT_NAME = 'LeadPeek'
 const PROJECT_DOMAIN = 'leadpeek-production.up.railway.app'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
@@ -61,6 +64,18 @@ async function setProgress(id: string, stage: string): Promise<void> {
   await pool.query('UPDATE seo_reports SET progress=$2 WHERE id=$1', [id, stage]).catch(() => undefined)
 }
 
+async function fetchReviews(session: OpenSeoSession, args: Record<string, unknown>): Promise<string> {
+  let text = await session.call('get_business_reviews', args)
+  for (let i = 0; i < REVIEW_POLLS; i++) {
+    const taskId = /taskId "([^"]+)"/.exec(text)?.[1]
+    if (!taskId) return text
+    await sleep(REVIEW_POLL_MS)
+    text = await session.call('get_business_reviews', { ...args, taskId })
+  }
+  if (/taskId "/.test(text)) throw new Error('Review collection did not finish in time')
+  return text
+}
+
 async function waitForAudit(id: string, session: OpenSeoSession, projectId: string, auditId: string): Promise<SectionResult> {
   const deadline = Date.now() + POLL_LIMIT_MS
   while (Date.now() < deadline) {
@@ -92,6 +107,12 @@ async function gatherSearchData(id: string, session: OpenSeoSession, projectId: 
     sections.profile = await attempt(() => session.call('get_business_profile', {
       projectId, businessName: row.business_name, ...(location ? { locationCode: location.code } : {}),
     }))
+  }
+  if (sections.profile?.ok) {
+    const args = { projectId, businessName: row.business_name, ...(location ? { locationCode: location.code } : {}) }
+    const reviews = await attempt(() => fetchReviews(session, args))
+    // Only kept when it worked: a failed review fetch must not turn the report into 'partial'.
+    if (reviews.ok) sections.reviews = reviews
   }
   return sections
 }

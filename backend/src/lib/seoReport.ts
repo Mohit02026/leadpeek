@@ -68,8 +68,8 @@ export function parsePages(text: string): PageRow[] {
   })
 }
 
-import type { BacklinkStats, Profile } from './seoParsers'
-import { parseBacklinks, parseProfile, parseRanked, parseSerp, parseVolumes } from './seoParsers'
+import type { BacklinkStats, Profile, ProfileReview } from './seoParsers'
+import { parseBacklinks, parseProfile, parseRanked, parseReviews, parseSerp, parseVolumes } from './seoParsers'
 import type { RankedKeyword } from './seoParsers'
 import { buildNarrative } from './seoNarrative'
 import type { KeywordRow, Narrative } from './seoNarrative'
@@ -95,6 +95,9 @@ export interface SeoReportData {
   site: SiteChecks | null
   // Test / thank-you / copy pages Google can find. Optional: older reports lack it.
   junkUrls?: string[]
+  // Latest Google reviews, newest first. Optional: older reports and runs where
+  // the review fetch failed lack it.
+  reviews?: ProfileReview[]
   narrative: Narrative
 }
 
@@ -148,7 +151,7 @@ function keywordRows(input: BuildInput): KeywordRow[] {
 
 const LABELS: Record<string, string> = {
   issues: 'issue report', pages: 'page list', status: 'crawl progress', serp: 'search rankings',
-  metrics: 'search volumes', ranked: 'current rankings', backlinks: 'backlinks', profile: 'Google profile', location: 'city lookup',
+  metrics: 'search volumes', ranked: 'current rankings', backlinks: 'backlinks', profile: 'Google profile', reviews: 'Google reviews', location: 'city lookup',
 }
 
 function sectionNotes(sections: Record<string, SectionResult>): string[] {
@@ -169,6 +172,7 @@ export function buildReport(input: BuildInput): SeoReportData {
   if (allPages.length > 0 && pages.length === 0) findings.unshift(unreadableFinding(allPages[0]))
   const keywords = keywordRows(input)
   const profile = input.sections.profile?.ok ? parseProfile(input.sections.profile.text ?? '') : null
+  const reviews = input.sections.reviews?.ok ? parseReviews(input.sections.reviews.text ?? '') : []
   const backlinks = input.sections.backlinks?.ok ? parseBacklinks(input.sections.backlinks.text ?? '') : null
   const site = siteChecksOf(input.sections)
   const ranked = input.sections.ranked?.ok ? parseRanked(input.sections.ranked.text ?? '').filter(r => r.rank <= 30).slice(0, 6) : []
@@ -183,5 +187,6 @@ export function buildReport(input: BuildInput): SeoReportData {
     businessName: input.businessName, city: input.city, generatedAt: new Date().toISOString(),
     pagesCrawled: pages.length, counts: countBySeverity(findings), findings, notes: sectionNotes(input.sections),
     keywords, profile, backlinks, ranked, site, junkUrls, narrative,
+    ...(reviews.length ? { reviews } : {}),
   }
 }

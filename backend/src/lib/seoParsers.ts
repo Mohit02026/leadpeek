@@ -13,6 +13,10 @@ export interface SerpRow {
 
 export interface SerpResult { keyword: string; rows: SerpRow[] }
 
+// One opening range. open/close are 24h "HH:MM" as OpenSEO returns them; both
+// are null for a closed day. A day with split hours has one entry per range.
+export interface ProfileHour { day: string; open: string | null; close: string | null }
+
 export interface Profile {
   title: string
   categories: string[]
@@ -23,7 +27,12 @@ export interface Profile {
   phone: string
   website: string
   claimed: boolean
+  // Optional: older stored reports, and profiles without hours, lack it.
+  hours?: ProfileHour[]
 }
+
+// when is OpenSEO's relative text ("2 days ago"); there is no absolute date.
+export interface ProfileReview { author: string; text: string; rating: number; date?: string }
 
 export interface BacklinkStats {
   backlinks: number
@@ -101,6 +110,20 @@ export function parseBacklinks(text: string): BacklinkStats | null {
   }
 }
 
+const HOURS_RANGE = /(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g
+
+function parseHours(line: string): ProfileHour[] {
+  const out: ProfileHour[] = []
+  for (const part of line.split(' | ')) {
+    const m = /^([a-z]{3})\w*\s+(.+)$/i.exec(part.trim())
+    if (!m) continue
+    const day = m[1].toLowerCase()
+    if (/^closed/i.test(m[2])) out.push({ day, open: null, close: null })
+    else for (const r of m[2].matchAll(HOURS_RANGE)) out.push({ day, open: r[1], close: r[2] })
+  }
+  return out
+}
+
 export function parseProfile(text: string): Profile | null {
   const title = field(text, 'title')
   if (!title) return null
@@ -109,6 +132,7 @@ export function parseProfile(text: string): Profile | null {
   for (const m of field(text, 'rating breakdown').matchAll(/(\d)★ (\d+)/g)) breakdown[Number(m[1])] = Number(m[2])
   const category = field(text, 'category')
   const extra = /\(\+ (.+)\)/.exec(category)?.[1].split(', ') ?? []
+  const hours = parseHours(field(text, 'hours'))
   return {
     title,
     categories: [category.replace(/\s*\(\+.*\)/, ''), ...extra].filter(Boolean),
@@ -119,5 +143,22 @@ export function parseProfile(text: string): Profile | null {
     phone: field(text, 'phone'),
     website: field(text, 'website'),
     claimed: /^yes/i.test(field(text, 'claimed')),
+    ...(hours.length ? { hours } : {}),
   }
+}
+
+// Rows: # | when | rating | author | source | review | owner reply. The review
+// is the only free-text column besides the reply, so everything between the
+// fifth separator and the last one is the review, pipes included.
+export function parseReviews(text: string): ProfileReview[] {
+  const out: ProfileReview[] = []
+  for (const line of text.split('\n')) {
+    const c = line.split(' | ')
+    if (c.length < 7 || !/^\d+$/.test(c[0].trim())) continue
+    const rating = Number(c[2])
+    const body = c.slice(5, -1).join(' | ').trim()
+    if (!Number.isFinite(rating) || !c[3].trim() || !body) continue
+    out.push({ author: c[3].trim(), text: body, rating, ...(dash(c[1].trim()) ? { date: c[1].trim() } : {}) })
+  }
+  return out
 }
