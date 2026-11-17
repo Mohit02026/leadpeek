@@ -1,12 +1,11 @@
 import pool from '../db/client'
 import { getProvider } from '../ai/provider'
 import { SYSTEM_PROMPT, buildBrief } from '../ai/pitchPrompt'
-import { buildFacts } from '../lib/seoFacts'
+import type { SeoFacts } from '../lib/seoFacts'
 import { RUBRIC } from '../ai/pitchRubric'
 import { evalStatic } from '../lib/pitchEval'
 import { extractHtml, failures, parseMeta, runQa } from '../lib/pitchQa'
 import type { Check } from '../lib/pitchQa'
-import type { SeoReportData } from '../lib/seoReport'
 
 // Writes the page with the configured AI engine, checks it, and on a pass saves
 // it as a reusable template. A failed check is fed back once so the engine can
@@ -42,10 +41,10 @@ async function saveTemplate(id: string, reportId: string, businessType: string, 
     [id, JSON.stringify(checks), rows[0].id])
 }
 
-export async function runPitch(id: string, reportId: string, report: SeoReportData): Promise<void> {
+// Facts come from the caller: buildFacts for a v0 report, buildFactsFromRun for a 13-page one.
+export async function runPitch(id: string, reportId: string, facts: SeoFacts, businessType: string): Promise<void> {
   const provider = getProvider()
   if (!provider) { await fail(id, 'No AI engine is configured'); return }
-  const facts = buildFacts(report)
   let repair: string[] = []
   let checks: Check[] = []
   try {
@@ -55,7 +54,7 @@ export async function runPitch(id: string, reportId: string, report: SeoReportDa
       const html = extractHtml(raw)
       checks = html ? runQa(html, facts) : [{ rule: 'Returned one HTML document', ok: false, detail: 'No complete <!doctype html> ... </html> found' }]
       repair = failures(checks)
-      if (html && !repair.length) { await saveTemplate(id, reportId, report.businessType, html, [...checks, ...qualityChecks(html)]); return }
+      if (html && !repair.length) { await saveTemplate(id, reportId, businessType, html, [...checks, ...qualityChecks(html)]); return }
       await pool.query('UPDATE pitch_pages SET checks=$2 WHERE id=$1', [id, JSON.stringify(checks)])
     }
     await fail(id, `Did not pass the checks after ${MAX_ATTEMPTS} attempts`, checks)

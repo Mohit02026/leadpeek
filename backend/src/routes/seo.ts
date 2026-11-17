@@ -1,6 +1,5 @@
 import { Router } from 'express'
 import crypto from 'node:crypto'
-import net from 'node:net'
 import { z } from 'zod'
 import pool from '../db/client'
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth'
@@ -9,6 +8,11 @@ import { renderSeoPdf } from '../services/seoPdf'
 import { getPublicOrigin } from '../lib/publicOrigin'
 import type { SeoReportData } from '../lib/seoReport'
 import { buildFacts } from '../lib/seoFacts'
+import { normalizeUrl } from '../lib/publicUrl'
+import { buildFactsFromRun, leadProfileOf, parseRunData } from '../lib/seoFactsRun'
+import { profileCategoriesOf, sectorDiffers } from '../lib/sector'
+import { failStaleRuns } from '../services/seoRunStore'
+import { seoRunRouter, sendRunPdf } from './seoRuns'
 
 // Only fixed templates exist for now; the landing page is created when one is
 // chosen — there is deliberately no default.
@@ -25,24 +29,6 @@ const runSchema = z.object({
 
 const templateSchema = z.object({ templateId: z.enum(TEMPLATE_IDS) }).strict()
 
-const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal)$/i
-
-function isPrivateIp(host: string): boolean {
-  if (net.isIP(host) === 0) return false
-  return /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd)/i.test(host)
-}
-
-function normalizeUrl(raw: string): URL | null {
-  try {
-    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
-    if (!['http:', 'https:'].includes(url.protocol)) return null
-    if (PRIVATE_HOST.test(url.hostname) || isPrivateIp(url.hostname) || !url.hostname.includes('.')) return null
-    return url
-  } catch {
-    return null
-  }
-}
-
 function splitKeywords(raw?: string): string[] {
   return (raw ?? '').split(/[\n,]+/).map(k => k.trim()).filter(Boolean).slice(0, 8)
 }
@@ -52,7 +38,7 @@ function makeSlug(domain: string, version: number): string {
   return `${base}-v${version}-${crypto.randomBytes(3).toString('hex')}`
 }
 
-const LIST_COLUMNS = 'id, domain, version, business_type, status, error, template_id, slug, lead_id, progress, created_at, completed_at'
+const LIST_COLUMNS = 'id, domain, version, business_type, status, error, template_id, slug, lead_id, progress, created_at, completed_at, report_version, pdf_status'
 
 interface LeadSource {
   domain: string
@@ -62,12 +48,26 @@ interface LeadSource {
   city: string | null
   lead_id: string | null
   report: SeoReportData | null
+  report_version: number
+  report_json: unknown
+}
+
+interface LeadProfile { phone: string | null; address: string | null; rating: number | null; reviews: number | null }
+
+// The Google profile facts a lead is created with: from the v0 report, or from the 13-page data.
+function profileOf(row: LeadSource): LeadProfile | null {
+  if (row.report_version === 2) {
+    const data = parseRunData(row.report_json)
+    return data ? leadProfileOf(data) : null
+  }
+  const p = row.report?.profile
+  return p ? { phone: p.phone || null, address: p.address || null, rating: p.rating ?? null, reviews: p.reviews ?? null } : null
 }
 
 // "Austin, TX" -> city + state; falls back to the Google profile's address.
-function placeOf(row: LeadSource): { city: string | null; state: string | null; zip: string | null } {
+function placeOf(row: LeadSource, profile: LeadProfile | null): { city: string | null; state: string | null; zip: string | null } {
   const [city, state] = (row.city ?? '').split(',').map(s => s.trim())
-  const address = /,\s*([^,]+),\s*([A-Z]{2})\s*(\d{5})?\s*$/.exec(row.report?.profile?.address ?? '')
+  const address = /,\s*([^,]+),\s*([A-Z]{2})\s*(\d{5})?\s*$/.exec(profile?.address ?? '')
   return {
     city: city || address?.[1] || null,
     state: /^[A-Za-z]{2}$/.test(state ?? '') ? state.toUpperCase() : address?.[2] ?? null,
@@ -76,8 +76,8 @@ function placeOf(row: LeadSource): { city: string | null; state: string | null; 
 }
 
 async function createLeadFor(row: LeadSource): Promise<string> {
-  const profile = row.report?.profile
-  const place = placeOf(row)
+  const profile = profileOf(row)
+  const place = placeOf(row, profile)
   const { rows } = await pool.query(
     `INSERT INTO leads (business_name, phone, address, city, state, zip, category, rating, review_count, has_website, website_url)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10) RETURNING id`,
@@ -89,6 +89,8 @@ async function createLeadFor(row: LeadSource): Promise<string> {
 
 export const seoRouter = Router()
 seoRouter.use(requireAuth, requireAdmin)
+// 13-page reports: estimate, start, status, data, html. Before the /:id routes so '/estimate' is not read as an id.
+seoRouter.use(seoRunRouter)
 
 seoRouter.post('/', async (req: AuthRequest, res) => {
   const parsed = runSchema.safeParse(req.body)
@@ -113,8 +115,9 @@ seoRouter.post('/', async (req: AuthRequest, res) => {
 
 seoRouter.get('/', async (_req, res) => {
   try {
-    // A server restart mid-run would leave a row 'running' forever.
-    await pool.query(`UPDATE seo_reports SET status='failed', error='Run was interrupted' WHERE status='running' AND created_at < now() - interval '15 minutes'`)
+    // A server restart mid-run would leave a row 'running' forever. 13-page runs are judged by their last progress, not their start.
+    await pool.query(`UPDATE seo_reports SET status='failed', error='Run was interrupted' WHERE report_version=1 AND status='running' AND created_at < now() - interval '15 minutes'`)
+    await failStaleRuns()
     const { rows } = await pool.query(`SELECT ${LIST_COLUMNS} FROM seo_reports ORDER BY created_at DESC LIMIT 100`)
     res.json(rows)
   } catch {
@@ -122,11 +125,20 @@ seoRouter.get('/', async (_req, res) => {
   }
 })
 
+// For the finished panel: what Google lists for the business, and whether the typed sector is not backed by it.
+function sectorView(reportJson: unknown, sector: string): { profileCategories: string[]; sectorDiffers: boolean } {
+  const data = parseRunData(reportJson)
+  const profileCategories = data ? profileCategoriesOf(data) : []
+  return { profileCategories, sectorDiffers: sectorDiffers(sector, profileCategories) }
+}
+
 seoRouter.get('/:id', async (req, res) => {
   try {
-    const { rows } = await pool.query(`SELECT ${LIST_COLUMNS}, report FROM seo_reports WHERE id=$1`, [req.params.id])
+    const { rows } = await pool.query<{ business_type: string; slug: string | null; report_json: unknown }>(
+      `SELECT ${LIST_COLUMNS}, report, report_json, pdf_note, narrative_source, run_max_calls, run_calls_used FROM seo_reports WHERE id=$1`, [req.params.id])
     if (!rows[0]) { res.status(404).json({ error: 'Report not found' }); return }
-    res.json({ ...rows[0], previewUrl: rows[0].slug ? `${getPublicOrigin()}/seo/${rows[0].slug}` : null })
+    const { report_json: reportJson, ...view } = rows[0]
+    res.json({ ...view, previewUrl: view.slug ? `${getPublicOrigin()}/seo/${view.slug}` : null, ...sectorView(reportJson, view.business_type) })
   } catch {
     res.status(500).json({ error: 'Database error' })
   }
@@ -135,10 +147,13 @@ seoRouter.get('/:id', async (req, res) => {
 // Verified facts and the gap ledger used to brief a redesign page.
 seoRouter.get('/:id/facts', async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT report FROM seo_reports WHERE id=$1', [req.params.id])
-    const report = rows[0]?.report as SeoReportData | null | undefined
-    if (!report) { res.status(404).json({ error: 'Report not ready' }); return }
-    res.json(buildFacts(report))
+    const { rows } = await pool.query('SELECT report, report_json, report_version, business_type FROM seo_reports WHERE id=$1', [req.params.id])
+    const row = rows[0] as { report: SeoReportData | null; report_json: unknown; report_version: number; business_type: string } | undefined
+    // New-format reports build the ledger from their own findings; old ones keep the v0 builder.
+    const data = row?.report_version === 2 ? parseRunData(row.report_json) : null
+    if (data) { res.json(buildFactsFromRun(data, row?.business_type ?? '')); return }
+    if (!row?.report) { res.status(404).json({ error: 'Report not ready' }); return }
+    res.json(buildFacts(row.report))
   } catch {
     res.status(500).json({ error: 'Database error' })
   }
@@ -149,7 +164,7 @@ seoRouter.get('/:id/facts', async (req, res) => {
 seoRouter.post('/:id/lead', async (req, res) => {
   try {
     const { rows } = await pool.query(
-      'SELECT domain, target_url, business_type, business_name, city, lead_id, report FROM seo_reports WHERE id=$1', [req.params.id])
+      'SELECT domain, target_url, business_type, business_name, city, lead_id, report, report_version, report_json FROM seo_reports WHERE id=$1', [req.params.id])
     const row = rows[0] as LeadSource | undefined
     if (!row) { res.status(404).json({ error: 'Report not found' }); return }
     if (row.lead_id) { res.json({ leadId: row.lead_id }); return }
@@ -166,9 +181,10 @@ seoRouter.post('/:id/template', async (req, res) => {
   const parsed = templateSchema.safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Unknown template' }); return }
   try {
-    const { rows } = await pool.query('SELECT domain, version, status, slug FROM seo_reports WHERE id=$1', [req.params.id])
-    const row = rows[0] as { domain: string; version: number; status: string; slug: string | null } | undefined
+    const { rows } = await pool.query('SELECT domain, version, status, slug, report_version FROM seo_reports WHERE id=$1', [req.params.id])
+    const row = rows[0] as { domain: string; version: number; status: string; slug: string | null; report_version: number } | undefined
     if (!row) { res.status(404).json({ error: 'Report not found' }); return }
+    if (row.report_version === 2) { res.status(409).json({ error: 'A landing page is not available for the 13-page report yet' }); return }
     if (!['complete', 'partial'].includes(row.status)) { res.status(409).json({ error: 'Report is not ready' }); return }
 
     const slug = row.slug ?? makeSlug(row.domain, row.version)
@@ -181,8 +197,10 @@ seoRouter.post('/:id/template', async (req, res) => {
 
 seoRouter.get('/:id/pdf', async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT domain, version, report FROM seo_reports WHERE id=$1', [req.params.id])
-    const row = rows[0] as { domain: string; version: number; report: SeoReportData | null } | undefined
+    const { rows } = await pool.query('SELECT domain, version, report, report_version FROM seo_reports WHERE id=$1', [req.params.id])
+    const row = rows[0] as { domain: string; version: number; report: SeoReportData | null; report_version: number } | undefined
+    // 13-page reports serve the stored PDF; old rows are still drawn by the v0 renderer.
+    if (row?.report_version === 2) { await sendRunPdf(req.params.id, res); return }
     if (!row?.report) { res.status(404).json({ error: 'Report not ready' }); return }
     const pdf = await renderSeoPdf(row.report)
     res.setHeader('Content-Type', 'application/pdf')

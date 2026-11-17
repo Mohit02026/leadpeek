@@ -14,6 +14,9 @@ export interface SeoReportRow {
   progress: string | null
   created_at: string
   completed_at: string | null
+  // 1 = the old report (rendered by the old renderer), 2 = the 13-page report.
+  report_version: number
+  pdf_status: 'ready' | 'unavailable' | null
 }
 
 export interface SeoFinding {
@@ -99,6 +102,61 @@ export interface SeoReportData {
 export interface SeoReportDetail extends SeoReportRow {
   report: SeoReportData | null
   previewUrl: string | null
+  pdf_note: string | null
+  narrative_source: 'ai' | 'handoff' | 'template' | null
+  run_max_calls: number | null
+  run_calls_used: number | null
+  // Google's categories for the focus location (13-page reports), and whether a typed sector is not among them.
+  profileCategories: string[]
+  sectorDiffers: boolean
+}
+
+// 13-page report: the estimate shown before a run, and the progress of a run.
+export interface RunPlanStep { stage: string; tool: string; calls: number; credits: number | null; note: string }
+
+export interface RunCallPlan {
+  steps: RunPlanStep[]
+  totalCalls: number
+  creditsStated: number
+  notStated: string[]
+  maxCalls: number | null
+  warnings: string[]
+}
+
+export interface RunEstimate {
+  estimateId: string
+  planHash: string
+  expiresAt: string
+  businessType: string
+  maxCalls: number
+  serverMaxCalls: number
+  config: { company: { name: string; url: string }; locations: Array<{ city?: string; address?: string; phone?: string }> }
+  plan: RunCallPlan
+}
+
+export type RunStageState = 'pending' | 'running' | 'done' | 'unavailable' | 'skipped' | 'waiting'
+
+export interface RunStatus {
+  id: string
+  status: SeoStatus
+  error: string | null
+  stages: Array<{ stage: string; state: RunStageState; detail: string }>
+  callsUsed: number
+  maxCalls: number | null
+  pdfStatus: 'ready' | 'unavailable' | null
+  pdfNote: string | null
+  narrativeSource: 'ai' | 'handoff' | 'template' | null
+  createdAt: string
+}
+
+export interface RunEstimateInput {
+  leadId?: string
+  url: string
+  businessName: string
+  businessType: string
+  locations: Array<{ city: string; address: string; phone: string; profileUrl: string }>
+  services: string[]
+  maxCalls?: number
 }
 
 export interface SeoTemplate {

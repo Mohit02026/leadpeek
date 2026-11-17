@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import SeoRedesign from '../components/SeoRedesign'
-import { INDUSTRY_GROUPS } from '../data/templates'
+import SeoRunForm from '../components/SeoRunForm'
+import SeoRunOutput from '../components/SeoRunOutput'
 import SeoRunProgress from '../components/SeoRunProgress'
+import SeoRunStages from '../components/SeoRunStages'
 import { SEO_TEMPLATES } from '../lib/seoTypes'
 import type { SeoReportDetail, SeoReportRow, SeoStatus } from '../lib/seoTypes'
 
@@ -15,7 +17,6 @@ const STATUS_STYLE: Record<SeoStatus, string> = {
 }
 
 const POLL_MS = 3000
-const INPUT = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30'
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -25,72 +26,6 @@ async function fetchPdf(id: string): Promise<string> {
   const res = await fetch(`/api/seo/${id}/pdf`, { headers: { Authorization: `Bearer ${localStorage.getItem('lp_token') ?? ''}` } })
   if (!res.ok) throw new Error('Could not build the PDF')
   return URL.createObjectURL(await res.blob())
-}
-
-function RunForm({ onStarted }: { onStarted: (row: SeoReportRow) => void }) {
-  const [url, setUrl] = useState('')
-  const [type, setType] = useState('')
-  const [name, setName] = useState('')
-  const [city, setCity] = useState('')
-  const [keywords, setKeywords] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      onStarted(await api.post<SeoReportRow>('/seo', { url, businessType: type, businessName: name, city, keywords }))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start the report')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="bg-white rounded-2xl shadow-card p-5 space-y-4">
-      <div className="flex flex-col md:flex-row gap-3">
-        <label className="flex-1">
-          <span className="block text-xs font-semibold text-slate-500 mb-1.5">Website URL</span>
-          <input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com" required className={INPUT} />
-        </label>
-        <label className="md:w-64">
-          <span className="block text-xs font-semibold text-slate-500 mb-1.5">Business type</span>
-          <select value={type} onChange={e => setType(e.target.value)} required className={`${INPUT} bg-white`}>
-            <option value="" disabled>Select a type…</option>
-            {INDUSTRY_GROUPS.map(g => (
-              <optgroup key={g.id} label={g.label}>
-                {g.types.map(t => <option key={t} value={t}>{t}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="flex flex-col md:flex-row gap-3">
-        <label className="flex-1">
-          <span className="block text-xs font-semibold text-slate-500 mb-1.5">Business name <span className="font-normal text-slate-400">(for the Google profile and map pack)</span></span>
-          <input value={name} onChange={e => setName(e.target.value)} placeholder="Glow Medspa Houston" className={INPUT} />
-        </label>
-        <label className="md:w-64">
-          <span className="block text-xs font-semibold text-slate-500 mb-1.5">City</span>
-          <input value={city} onChange={e => setCity(e.target.value)} placeholder="Houston, TX" className={INPUT} />
-        </label>
-      </div>
-      <label className="block">
-        <span className="block text-xs font-semibold text-slate-500 mb-1.5">Searches to check <span className="font-normal text-slate-400">(optional, comma separated, up to 8 — we add the obvious local ones)</span></span>
-        <input value={keywords} onChange={e => setKeywords(e.target.value)} placeholder="med spa houston, laser hair removal houston" className={INPUT} />
-      </label>
-      <div className="flex items-center gap-3">
-        <button type="submit" disabled={busy}
-          className="rounded-lg bg-[#0369A1] px-5 py-2 text-sm font-semibold text-white hover:bg-[#075985] disabled:opacity-50">
-          {busy ? 'Starting…' : 'Run report'}
-        </button>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-      </div>
-    </form>
-  )
 }
 
 function PdfSection({ report }: { report: SeoReportDetail }) {
@@ -215,15 +150,17 @@ function OutputPanel({ report, onChanged }: { report: SeoReportDetail; onChanged
         <h2 className="text-base font-bold text-slate-900">{title}</h2>
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[report.status]}`}>{report.status}</span>
       </div>
-      {report.status === 'running' && <SeoRunProgress progress={report.progress} startedAt={report.created_at} />}
+      {report.status === 'running' && (report.report_version === 2
+        ? <SeoRunStages key={report.id} reportId={report.id} startedAt={report.created_at} onEnded={onChanged} />
+        : <SeoRunProgress progress={report.progress} startedAt={report.created_at} />)}
       {report.status === 'failed' && <p className="text-sm text-red-600">{report.error ?? 'The report failed.'}</p>}
       {(report.status === 'complete' || report.status === 'partial') && (
         <div className="space-y-6">
           {report.status === 'partial' && <p className="text-sm text-amber-700">Some checks failed — the report lists them.</p>}
-          <PdfSection report={report} />
+          {report.report_version === 2 ? <SeoRunOutput report={report} /> : <PdfSection report={report} />}
           <WebsiteSection report={report} />
           <SeoRedesign key={`r-${report.id}`} report={report} />
-          <LandingSection key={report.id} report={report} onChanged={onChanged} />
+          {report.report_version === 1 && <LandingSection key={report.id} report={report} onChanged={onChanged} />}
         </div>
       )}
     </div>
@@ -258,10 +195,10 @@ export default function SeoReports() {
     <div className="px-8 py-7 min-h-full space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">SEO Reports</h1>
-        <p className="text-sm text-slate-400 mt-0.5">Audit any website and get a PDF plus a shareable page</p>
+        <p className="text-sm text-slate-400 mt-0.5">Audit a business and get a 13-page PDF report</p>
       </div>
 
-      <RunForm onStarted={started} />
+      <SeoRunForm onStarted={started} />
       {selected && <OutputPanel report={selected} onChanged={() => void loadDetail(selected.id)} />}
 
       <div className="bg-white rounded-2xl shadow-card overflow-hidden">
@@ -278,8 +215,8 @@ export default function SeoReports() {
             <tbody>
               {rows.map(r => (
                 <tr key={r.id} className="border-b border-slate-50 last:border-0">
-                  <td className="px-5 py-3 font-medium text-slate-800">{r.domain} <span className="text-slate-400">v{r.version}</span></td>
-                  <td className="px-5 py-3 text-slate-500">{r.business_type}</td>
+                  <td className="px-5 py-3 font-medium text-slate-800">{r.domain} <span className="text-slate-400">v{r.version}</span>{r.report_version === 2 && <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0369A1]">13 pages</span>}</td>
+                  <td className="px-5 py-3 text-slate-500">{r.business_type || '—'}</td>
                   <td className="px-5 py-3"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>{r.status === 'running' && <span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />}{r.status}</span></td>
                   <td className="px-5 py-3 text-slate-400">{fmt(r.created_at)}</td>
                   <td className="px-5 py-3 text-right">

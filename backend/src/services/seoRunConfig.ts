@@ -1,0 +1,146 @@
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import pool from '../db/client'
+import { normalizeUrl } from '../lib/publicUrl'
+import { stateName } from '../lib/usStates'
+import { parseRunConfig } from '../report/run/config'
+import type { LocationConfig, RunConfig } from '../report/run/config'
+import { planRun } from '../report/run/estimate'
+import type { CallPlan } from '../report/run/estimate'
+import { stableStringify } from '../report/run/runStore'
+
+// Turns what the admin typed (and, optionally, a lead) into a RunConfig, and decides the
+// call cap. The cap is chosen on the server: a client may ask for a lower one, never above
+// serverMaxCalls, and the one shown in the estimate is the one the run gets.
+
+export const HARD_MAX_CALLS = 150
+const DEFAULT_SERVER_MAX = 90
+const MIN_CAP = 30
+
+export class RequestError extends Error {
+  constructor(message: string, readonly status: 400 | 404 | 409 | 410 = 400) { super(message) }
+}
+
+export function serverMaxCalls(): number {
+  const fromEnv = Number.parseInt(process.env.SEO_REPORT_MAX_CALLS ?? '', 10)
+  return Math.min(HARD_MAX_CALLS, Number.isInteger(fromEnv) && fromEnv >= 10 ? fromEnv : DEFAULT_SERVER_MAX)
+}
+
+export const defaultCap = (planned: number): number => Math.min(serverMaxCalls(), Math.max(MIN_CAP, Math.ceil(planned * 1.5)))
+
+// Forms send '' for a blank field.
+const opt = <T extends z.ZodTypeAny>(s: T) => z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? undefined : v), s.optional())
+
+const LocationInput = z.object({
+  address: opt(z.string().trim().max(200)),
+  phone: opt(z.string().trim().min(7).max(30)),
+  city: opt(z.string().trim().max(80)),
+  region: opt(z.string().trim().min(2).max(40)),
+  profileUrl: opt(z.string().trim().url().max(500)),
+}).strict()
+
+export const EstimateRequest = z.object({
+  leadId: opt(z.string().uuid()),
+  url: opt(z.string().trim().min(3).max(2048)),
+  businessName: opt(z.string().trim().max(120)),
+  businessType: opt(z.string().trim().min(2).max(80)),
+  city: opt(z.string().trim().max(80)),
+  locations: z.array(LocationInput).max(4).optional(),
+  services: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
+  maxCalls: z.number().int().min(10).max(HARD_MAX_CALLS).optional(),
+}).strict()
+export type EstimateRequest = z.infer<typeof EstimateRequest>
+
+export const StartRequest = z.object({ estimateId: z.string().uuid(), planHash: z.string().regex(/^[0-9a-f]{64}$/) }).strict()
+
+interface LeadRow {
+  id: string; business_name: string; website_url: string | null; address: string | null; city: string | null
+  state: string | null; zip: string | null; phone: string | null; category: string | null; google_maps_url: string | null
+}
+
+async function loadLead(id: string): Promise<LeadRow> {
+  const { rows } = await pool.query<LeadRow>(
+    'SELECT id, business_name, website_url, address, city, state, zip, phone, category, google_maps_url FROM leads WHERE id=$1', [id])
+  if (!rows[0]) throw new RequestError('Lead not found', 404)
+  return rows[0]
+}
+
+const asUrl = (s: string | null): string | undefined => (s && z.string().url().safeParse(s).success ? s : undefined)
+
+const clean = (o: LocationConfig): LocationConfig => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as LocationConfig
+
+function leadLocation(l: LeadRow): LocationConfig {
+  const place = [l.city, [l.state, l.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+  const address = l.address && l.city && !l.address.toLowerCase().includes(l.city.toLowerCase()) ? `${l.address}, ${place}` : l.address
+  return clean({ address: address ?? undefined, phone: l.phone ?? undefined, city: l.city ?? undefined, region: l.state ? stateName(l.state) : undefined, profileUrl: asUrl(l.google_maps_url) })
+}
+
+// "Houston, TX" typed into one city box.
+function cityLocation(raw: string): LocationConfig {
+  const [city, region] = raw.split(',').map(s => s.trim())
+  return clean({ city, region: region ? stateName(region) : undefined })
+}
+
+const fromInput = (l: z.infer<typeof LocationInput>): LocationConfig =>
+  clean({ ...l, region: l.region ? stateName(l.region) : undefined })
+
+function siteUrl(raw: string | null | undefined): string {
+  const url = raw ? normalizeUrl(raw) : null
+  if (!url) throw new RequestError('Enter a valid public website URL')
+  return url.origin + url.pathname.replace(/\/$/, '')
+}
+
+function locationsOf(req: EstimateRequest, lead: LeadRow | null): LocationConfig[] {
+  if (req.locations?.length) return req.locations.map(fromInput)
+  if (req.city) return [cityLocation(req.city)]
+  return lead ? [leadLocation(lead)] : []
+}
+
+export async function buildConfig(req: EstimateRequest): Promise<{ config: RunConfig; businessType: string; leadId: string | null }> {
+  const lead = req.leadId ? await loadLead(req.leadId) : null
+  const url = siteUrl(req.url ?? lead?.website_url)
+  const name = req.businessName ?? lead?.business_name ?? new URL(url).hostname.replace(/^www\./, '').split('.')[0]
+  // Blank stays '' here: the profile category is only known once the run has finished (see seoRunStore.finishRun).
+  const businessType = req.businessType ?? lead?.category?.trim() ?? ''
+  const raw = { company: { name, url }, locations: locationsOf(req, lead), ...(req.services?.length ? { services: req.services } : {}) }
+  try {
+    return { config: parseRunConfig(raw), businessType, leadId: lead?.id ?? null }
+  } catch {
+    throw new RequestError('Check the locations: each phone and link must be valid')
+  }
+}
+
+export function resolveCap(req: EstimateRequest, plan: CallPlan): number {
+  const max = serverMaxCalls()
+  if (req.maxCalls !== undefined && req.maxCalls > max) throw new RequestError(`The call cap cannot be higher than ${max}`)
+  return req.maxCalls ?? defaultCap(plan.totalCalls)
+}
+
+export interface EstimateView {
+  estimateId: string
+  planHash: string
+  expiresAt: string
+  config: RunConfig
+  businessType: string
+  maxCalls: number
+  serverMaxCalls: number
+  plan: CallPlan
+}
+
+export const ESTIMATE_TTL_MIN = 30
+
+export const hashOf = (config: RunConfig, businessType: string, maxCalls: number, plan: CallPlan): string =>
+  createHash('sha256').update(stableStringify({ config, businessType, maxCalls, plan })).digest('hex')
+
+// A dry run: no OpenSEO call. The estimate is stored so a start can only name one the server made.
+export async function createEstimate(user: string, req: EstimateRequest): Promise<EstimateView> {
+  const { config, businessType, leadId } = await buildConfig(req)
+  const maxCalls = resolveCap(req, planRun(config, null))
+  const plan = planRun(config, maxCalls)
+  const planHash = hashOf(config, businessType, maxCalls, plan)
+  const { rows } = await pool.query<{ id: string; expires: Date }>(
+    `INSERT INTO seo_run_estimates (created_by, lead_id, business_type, config, max_calls, plan, plan_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, now() + make_interval(mins => $8) AS expires`,
+    [user, leadId, businessType, JSON.stringify(config), maxCalls, JSON.stringify(plan), planHash, ESTIMATE_TTL_MIN])
+  return { estimateId: rows[0].id, planHash, expiresAt: rows[0].expires.toISOString(), config, businessType, maxCalls, serverMaxCalls: serverMaxCalls(), plan }
+}

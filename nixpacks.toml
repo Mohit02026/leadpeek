@@ -1,0 +1,7 @@
+# Chromium renders the 13-page SEO report PDF (backend/src/report/render/pdf.ts finds it on PATH).
+# Node 22 is needed for the global WebSocket the DevTools client uses.
+[variables]
+NIXPACKS_NODE_VERSION = "22"
+
+[phases.setup]
+nixPkgs = ["...", "chromium", "dejavu_fonts", "liberation_ttf"]
