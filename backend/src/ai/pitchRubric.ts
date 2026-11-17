@@ -3,6 +3,8 @@
 // checks it. A page is only "usable" when every `must` criterion passes AND a
 // person has signed off the look: scripts and AI reviewers cannot judge taste.
 
+import { TIER_LIMITS } from '../lib/pitchEval'
+
 export type Checker = 'auto' | 'render' | 'reviewer' | 'human'
 
 // The client facts the 'content-depth' criterion can look for. A page can only
@@ -28,11 +30,13 @@ export interface Criterion {
 
 export const RUBRIC: Criterion[] = [
   // Richness: a page with little on it cannot read as a studio page
-  // Tier-aware since C7 (evalStatic opts.tier): tier B/C need 4 sections and 250 words.
-  { id: 'sections', title: 'At least 6 distinct content sections (tier B/C: 4)', checker: 'auto', must: true, source: 'modern-bar: section rhythm' },
-  { id: 'copy', title: 'At least 350 words of real copy outside the tokens (tier B/C: 250)', checker: 'auto', must: true, source: 'modern-bar: busy vs empty' },
+  // Tier-aware (evalStatic opts.tier); the numbers come from TIER_LIMITS in lib/pitchEval.ts.
+  { id: 'sections', title: `At least ${TIER_LIMITS.A.sections} distinct content sections (tier B: ${TIER_LIMITS.B.sections}, tier C: ${TIER_LIMITS.C.sections})`, checker: 'auto', must: true, source: 'modern-bar: section rhythm' },
+  { id: 'copy', title: `At least ${TIER_LIMITS.A.words} words of real copy outside the tokens (tier B: ${TIER_LIMITS.B.words}, tier C: ${TIER_LIMITS.C.words})`, checker: 'auto', must: true, source: 'modern-bar: busy vs empty' },
   { id: 'media', title: 'The hero carries media (image, video or art-directed SVG), not type alone', checker: 'auto', must: true, source: 'modern-bar: media-led heroes' },
-  { id: 'interaction', title: 'At least one signature interaction written in script, plus CSS motion', checker: 'auto', must: true, source: 'modern-bar: purposeful motion' },
+  // Tier A/B briefs assign one library interaction (the assembler injects its script and CSS).
+  // Tier C needs none (evalStatic opts.tier).
+  { id: 'interaction', title: 'At least one signature interaction written in script, plus CSS motion (tier C: not required)', checker: 'auto', must: true, source: 'modern-bar: purposeful motion' },
   { id: 'content-depth', title: 'Uses the client facts it has (services, rating, reviews, address)', checker: 'auto', must: true, source: 'seo-gap-ledger: real content' },
   // Craft
   { id: 'type-scale', title: 'Hero type at least 5x body size', checker: 'auto', must: true, source: 'anti-ai-qa: weak hierarchy' },

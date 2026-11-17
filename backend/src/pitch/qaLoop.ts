@@ -1,4 +1,5 @@
 import { HandoffPending } from '../ai/pitchJson'
+import { TIER_LIMITS } from '../lib/pitchEval'
 import type { EvalFailure, TrailEntry } from './types'
 import { EvalFailure as EvalFailureSchema } from './types'
 import { fail, QaContext } from './qa/context'
@@ -95,9 +96,17 @@ async function repairRounds(html: string, measure: Measure, repair: Repair, max:
   return { html: best.html, rounds, failures: best.failures, passed: blocks(best.failures) === 0, repairRounds: used, bestRound: best.round }
 }
 
+// Tier C is judged on its own copy floor (TT6); the trail says so, so a thin page
+// that passes the copy check is explained rather than silently lenient.
+function tierTrail(ctx: QaContext): TrailEntry[] {
+  if (ctx.brief?.tier !== 'C') return []
+  return [{ stage: 'qaLoop', at: new Date().toISOString(), kind: 'decision', message: `tier C: copy floor ${TIER_LIMITS.C.words} words` }]
+}
+
 export async function loop(html: string, ctx: QaContext, repair: Repair, opts: LoopOptions = {}): Promise<LoopResult> {
   const own = ctx.renderer ? null : new LocalRenderer()
   const rounds: TrailEntry[] = []
+  for (const e of tierTrail(ctx)) { rounds.push(e); opts.onTrail?.(e) }
   try {
     const measure = makeMeasure({ ...ctx, renderer: ctx.renderer ?? own ?? undefined, vision: opts.vision === false ? undefined : opts.vision ?? ctx.vision }, rounds, opts.onTrail)
     return await repairRounds(html, measure, repair, opts.maxRounds ?? 3, rounds)

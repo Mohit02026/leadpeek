@@ -1,5 +1,7 @@
-import type { EvalFailure } from '../pitch/types'
+import type { EvalFailure, TrailEntry } from '../pitch/types'
 import { loop, LocalRenderer, runChecks, QaContext, Repair } from '../pitch/qaLoop'
+import { evalStatic, EvalResult, TIER_LIMITS } from '../lib/pitchEval'
+import { RUBRIC } from '../ai/pitchRubric'
 import { renderFailures } from '../pitch/qa/renderChecks'
 import { ledgerTable } from '../pitch/qa/ledger'
 import { moreChecks } from './checkQaMore'
@@ -98,6 +100,50 @@ async function brokenPage(f: Fixtures): Promise<void> {
   record('b repaired within 3 rounds', res.passed && res.repairRounds <= 3, `passed=${res.passed} after ${res.repairRounds} repair round(s), best round ${res.bestRound}`)
 }
 
+// ---- (t) tier copy and section floors (card TT6) ----
+// Synthetic pages: `words` plain words split over `sections` <section> blocks, no headings.
+const sample = (words: number, sections = 4): string => {
+  const per = Math.floor(words / sections)
+  const parts = Array.from({ length: sections }, (_, i) => {
+    const n = per + (i === 0 ? words % sections : 0)
+    return `<section><p>${Array.from({ length: n }, () => 'alpha').join(' ')}</p></section>`
+  })
+  return `<!doctype html><html lang="en"><head><title>x</title></head><body>${parts.join('')}</body></html>`
+}
+const pick = (rs: EvalResult[], id: string): EvalResult => rs.find(r => r.id === id) ?? { id, ok: false, detail: 'missing' }
+
+function tierFloor(): void {
+  out('(t) tier copy and section floors (TT6)')
+  const c130 = evalStatic(sample(130), undefined, { tier: 'C' })
+  record('t1 tier C: 130 words and 4 sections pass copy and sections', pick(c130, 'copy').ok && pick(c130, 'sections').ok, `${pick(c130, 'copy').detail}; ${pick(c130, 'sections').detail}`)
+  const c100 = evalStatic(sample(100), undefined, { tier: 'C' })
+  record('t2 tier C: 100 words fails copy against the 120 minimum', !pick(c100, 'copy').ok && pick(c100, 'copy').detail.includes(`min ${TIER_LIMITS.C.words}`), pick(c100, 'copy').detail)
+  const b200 = evalStatic(sample(200), undefined, { tier: 'B' })
+  record('t3 tier B: 200 words still fails copy against 250', !pick(b200, 'copy').ok && pick(b200, 'copy').detail.includes(`min ${TIER_LIMITS.B.words}`), pick(b200, 'copy').detail)
+  const a300 = evalStatic(sample(300, 6), undefined, { tier: 'A' })
+  const a400 = evalStatic(sample(400, 6), undefined, { tier: 'A' })
+  record('t4 tier A unchanged: 300 words fails, 400 words and 6 sections pass', !pick(a300, 'copy').ok && pick(a400, 'copy').ok && pick(a400, 'sections').ok, `${pick(a300, 'copy').detail}; ${pick(a400, 'copy').detail}`)
+  const c3 = evalStatic(sample(130, 3), undefined, { tier: 'C' })
+  record('t5 tier C: 3 sections fail the 4-section minimum', !pick(c3, 'sections').ok && pick(c3, 'sections').detail.includes(`min ${TIER_LIMITS.C.sections}`), pick(c3, 'sections').detail)
+  const titles = Object.fromEntries(RUBRIC.map(c => [c.id, c.title]))
+  const quotes = (t: string, nums: number[]): boolean => nums.every(n => t.includes(`${n}`))
+  const literal = TIER_LIMITS.A.words === 350 && TIER_LIMITS.B.words === 250 && TIER_LIMITS.C.words === 120 && TIER_LIMITS.C.sections === 4
+  record('t6 rubric text quotes the TIER_LIMITS values and the limits are 350/250/120', literal && quotes(titles.copy, [350, 250, 120]) && quotes(titles.sections, [6, 4]), `${titles.copy} | ${titles.sections}`)
+}
+
+// The loop logs the copy floor for tier C pages only; a tier B page logs nothing.
+async function tierTrailCheck(f: Fixtures): Promise<void> {
+  const trailOf = async (tier: 'B' | 'C'): Promise<TrailEntry[]> => {
+    const trail: TrailEntry[] = []
+    await loop(sample(130), { ...f.cx, brief: { ...CONWAY_BRIEF, tier } }, async h => h, { maxRounds: 0, onTrail: e => trail.push(e) })
+    return trail
+  }
+  const c = (await trailOf('C')).filter(e => e.kind === 'decision' && e.message === `tier C: copy floor ${TIER_LIMITS.C.words} words`)
+  record('t7 tier C page logs "tier C: copy floor 120 words" in the trail', c.length === 1, `${c.length} entr${c.length === 1 ? 'y' : 'ies'}`)
+  const b = (await trailOf('B')).filter(e => e.message.startsWith('tier C'))
+  record('t8 tier B page logs no tier C entry', b.length === 0, `${b.length} entries`)
+}
+
 async function unfixablePage(f: Fixtures): Promise<void> {
   out('(c) page the stub cannot fix')
   const lost = await loop(swap(f.conwayHtml, '</body>', '<script>throw new Error("fixture: unfixable")</script></body>'), f.cx, stubRepair)
@@ -123,6 +169,8 @@ async function main(): Promise<void> {
     await referencePages(f)
     await brokenPage(f)
     await unfixablePage(f)
+    tierFloor()
+    await tierTrailCheck(f)
     out('(d) form test')
     await formCheck(renderer)
     out('(e to g) new layout, filler and trial checks (checkQaMore.ts, card R4)')

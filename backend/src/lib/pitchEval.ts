@@ -34,14 +34,20 @@ function bodyFontPx(html: string): number {
   return size ? px(size) : 16
 }
 
-// Tier-aware minimums (card C7). Tier B and C pages are type-led on thin Facts:
-// hero + services + contact + one more is a full page, and padding the copy with
-// generic advice is worse than a short page. Without a tier the tier A bar holds.
+// Tier-aware minimums (cards C7, TT6). The single source for every copy of these
+// numbers: the rubric text (ai/pitchRubric.ts) and the eval detail strings read them.
+// Tier C has thin Facts; padding its copy to 250 words repeats the services list, so
+// its floor is lower on purpose. Without a tier the tier A bar holds.
 export type EvalTier = 'A' | 'B' | 'C'
 export interface EvalOptions { tier?: EvalTier }
-const thin = (o: EvalOptions): boolean => o.tier === 'B' || o.tier === 'C'
-export const minSections = (o: EvalOptions = {}): number => (thin(o) ? 4 : 6)
-export const minWords = (o: EvalOptions = {}): number => (thin(o) ? 250 : 350)
+export const TIER_LIMITS: Record<EvalTier, { sections: number; words: number }> = {
+  A: { sections: 6, words: 350 },
+  B: { sections: 4, words: 250 },
+  C: { sections: 4, words: 120 },
+}
+export const limitsFor = (o: EvalOptions = {}): { sections: number; words: number } => TIER_LIMITS[o.tier ?? 'A']
+export const minSections = (o: EvalOptions = {}): number => limitsFor(o).sections
+export const minWords = (o: EvalOptions = {}): number => limitsFor(o).words
 
 type Check = (h: string, available?: readonly FactKey[], opts?: EvalOptions) => EvalResult
 
@@ -52,7 +58,7 @@ const sections: Check = (h, _a, opts = {}) => {
 
 const copy: Check = (h, _a, opts = {}) => {
   const words = visibleText(h).replace(TOKEN_RE, ' ').split(/\s+/).filter(w => /[a-z]{2,}/i.test(w)).length
-  return { id: 'copy', ok: words >= minWords(opts), detail: `${words} words of copy outside tokens (min ${minWords(opts)})` }
+  return { id: 'copy', ok: words >= minWords(opts), detail: `${words} words of copy outside tokens (min ${minWords(opts)}${opts.tier ? `, tier ${opts.tier}` : ''})` }
 }
 
 const media: (h: string) => EvalResult = h => {
@@ -68,9 +74,13 @@ const media: (h: string) => EvalResult = h => {
   return { id: 'media', ok: has, detail: has ? 'hero has media' : 'hero is type and flat colour only' }
 }
 
-const interaction: (h: string) => EvalResult = h => {
+// Tier C (thin facts) needs no signature interaction: the director assigns none and
+// the builder may not write script, so a page without hooks passes. Tier A/B pages
+// carry the assigned library interaction, which the assembler injects.
+const interaction: Check = (h, _a, opts = {}) => {
   const scripted = count(h, /addEventListener|IntersectionObserver|requestAnimationFrame|scrollTo|\.animate\(/g)
   const css = count(h, /@keyframes|transition:/g)
+  if (opts.tier === 'C' && scripted === 0) return { id: 'interaction', ok: true, detail: 'tier C: no interaction required' }
   return { id: 'interaction', ok: scripted >= 2 && css >= 3, detail: `${scripted} scripted hooks, ${css} CSS motion rules` }
 }
 

@@ -13,7 +13,14 @@ export interface FactIndex {
   hasWord: (word: string) => boolean
   strip: (text: string) => string
   quoted: (segment: string) => boolean
+  // Opening hours on record: their day abbreviations are then accepted as words.
+  hasHours: boolean
+  // A whole review as written, ignoring quote marks and spacing.
+  isReview: (text: string) => boolean
 }
+
+// Quote marks and spacing vary between the page and the source; the words must not.
+const reviewForm = (s: string): string => s.replace(/[“”"‘’']/g, '').replace(/\s+/g, ' ').trim()
 
 export const NUM_RE = /\d+(?:[.,]\d+)*/g
 // Minutes on the hour carry no information: 8:00 am and 8am are the same figure.
@@ -68,7 +75,10 @@ export function buildFactIndex(f: Facts): FactIndex {
   const words = new Set(src.wordSrc.flatMap(s => (s.match(/\p{L}[\p{L}'’]*/gu) ?? []).map(w => stem(w.toLowerCase()))))
   const strippers = [...new Set(src.verbatim.filter(s => s.trim().length >= 3))].sort((x, y) => y.length - x.length).map(flexible)
   const reviewKeys = [...src.reviewTexts, f.tagline?.value ?? ''].map(alnum).filter(Boolean)
+  const reviewForms = new Set(src.reviewTexts.map(reviewForm).filter(Boolean))
   return {
+    hasHours: f.hours.length > 0,
+    isReview: text => reviewForms.has(reviewForm(text)),
     numbers,
     phones: [f.phone, ...f.otherPhones].filter(Boolean).map(p => last10(p?.value ?? '')),
     claimText: normText(src.claimSrc.join(' | ')),

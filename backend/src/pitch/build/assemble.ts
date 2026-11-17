@@ -1,10 +1,30 @@
-import type { Facts } from '../types'
+import type { Facts, SectionMapRow } from '../types'
 import { jsonLdScript } from './jsonld'
 import { clampSizes, snippet } from './snippets'
 import { socialKit } from './social'
 import type { Part } from './types'
 
 // Step 4 of the builder: CODE assembles one self-contained HTML document.
+
+// The row's padding hint becomes the section's class; airy is the default --pad-1 and sets none.
+const PAD_CLASS: Record<'airy' | 'normal' | 'tight', string | null> = { airy: null, normal: 'pad-2', tight: 'pad-3' }
+const PAD_CLASSES = ['pad-1', 'pad-2', 'pad-3']
+const CLASS_ATTR = /\sclass\s*=\s*("([^"]*)"|'([^']*)')/i
+
+// A flush section keeps no padding, so the hint does not apply to it.
+export function withPadding(html: string, padding: SectionMapRow['padding']): string {
+  const trimmed = html.trim()
+  const open = /^<section\b[^>]*>/i.exec(trimmed)?.[0]
+  if (!padding || !open) return html
+  const cls = CLASS_ATTR.exec(open)
+  const names = (cls?.[2] ?? cls?.[3] ?? '').split(/\s+/).filter(Boolean)
+  if (names.includes('flush')) return html
+  const want = PAD_CLASS[padding]
+  const next = [...names.filter(n => !PAD_CLASSES.includes(n)), ...(want ? [want] : [])]
+  const attr = next.length ? ` class="${next.join(' ')}"` : ''
+  const tag = cls ? open.replace(cls[0], attr) : open.replace(/^<section/i, `<section${attr}`)
+  return tag + trimmed.slice(open.length)
+}
 
 export interface PageInput {
   facts: Facts
@@ -23,7 +43,7 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 
 export const conceptLabel = (f: Facts): string => `Redesign concept by Exchange Four for ${f.business.name.value}. Not the live site.`
 
-// Code-owned base: one text edge (.wrap), the two section paddings, brand-tone
+// Code-owned base: one text edge (.wrap), the section paddings, brand-tone
 // image fallback, focus rings, skip link, reduced-motion path.
 export function baseCss(bodySize: number): string {
   return `*, *::before, *::after { box-sizing: border-box; }
@@ -38,6 +58,7 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
 .wrap { width: min(var(--max), 100% - 2 * var(--edge)); margin-inline: auto; }
 main > section { padding-block: var(--pad-1); }
 main > section.pad-2 { padding-block: var(--pad-2); }
+main > section.pad-3 { padding-block: var(--pad-3, var(--pad-1)); }
 main > section.flush { padding-block: 0; }
 .skip-link { position: absolute; left: 8px; top: -200px; z-index: 50; background: var(--bg); color: var(--text); min-height: 44px; display: inline-flex; align-items: center; }
 .skip-link:focus { top: 8px; }
@@ -104,7 +125,7 @@ export function assemble(p: PageInput): string {
   const css = [p.tokensCss, baseCss(p.bodySize), p.sharedCss, social, ...snips.map(s => `/* ${s.id} */\n${s.css}`), ...p.parts.map(x => x.css), LABEL_CSS].filter(Boolean).join('\n')
   const header = p.parts.filter(x => x.row.kind === 'header').map(x => x.html).join('\n')
   const footer = withSocials(p.parts.filter(x => x.row.kind === 'footer').map(x => x.html).join('\n') || '<footer id="footer" data-section="footer"></footer>', p.facts)
-  const main = withSocials(p.parts.filter(x => x.row.kind !== 'header' && x.row.kind !== 'footer').map(x => x.html).join('\n'), p.facts)
+  const main = withSocials(p.parts.filter(x => x.row.kind !== 'header' && x.row.kind !== 'footer').map(x => withPadding(x.html, x.row.padding)).join('\n'), p.facts)
   const js = snips.filter(s => s.js).map(s => s.js).join('\n')
   return `<!doctype html>
 <html lang="en">

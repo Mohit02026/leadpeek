@@ -9,6 +9,7 @@ import type { Shortlist } from './director/library'
 import { offerArchetypes } from './director/archetypes'
 import type { ArchetypeOffer } from './director/archetypes'
 import { layoutSignature } from './director/layouts'
+import { recentContactFamilies } from './director/layoutRules'
 import { seedOf } from './director/seed'
 import { DIRECTOR_SYSTEM, DirectorReply, directorUser, repairUser } from './director/prompt'
 import type { PromptInput } from './director/prompt'
@@ -91,7 +92,8 @@ function setup(input: DesignInput, ctx: DirectorContext, opts: DirectorOptions):
   const interactions = usable(opts.interactions ?? libraryInteractions(), facts)
   const excluded = [...recentIds(recent)].sort()
   const siteColors = ctx.siteColors ?? []
-  const prompt: PromptInput = { facts, ledger: input.ledger, tier, trade: ctx.trade, city: ctx.city, shortlist: sl.picked, interactions, excluded, archetypes: offer.offered, siteColors }
+  const recentContacts = recentContactFamilies(recent)
+  const prompt: PromptInput = { facts, ledger: input.ledger, tier, trade: ctx.trade, city: ctx.city, shortlist: sl.picked, interactions, excluded, archetypes: offer.offered, siteColors, recentContacts }
   const vctx: ValidationContext = {
     facts, ledger: input.ledger, tier, trade: ctx.trade, library, interactions, recent,
     shortlist: sl.picked.map(t => t.id), offeredArchetypes: offer.offered.map(a => a.id), siteColors,

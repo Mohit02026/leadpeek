@@ -4,7 +4,7 @@ import { splitTop, isDarkMedia } from './cssReader'
 import type { El } from './htmlReader'
 import { MAX_PADDINGS } from './typeScale'
 
-// Layout rules: one text edge, at most two section paddings.
+// Layout rules: one text edge, at most three section paddings (--pad-1..--pad-3).
 
 const BLOCK = new Set(['div', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote', 'figure', 'nav', 'header', 'footer', 'section', 'article', 'main', 'aside', 'form', 'dl'])
 const ZERO = /^0(px|rem|em|%)?$/i

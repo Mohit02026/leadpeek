@@ -25,7 +25,7 @@ export const BANNED_CLAIMS: readonly BannedClaim[] = [
   { id: 'since-year', re: /\b(?:since|est\.?|established|founded)\s+(?:in\s+)?(?:19|20)\d{2}\b/gi, gate: 'phrase', why: 'A founding year is invented unless the tagline states it.' },
   { id: 'decades', re: /\bdecades?\b|\b(?:for|in)\s+years\b|\byears\s+of\s+(?:experience|service|expertise)\b|\bgenerations?\b/gi, gate: 'phrase', why: 'Vague longevity claims need the same words in the tagline.' },
   { id: 'family-owned', re: /\b(?:family|locally)[- ](?:owned|operated|run)\b/gi, gate: 'phrase', why: 'Ownership is a fact about the business we have not been told.' },
-  { id: 'free-estimate', re: /\bfree\s+(?:estimates?|quotes?|consultations?|inspections?|assessments?)\b/gi, why: 'A price promise the business has not made to us.' },
+  { id: 'free-estimate', re: /\bfree\s+(?:estimates?|quotes?|consultations?|inspections?|assessments?)\b/gi, gate: 'phrase', why: 'A price promise the business has not made to us; allowed only when Facts says it.' },
   { id: 'lowest-price', re: /\b(?:lowest|unbeatable|best)\s+(?:price|prices|pricing|rates?)\b|\bcheapest\b|\bprice[- ]match\b/gi, why: 'A price claim nobody has checked.' },
   { id: 'hundred-percent', re: /\b100\s?%|\b100\s+percent\b|\bone hundred percent\b/gi, why: 'An absolute stat nobody has measured.' },
   { id: 'trusted-by', re: /\btrusted\s+by\b/gi, why: 'Implies a client list we do not have.' },

@@ -3,11 +3,15 @@ import path from 'node:path'
 import { z } from 'zod'
 import { HandoffPending } from '../ai/pitchJson'
 import { DesignBrief, Facts, LedgerRowSchema, PhotoVerdict } from '../pitch/types'
-import type { DesignInput, Tier } from '../pitch/types'
+import type { DesignInput, SectionMapRow, Tier } from '../pitch/types'
 import { DirectorError, direct, libraryInteractions, skeletonMarkers, validateBrief } from '../pitch/designDirector'
-import { loadReferences } from '../pitch/director/library'
+import { loadReferences, outsideTrade } from '../pitch/director/library'
+import { DirectorReply } from '../pitch/director/prompt'
+import { evalStatic } from '../lib/pitchEval'
 import { archetypeIdOf, offerArchetypes } from '../pitch/director/archetypes'
-import { layoutSignature } from '../pitch/director/layouts'
+import { LAYOUT_FAMILIES, familyOf, layoutProblems, layoutSignature } from '../pitch/director/layouts'
+import { diversityProblems, photoFamilyProblems } from '../pitch/director/layoutRules'
+import { baseCss, withPadding } from '../pitch/build/assemble'
 import { seedOf } from '../pitch/director/seed'
 import { ON_ACCENT } from '../pitch/director/validateArt'
 import { best, contrast } from '../pitch/kit/color'
@@ -158,7 +162,110 @@ function checkBad(): void {
   expect(problems.some(p => /accent #0E9F6E is not near/.test(p)), 'rejects an accent from no source')
 }
 
+// The stored director answer for a site, turned into a brief the way direct() does it.
+// interactions=false strips every section interaction, to test the interaction rule.
+function briefOf(key: string, site: Site, interactions: boolean): DesignBrief {
+  const stored = JSON.parse(fs.readFileSync(path.join(GOLDEN, 'ai-cache', `${key}.json`), 'utf8')) as { response: unknown }
+  const reply = DirectorReply.parse(stored.response)
+  const library = loadReferences()
+  const references = reply.references.map(x => {
+    const t = library.find(l => l.id === x.id)
+    return { id: x.id, why: x.why, outsideTrade: t ? outsideTrade(t, site.trade) : true }
+  })
+  const sections = reply.sections.map(s => (interactions ? s : { ...s, interaction: undefined }))
+  return DesignBrief.parse({ tier: site.tier, references, lead: reply.lead, heroPattern: reply.heroPattern, fontPair: reply.fontPair, paletteNote: reply.paletteNote,
+    sections, spectacle: reply.spectacle, heroArchetype: reply.heroArchetype, rhythm: reply.rhythm, accentHex: reply.accentHex.toUpperCase() })
+}
+
+// Tier A/B briefs need exactly one library interaction; tier C needs none.
+function checkInteractionRule(): void {
+  out('\n== interaction rule (stored answers, interactions stripped)')
+  const ctx = (site: Site) => ({ facts: loadInput(site.host).facts, ledger: loadInput(site.host).ledger, tier: site.tier, trade: site.trade, library: loadReferences(), interactions: libraryInteractions(), recent: [] })
+  const triangle = SITES[1], crystal = SITES[3], essence = SITES[4]
+  const onA = briefOf('403dd425205d21aa2b256efea86bced73581ddf9889adeb43c3262c96589af5f', triangle, true)
+  const noA = briefOf('403dd425205d21aa2b256efea86bced73581ddf9889adeb43c3262c96589af5f', triangle, false)
+  const ruleA = /needs exactly one library interaction/
+  expect(!validateBrief(onA, ctx(triangle)).some(p => ruleA.test(p)), `${triangle.host} tier A brief with one interaction passes the rule`)
+  expect(validateBrief(noA, ctx(triangle)).some(p => ruleA.test(p)), `${triangle.host} tier A brief with no interaction is rejected`)
+  const noB = briefOf('3a149e1e75aa39311bfbc26ef3dd36c8df84b9cf5d59bfcdde2e1705fc95a0dc', crystal, true)
+  expect(validateBrief(noB, ctx(crystal)).some(p => ruleA.test(p)), `${crystal.host} tier B cached brief with no interaction is rejected`)
+  const noC = briefOf('99fb0605f314f8a542ccbf6bc0f91afe194a861d52d304699fac0020e446f08f', essence, false)
+  expect(!validateBrief(noC, ctx(essence)).some(p => ruleA.test(p)), `${essence.host} tier C brief with no interaction is accepted`)
+}
+
+// Rubric: a tier C page with no hooks passes 'interaction'; a tier A page without them fails.
+function checkRubricInteraction(): void {
+  out('\n== rubric interaction criterion (static)')
+  const page = '<main><section><h1>Studio</h1><p>Plain page.</p></section></main>'
+  const check = (tier: Tier) => evalStatic(page, undefined, { tier }).find(r => r.id === 'interaction')
+  const c = check('C'), a = check('A')
+  expect(c?.ok === true && c.detail === 'tier C: no interaction required', 'tier C page with no scripted hooks passes interaction')
+  expect(a?.ok === false, 'tier A page with no scripted hooks fails interaction')
+}
+
+// TT3 rules on synthetic briefs: no cache, no facts. Rows are built by row().
+type Kind = SectionMapRow['kind']
+const row = (id: string, kind: Kind, fam: string, padding?: string): SectionMapRow => ({
+  id, kind, referenceId: 'oatly', referenceMove: 'a move of at least twenty characters', ledgerRows: [], facts: ['phone'],
+  layout: `${fam} | three columns on the ground, the phone set at the right edge with wide gutters`, ...(padding ? { padding } : {}),
+}) as unknown as SectionMapRow
+const brief = (sections: SectionMapRow[]): DesignBrief => ({
+  tier: 'B', references: [{ id: 'oatly', why: 'a reason of at least twenty characters', outsideTrade: true }, { id: 'rewiring-america', why: 'a reason of at least twenty characters', outsideTrade: true }],
+  lead: 'x', heroPattern: 'x', fontPair: ['Archivo'], paletteNote: 'x', sections, spectacle: null,
+})
+const base = (contact = 'contact-statement', services = 'definition-stack'): DesignBrief => brief([
+  row('header', 'header', 'bar'), row('hero', 'hero', 'full-bleed'), row('services', 'services', services),
+  row('reviews', 'reviews', 'pull-quote-wall'), row('areas', 'areas', 'areas-running-line'), row('contact', 'contact', contact), row('footer', 'footer', 'footer-columns'),
+])
+const swap = (b: DesignBrief, id: string, r: SectionMapRow): DesignBrief => ({ ...b, sections: b.sections.map(s => (s.id === id ? r : s)) })
+
+function checkDiversityRules(): void {
+  out('\n== TT3 layout rules (synthetic briefs)')
+  const every = brief([
+    row('header', 'header', 'bar'), row('hero', 'hero', 'full-bleed'), row('about', 'about', 'staggered-editorial'), row('services', 'services', 'definition-stack'),
+    row('gallery', 'gallery', 'cards-on-photo'), row('approach', 'about', 'inline-sentence-list'), row('proof', 'proof', 'split-proof-band'), row('reviews', 'reviews', 'pull-quote-wall'),
+    row('areas', 'areas', 'areas-running-line'), row('contact', 'contact', 'contact-statement'), row('footer', 'footer', 'footer-columns'),
+  ])
+  const fams = new Set(every.sections.map(s => familyOf(s.layout)))
+  expect(['cards-on-photo', 'inline-sentence-list', 'contact-statement', 'split-proof-band', 'staggered-editorial', 'definition-stack', 'pull-quote-wall', 'areas-running-line'].every(f => fams.has(f)), 'a brief uses every new family')
+  expect([...layoutProblems(every), ...diversityProblems(every), ...photoFamilyProblems(every, true)].length === 0, 'the every-new-family brief is valid')
+  expect([...layoutProblems(base()), ...diversityProblems(base())].length === 0, 'the base brief is valid')
+  expect(diversityProblems(base('contact-statement'), [base('contact-statement')]).some(p => /recent brief/.test(p)), 'a contact repeating the last brief contact is rejected')
+  expect(diversityProblems(base('spec-table'), [base('contact-statement')]).length === 0, 'a different contact from the last brief is accepted')
+  const older = [base('spec-table'), base('contact-statement'), base('contact-statement'), base('contact-statement'), base('contact-statement')]
+  expect(diversityProblems(base('spec-table'), older).length === 0, 'a contact used only before the last 4 briefs is accepted')
+  const three = brief([row('header', 'header', 'bar'), row('hero', 'hero', 'centred-column'), row('services', 'services', 'definition-stack'), row('about', 'about', 'centred-column'),
+    row('reviews', 'reviews', 'definition-stack'), row('contact', 'contact', 'centred-column'), row('footer', 'footer', 'bar')])
+  expect(diversityProblems(three).some(p => /uses 3 distinct layout families/.test(p)), 'a brief with only 3 distinct families is rejected')
+  const adjacent = swap(base(), 'reviews', row('reviews', 'reviews', 'definition-stack'))
+  expect(layoutProblems(adjacent).some(p => /neighbours with the same layout family "definition-stack"/.test(p)), 'adjacent sections with the same family are rejected')
+  const pads = (p?: string): DesignBrief => swap(base(), 'areas', row('areas', 'areas', 'areas-running-line', p))
+  expect(['airy', 'normal', 'tight'].every(p => diversityProblems(pads(p)).length === 0), 'padding hints airy, normal and tight are accepted')
+  expect(diversityProblems(pads('huge')).some(p => /padding "huge" is not/.test(p)), 'an invalid padding hint is rejected')
+  expect(diversityProblems(base('spec-table', 'index-list')).some(p => /both ruled lists/.test(p)), 'services and contact both ruled is rejected')
+  expect(diversityProblems(swap(base(), 'footer', row('footer', 'footer', 'spec-table'))).some(p => /footer uses the ruled list/.test(p)), 'a ruled footer is rejected')
+  expect(diversityProblems(base('definition-stack', 'definition-stack')).some(p => /both use/.test(p)), 'contact and services with the same family are rejected')
+  const photo = swap(base(), 'areas', row('areas', 'areas', 'cards-on-photo'))
+  expect(photoFamilyProblems(photo, false).length === 1 && photoFamilyProblems(photo, true).length === 0, 'a photo family is rejected without own photos')
+  expect(layoutProblems(swap(base(), 'services', row('services', 'services', 'contact-statement'))).some(p => /suits contact/.test(p)), 'a family used outside its suited kinds is rejected')
+  expect(Object.keys(LAYOUT_FAMILIES).filter(f => f !== 'bar' && f !== 'footer-columns').length === 22, 'body families: 22 (was 14 before TT3)')
+}
+
+function checkPaddingClass(): void {
+  out('\n== TT3 padding class')
+  expect(withPadding('<section id="a" class="wrap pad-2">x</section>', 'tight') === '<section id="a" class="wrap pad-3">x</section>', 'tight section gets pad-3 and loses pad-2')
+  expect(withPadding('<section id="a" class="wrap pad-2">x</section>', 'normal') === '<section id="a" class="wrap pad-2">x</section>', 'normal section keeps pad-2')
+  expect(withPadding('<section id="a" class="pad-3">x</section>', 'airy') === '<section id="a">x</section>', 'airy section takes no class (default --pad-1)')
+  expect(withPadding('<section id="a" class="flush">x</section>', 'tight') === '<section id="a" class="flush">x</section>', 'flush section ignores the hint')
+  expect(withPadding('<section id="a">x</section>', undefined) === '<section id="a">x</section>', 'no hint leaves the builder class alone')
+  expect(baseCss(1).includes('main > section.pad-3 { padding-block: var(--pad-3, var(--pad-1)); }'), 'base CSS has the pad-3 class')
+}
+
 async function main(): Promise<void> {
+  checkDiversityRules()
+  checkPaddingClass()
+  checkInteractionRule()
+  checkRubricInteraction()
   const done: Array<{ site: Site; brief: DesignBrief; input: DesignInput }> = []
   for (const site of SITES) {
     const r = await runSite(site)

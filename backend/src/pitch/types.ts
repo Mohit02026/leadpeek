@@ -171,7 +171,7 @@ export const DesignSystem = z.object({
   referenceId: z.string(),
   families: z.array(z.string()).min(1).max(2),
   sizes: z.array(z.number()).min(3).max(7),
-  sectionPadding: z.array(z.number()).min(1).max(2),
+  sectionPadding: z.array(z.number()).min(1).max(3),
   textEdge: z.number(),
   // Optional so systems built before the page margin and gutter were recorded still parse.
   pageMargin: z.number().optional(),
@@ -195,6 +195,8 @@ export const SectionMapRow = z.object({
   interaction: z.string().optional(),
   // Concrete layout of this section: columns, alignment, density, what sits where. Optional for older briefs.
   layout: z.string().optional(),
+  // Band density: 'tight' takes --pad-3 (the dense band between two airy ones). Optional; omitted means normal.
+  padding: z.enum(['airy', 'normal', 'tight']).optional(),
 }).strict()
 export type SectionMapRow = z.infer<typeof SectionMapRow>
 

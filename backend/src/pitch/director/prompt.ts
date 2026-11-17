@@ -43,6 +43,8 @@ export interface PromptInput {
   excluded: string[]
   archetypes: Archetype[]
   siteColors: string[]
+  // Contact families of the trade's recent briefs; the new contact may not repeat one.
+  recentContacts: string[]
 }
 
 export const DIRECTOR_SYSTEM = `<role>
@@ -89,6 +91,7 @@ function dataBlocks(p: PromptInput): string[] {
     tag('excluded_references', p.excluded),
     tag('archetypes', p.archetypes.map(archetypeDigest)),
     tag('layout_families', LAYOUT_FAMILIES),
+    tag('recent_contact_layouts', p.recentContacts),
     tag('accent_sources', accentData(p)),
     tag('interactions', p.interactions),
     tag('allowed_fonts', ALLOWED_FONTS),
@@ -107,11 +110,14 @@ In priority order. Each rule says why.
 3. Pick exactly 2 references, at least one with outsideTrade true, never one from <excluded_references>; say concretely what transfers from each (a measured move, not an adjective), because the reference is what makes the page look designed rather than generated.
 4. heroArchetype is "id: adaptation" with an id from <archetypes> and 1-2 sentences on how it fits this client's content and photo. With no hero photo the hero is type-led: no photo, image or video words in heroPattern.
 5. Section map: header first, hero second, footer last, exactly one contact section. Each section names one of your 2 references, the specific move it borrows (20+ characters), its ledgerRows and its facts. No reviews section without reviews, no gallery without 2 supporting photos.
-6. Every section has a layout "family | detail": family from <layout_families>; detail names columns, alignment, density, ground and what sits where. Neighbouring body sections use different families, and ${ONCE_PER_PAGE.join(', ')} appear at most once each, because a page that repeats one structure reads as a template.
-7. rhythm: one concrete sentence per 3-4 sections on how grounds, bands, surfaces, density and full-bleed versus contained alternate down the page, so the builder can vary sections instead of repeating hairline rules and giant words.
-8. Accent: one colour. Take it from heroPhotoColors when a hero photo exists, otherwise from the palette of one of your 2 references; client-site colours only when listed and they suit the references. accentSource names the source and accentFrom quotes the source colour. White or near-black text must reach 4.5:1 on it, and it must reach 3:1 on the primary reference's main ground. The old site's palette is not the design; the photos and references are.
-9. Interactions: only ids from <interactions>, only in a section kind they suit; at most one spectacle interaction, named in spectacle and placed in a section, or spectacle null.
-10. Avoid the default skeleton (split hero, card grid, tabs, FAQ cards, booking card) unless a chosen reference uses it. fontPair: 1 or 2 families, display first, matching the type character of the chosen reference.
+6. Every section has a layout "family | detail": family from <layout_families>, and the family must suit the section kind when its entry says "suits"; detail names columns, alignment, density, ground and what sits where. Adjacent sections, header and footer included, use different families; across the page use at least 4 different families; ${ONCE_PER_PAGE.join(', ')} appear at most once each. Why: a page that repeats one structure reads as a template, and a visitor who opens two sites of one trade should not see the same page twice.
+7. Contact: the contact family must not be one of <recent_contact_layouts> (the contact layouts of this trade's recent briefs) and must differ from the services family in this brief. Why: the contact block is the most copied part of a page, so repeating it across briefs of one trade shows the same template. Pick from the families whose entry allows contact, such as contact-statement or spec-table, and do not default to the table.
+8. Services and contact may not both be ruled lists (families marked "ruled": true in <layout_families>), and the footer may not be a ruled list either. Why: a label-and-rule list on several sections reads as a spec sheet; one ruled list per page keeps the rhythm of the page.
+9. Padding (optional per section): "tight" for a dense, short section (inline-sentence-list, contact-statement, areas-running-line when short), "airy" for the section right after the hero and for split-proof-band, "normal" for the rest; leave it out to mean normal. Why: rhythm comes from alternating padding as well as grounds; code turns the hint into --pad-1 (airy), --pad-2 (normal) or --pad-3 (tight).
+10. rhythm: one concrete sentence per 3-4 sections on how grounds, bands, surfaces, density and full-bleed versus contained alternate down the page, so the builder can vary sections instead of repeating hairline rules and giant words.
+11. Accent: one colour. Take it from heroPhotoColors when a hero photo exists, otherwise from the palette of one of your 2 references; client-site colours only when listed and they suit the references. accentSource names the source and accentFrom quotes the source colour. White or near-black text must reach 4.5:1 on it, and it must reach 3:1 on the primary reference's main ground. The old site's palette is not the design; the photos and references are.
+12. Interactions: only ids from <interactions>, only in a section kind they suit. Tier A and B: assign exactly one interaction, in the interaction field of one section, picked for the trade and mood from the interaction descriptions; the page's motion comes from it, so a brief without one is rejected. Tier C: none is needed; assign one only if it clearly fits. At most one spectacle interaction, named in spectacle and placed in a section, or spectacle null.
+13. Avoid the default skeleton (split hero, card grid, tabs, FAQ cards, booking card) unless a chosen reference uses it. fontPair: 1 or 2 families, display first, matching the type character of the chosen reference.
 </rules>`
 
 const FORMAT = `<output_format>
@@ -124,7 +130,7 @@ Reply with one JSON object and nothing else:
  "paletteNote": "grounds and proportions from the reference and photo",
  "accentHex": "#RRGGBB", "accentSource": "hero-photo | references | client-site", "accentFrom": "source colour and where it is used",
  "rhythm": "...",
- "sections": [{"id": "...", "kind": "...", "referenceId": "...", "referenceMove": "...", "layout": "family | detail", "ledgerRows": [1], "facts": ["phone"], "interaction": "optional-id"}],
+ "sections": [{"id": "...", "kind": "...", "referenceId": "...", "referenceMove": "...", "layout": "family | detail", "padding": "airy | normal | tight (optional)", "ledgerRows": [1], "facts": ["phone"], "interaction": "one id on one section for tier A/B; omit for tier C unless it fits"}],
  "spectacle": null}
 </output_format>`
 

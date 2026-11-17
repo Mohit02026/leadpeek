@@ -94,7 +94,7 @@ export function tokenTable(s: SystemBuild): string {
   return [
     `Fonts: --font-display = ${sys.families[0]}, --font-body = ${sys.families[1] ?? sys.families[0]}; weights loaded: ${s.weights.join(', ')}`,
     'Type sizes (the only sizes allowed):', ...sizes.map(x => `  ${x}`),
-    'Section padding (the only two):', ...pads.map(x => `  ${x}`),
+    'Section padding (the only three: --pad-1 airy, --pad-2 normal, --pad-3 tight):', ...pads.map(x => `  ${x}`),
     `Text edge: --edge (${sys.textEdge}px desktop, ${phoneSpace(sys.textEdge)}px phone); content width --max (${sys.maxWidth}px)`,
     `Radius by role: ${Object.entries(sys.radius).map(([k, v]) => `--radius-${k} ${v}px`).join(', ')}`,
     `Colours (light and dark switch automatically): ${colours.join(', ')}`,

@@ -4,7 +4,7 @@ import type { Teardown } from '../types'
 // the kit only snaps them to a clean grid and enforces the fixed limits.
 
 export const MAX_SIZES = 7
-export const MAX_PADDINGS = 2
+export const MAX_PADDINGS = 3
 export const MIN_SIZE = 12
 
 // skill/references/modern-bar.md, "Type candidates (Google Fonts)".
@@ -68,6 +68,7 @@ export function buildSizes(type: Teardown['type']): number[] {
 }
 
 // Largest padding first; the closest pair merges into its larger value.
+// Two values get a third, tighter one for dense bands (--pad-3).
 export function buildPaddings(paddings: number[]): number[] {
   let pads = [...new Set(paddings.map(snap8))].sort((a, b) => b - a)
   while (pads.length > MAX_PADDINGS) {
@@ -75,7 +76,18 @@ export function buildPaddings(paddings: number[]): number[] {
     const i = gaps.indexOf(Math.min(...gaps))
     pads = pads.filter((_, j) => j !== i + 1)
   }
+  if (pads.length === 2) {
+    const tight = tightPadding(pads[1])
+    if (tight < pads[1]) pads = [...pads, tight]
+  }
   return pads
+}
+
+// About 60% of the smallest reference padding, on the 8px grid, never below 8.
+// The caller keeps only results below the smallest padding.
+const TIGHT_RATIO = 0.6
+export function tightPadding(smallest: number): number {
+  return Math.max(8, snap8(smallest * TIGHT_RATIO))
 }
 
 // Pill radii stay 999; everything else snaps to 4px.

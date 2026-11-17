@@ -9,6 +9,7 @@ import { partBFailures } from './tells'
 import { claimFailures } from './claims'
 import { ledgerFailures } from './ledger'
 import { fillerFailures } from './filler'
+import { repeatedListFailures } from './repeatedList'
 import { readPage } from './pageModel'
 import { seoBaseline } from './seoBaseline'
 import { sectionFailures, skeletonAllowed } from './sections'
@@ -42,6 +43,6 @@ export function staticFailures(html: string, ctx: QaContext): EvalFailure[] {
   return [
     ...rubricFailures(html, ctx), ...lintFailures(html), ...claimFailures(html, ctx.facts),
     ...partAFailures(html, ctx.facts, ctx.knownUrls), ...partBFailures(html), ...sectionFailures(html, ctx.brief),
-    ...ledgerFailures(html, ctx.facts, ctx.ledger), ...seoBaseline(readPage(html)), ...copyFailures(html, ctx), ...fillerFailures(html, ctx.facts),
+    ...ledgerFailures(html, ctx.facts, ctx.ledger), ...seoBaseline(readPage(html)), ...copyFailures(html, ctx), ...fillerFailures(html, ctx.facts), ...repeatedListFailures(html),
   ]
 }

@@ -5,7 +5,7 @@ import { buildPaddings, buildRadius, buildSizes, isSerif, pickFamilies, snap8 } 
 
 // Card C1: reference teardown + client brand -> DesignSystem tokens.
 // Values come from the teardown; the kit fixes the limits (<= 7 sizes,
-// <= 2 families, <= 2 section paddings, one text edge, WCAG AA contrast).
+// <= 2 families, <= 3 section paddings (the third tighter), one text edge, WCAG AA contrast).
 // Deterministic and pure: no network, no clock, no randomness.
 
 export type { Brand } from './palette'

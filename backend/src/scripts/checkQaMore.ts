@@ -6,6 +6,9 @@ import { renderFailures } from '../pitch/qa/renderChecks'
 import { fillerFailures } from '../pitch/qa/filler'
 import { CONWAY_BRIEF, CONWAY_LEDGER, loadFacts, readReference } from '../pitch/qa/checkFixtures'
 import * as P from '../pitch/qa/checkPlants'
+import { repeatedListFailures } from '../pitch/qa/repeatedList'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 
 // Usage: npx ts-node --transpile-only src/scripts/checkQaMore.ts
 // Card R4 check: the new render and static checks (overlap, fold-empty, photo-small,
@@ -87,9 +90,34 @@ async function measured(r: LocalRenderer, record: Record, cx: QaContext, jx: QaC
   }
 }
 
+// Card TT5: the same list rendered 3+ times. Static only, no renderer needed.
+const TRIAL2 = join(__dirname, '..', '..', '..', 'research', 'pitch-pipeline', 'trial2')
+const SHIPPED = ['www.trianglecrc.com', 'www.conwayelectric.com', 'www.lessencedayspa.com', 'www.stephen.photography']
+const SERVICES = ['Drywall repair', 'Lime wash', 'Porches', 'Sheds']
+const listOf = (xs: string[]): string => `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>`
+const sectionsOf = (n: number): string => `<main>${Array.from({ length: n }, (_, i) => `<section><h2>Part ${i + 1}</h2>${listOf(SERVICES)}</section>`).join('')}</main>`
+
+function repeated(record: Record): void {
+  out('(h) repeated lists (static)')
+  const crystal = repeatedListFailures(readFileSync(join(TRIAL2, 'crystalclearpainting.com.ai.html'), 'utf8'))
+  record('h1 Crystal Clear ai.html (services list four times) fails repeated-list', has(crystal, 'repeated-list'), crystal.map(line).join(' | ').slice(0, 240))
+  for (const host of SHIPPED) {
+    const fs = repeatedListFailures(readFileSync(join(TRIAL2, `${host}.ai.html`), 'utf8'))
+    record(`h2 ${host}.ai.html passes repeated-list`, !has(fs, 'repeated-list'), fs.map(line).join(' | ').slice(0, 200) || 'no repeated-list')
+  }
+  record('h3 one list in 3 sections fails', has(repeatedListFailures(sectionsOf(3)), 'repeated-list'), 'synthetic 4-item list x3')
+  record('h4 one list in 2 sections passes', !has(repeatedListFailures(sectionsOf(2)), 'repeated-list'), 'synthetic 4-item list x2')
+  const nav = `<header><nav>${listOf(['Services', 'Areas', 'Contact'])}</nav></header><main><p>Hello.</p></main><footer><nav>${listOf(['Services', 'Areas', 'Contact'])}</nav></footer>`
+  record('h5 header nav repeated in footer passes', repeatedListFailures(nav).length === 0, 'header and footer nav')
+  const sentence = (n: number): string => `<main>${Array.from({ length: n }, () => '<p>We do basements, bedrooms, bathrooms, hallways.</p>').join('')}</main>`
+  record('h6 four terms in a sentence in 3 elements fails', has(repeatedListFailures(sentence(3)), 'repeated-list'), 'synthetic sentence x3')
+  record('h7 the same sentence in 2 elements passes', !has(repeatedListFailures(sentence(2)), 'repeated-list'), 'synthetic sentence x2')
+}
+
 export async function moreChecks(r: LocalRenderer, record: Record, cx: QaContext, jx: QaContext, juanHtml: string): Promise<void> {
   await planted(r, record)
   filler(record)
+  repeated(record)
   await measured(r, record, cx, jx, juanHtml)
 }
 

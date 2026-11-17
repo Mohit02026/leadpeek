@@ -4,12 +4,25 @@
 const list = (s: string): Set<string> => new Set(s.split(/\s+/).filter(Boolean))
 
 // Accepted anywhere, capitalised or not: the concept label, social networks,
-// days and months, and the few words every page footer carries.
+// full day and month names, and the few words every page footer carries.
 export const STRUCTURAL_WORDS: ReadonlySet<string> = list(`
 exchange four redesign concept google facebook instagram youtube tiktok twitter linkedin yelp pinterest whatsapp maps
-monday tuesday wednesday thursday friday saturday sunday mon tue tues wed weds thu thur thurs fri sat sun
+monday tuesday wednesday thursday friday saturday sunday
 january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec
 privacy policy terms conditions sitemap accessibility cookie cookies
+`)
+
+// Day abbreviations as they appear in opening hours. Accepted only when Facts
+// holds hours, so an invented "Sat" in an ad line still needs a source.
+export const DAY_ABBREVIATIONS: ReadonlySet<string> = list('mon tue tues wed weds thu thur thurs fri sat sun')
+
+// Navigation and action words that open a button, link or heading ("Call",
+// "Book Now", "Get a Free Quote"). Never names. Read only where they lead the
+// text (names.ts); a name after them, or one that merely starts with one of
+// them ("Callahan"), still needs Facts. Matched as whole words, lower case.
+export const UI_LABEL_WORDS: ReadonlySet<string> = list(`
+call text email book schedule request get contact visit directions menu home about services reviews gallery areas quote estimate
+free now today learn more see view read send message open hours location locations faq
 `)
 
 // Accepted only in Title Case text (headings, buttons, nav labels), where every

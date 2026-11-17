@@ -141,10 +141,59 @@ function checkCounts(): void {
   }
 }
 
+// ---------- (e) UI action labels (card TT2) ----------
+// A button or heading may open with a navigation word; a name after it still needs Facts.
+function checkUiLabels(): void {
+  out('\n== (e) UI action labels at the start of heroes, buttons and headings')
+  const conway = loadFacts('www.conwayelectric.com')
+  const hero = (cta: string): string => page(`<section class="hero"><h1>Electricians in Albuquerque</h1>${cta}</section>`)
+  // "Call Now to book" in a sentence-case heading was flagged for "Now" before this rule.
+  for (const cta of ['<a class="btn" href="#">Call</a>', '<a class="btn" href="#">Book Now</a>', '<a class="btn" href="#">Get a Quote</a>', '<a class="btn" href="#">Request a Quote</a>', '<a class="btn" href="#">Call Now</a>', '<h2>Call Now to book</h2>']) {
+    const issues = validateCopy(hero(cta), conway)
+    expect(issues.length === 0, `hero label ${cta.replace(/<[^>]+>/g, '')} passes${issues.length ? `\n${issues.map(show).join('\n')}` : ''}`)
+  }
+  // "Free" is a price promise: the label fails unless Facts says free estimates.
+  const freeCta = hero('<a class="btn" href="#">Get a Free Quote</a>')
+  expect(validateCopy(freeCta, conway).some(i => i.kind === 'banned-claim'), 'Get a Free Quote fails when Facts has no free estimate (Conway)')
+  const freeFacts: Facts = { ...conway, tagline: conway.tagline && { ...conway.tagline, value: 'Free quotes on every job' } }
+  expect(!validateCopy(freeCta, freeFacts).some(i => i.kind === 'banned-claim'), 'Get a Free Quote passes when Facts states free quotes')
+  const BAD_LABELS: Array<{ label: string; html: string }> = [
+    { label: 'Call Acme Plumbing (invented name in a button)', html: '<a class="btn" href="#">Call Acme Plumbing</a>' },
+    { label: 'Call Callahan Brothers (not in Facts)', html: '<a class="btn" href="#">Call Callahan Brothers</a>' },
+    { label: 'Callahan Brothers as a heading', html: '<h2>Callahan Brothers</h2>' },
+    { label: 'Book Now Acme Plumbing (name after label)', html: '<a class="btn" href="#">Book Now Acme Plumbing</a>' },
+  ]
+  for (const b of BAD_LABELS) {
+    const issues = validateCopy(page(b.html), conway)
+    expect(issues.some(i => i.kind === 'unsourced-name' && /callahan|acme/i.test(i.text)), `${b.label} -> unsourced-name (${byKind(issues)})`)
+  }
+  const noHours: Facts = { ...conway, hours: [] }
+  expect(validateCopy(page('<p>Office hours Mon-Fri 8:00 am-5:00 pm.</p>'), noHours).some(i => i.kind === 'unsourced-name'), 'day abbreviation Mon is unsourced when Facts has no hours')
+  expect(validateCopy(page('<p>Office hours Mon-Fri 8:00 am-5:00 pm.</p>'), conway).length === 0, 'day abbreviations pass when Facts holds hours')
+}
+
+// A verbatim review directly under an H2 is quoted from Facts, so the 45-word intro limit does not apply.
+function checkReviewIntros(): void {
+  out('\n== (f) verbatim review as a section intro')
+  const stephen = loadFacts('www.stephen.photography')
+  const name = stephen.business.name.value
+  const text = stephen.reviews.reduce((a, b) => (b.value.text.split(/\s+/).length > a.value.text.split(/\s+/).length ? b : a)).value.text
+  const intro = (body: string, facts: Facts = stephen): CopyIssue[] => validateCopy(page(`<h2>What clients say</h2>${body}`, name), facts)
+  const longIssues = intro(`<p>${esc(text)}</p>`)
+  expect(!longIssues.some(i => i.kind === 'too-long') && longIssues.length === 0, `verbatim review (${text.split(/\s+/).length} words) after an H2 passes${longIssues.length ? `\n${longIssues.map(show).join('\n')}` : ''}`)
+  expect(!intro(`<p>“${esc(text)}”</p>`).some(i => i.kind === 'too-long'), 'same review inside curly quotes passes the intro limit')
+  const edited = text.replace(/^\S+/, 'They')
+  expect(intro(`<p>${esc(edited)}</p>`).some(i => i.kind === 'too-long'), 'a review with one word changed is not verbatim: intro limit applies')
+  const plain = Array.from({ length: 60 }, (_, i) => (i % 2 ? 'wire' : 'cable')).join(' ')
+  expect(validateCopy(page(`<h2>Services</h2><p>${plain}</p>`), loadFacts('www.conwayelectric.com')).some(i => i.kind === 'too-long'), 'a 60-word non-review intro still fails the intro limit')
+}
+
 checkReference('conway_c0.html', 'conway_c0.html', 'www.conwayelectric.com', CONWAY_KNOWN)
 checkReference('index_v3.html', 'index_v3.html', 'juanandonlyplumber.com', JUAN_KNOWN)
 checkBad()
 checkFallbacks()
 checkCounts()
+checkUiLabels()
+checkReviewIntros()
 out(`\n${failed === 0 ? 'ALL CHECKS PASSED' : `${failed} CHECK(S) FAILED`}`)
 process.exit(failed === 0 ? 0 : 1)

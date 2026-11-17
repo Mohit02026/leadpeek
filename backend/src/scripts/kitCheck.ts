@@ -47,8 +47,17 @@ const CASES: Array<{ name: string; html: string; rule: string | null }> = [
       `<section class="hero"><img src="hero.jpg" alt="Van"><div class="shade"></div></section>${BODY}`),
   },
   {
-    name: '3 section paddings', rule: 'section-padding',
+    name: '3 section paddings (tokens)', rule: null,
     html: page(`${BASE}\n:root { --c: 120px; }\n.tall { padding-block: var(--c); padding-inline: var(--e); }`, `${BODY}<section class="tall"><p>More</p></section>`),
+  },
+  {
+    name: '4 section paddings (tokens)', rule: 'section-padding',
+    html: page(`${BASE}\n:root { --c: 120px; --d: 140px; }\n.tall { padding-block: var(--c); padding-inline: var(--e); }\n.tall2 { padding-block: var(--d); }`,
+      `${BODY}<section class="tall"><p>More</p></section><section class="tall2"><p>Last</p></section>`),
+  },
+  {
+    name: 'hard-coded padding outside tokens', rule: 'tokens-only',
+    html: page(`${BASE}\n.raw { padding-block: 50px; }`, `${BODY}<section class="raw"><p>Raw</p></section>`),
   },
   {
     name: 'text over photo without panel', rule: 'text-over-photo',
@@ -78,10 +87,28 @@ function checkSystem(sys: DesignSystem): void {
   out(renderTokensCss(sys))
   expect(sys.sizes.length <= 7, `sizes <= 7 (${sys.sizes.length}: ${sys.sizes.join(', ')})`)
   expect(sys.families.length <= 2, `families <= 2 (${sys.families.join(', ')})`)
-  expect(sys.sectionPadding.length <= 2, `section paddings <= 2 (${sys.sectionPadding.join(', ')})`)
+  expect(sys.sectionPadding.length <= 3, `section paddings <= 3 (${sys.sectionPadding.join(', ')})`)
   expect(sys.sizes[sys.sizes.length - 1] / 16 >= 5, `display >= 5x body (${sys.sizes[sys.sizes.length - 1]}px)`)
   const low = sys.contrast.filter(c => c.ratio < (c.pair.includes('(UI)') ? 3 : 4.5))
   expect(low.length === 0, `contrast floors met on ${sys.contrast.length} pairs${low.length ? `: ${low.map(c => `${c.pair} ${c.ratio}`).join(', ')}` : ''}`)
+}
+
+// Two references give two different tight steps; each must sit below the others.
+function checkPaddings(teardown: Teardown): void {
+  out('\n== section paddings (third tight step)')
+  const cases: Array<[string, number[], number[]]> = [
+    ['sweetgreen (2 paddings)', teardown.sectionPadding, [104, 72, 40]],
+    ['variant (2 larger paddings)', [120, 80], [120, 80, 48]],
+    ['variant (3 paddings listed)', [120, 80, 48], [120, 80, 48]],
+    ['variant (1 padding)', [96], [96]],
+  ]
+  for (const [label, pads, want] of cases) {
+    const sys = buildSystem(Teardown.parse({ ...teardown, sectionPadding: pads }), JUAN)
+    const got = sys.sectionPadding
+    expect(JSON.stringify(got) === JSON.stringify(want), `${label}: sectionPadding ${got.join('/')} (want ${want.join('/')})`)
+    expect(renderTokensCss(sys).includes('--pad-3:') === (got.length === 3), `${label}: --pad-3 emitted only when a third padding exists`)
+    if (got.length === 3) expect(got[2] < got[1] && got[1] < got[0], `${label}: third padding is the tightest`)
+  }
 }
 
 // ---------- 3. v3 and v3 rebuilt ----------
@@ -127,6 +154,7 @@ function main(): void {
   const teardown = Teardown.parse(JSON.parse(fs.readFileSync(path.join(FIX, 'kit-fixtures/sweetgreen.teardown.json'), 'utf8')))
   const sys = buildSystem(teardown, JUAN)
   checkSystem(sys)
+  checkPaddings(teardown)
   expect(JSON.stringify(buildSystem(teardown, JUAN)) === JSON.stringify(sys), 'buildSystem is deterministic')
   out('\n== kitLint on pages')
   const v3 = fs.readFileSync(path.join(FIX, 'reference-build/index_v3.html'), 'utf8').replace(/\r\n/g, '\n')

@@ -10,6 +10,7 @@ import { floorPage } from '../pitch/floorPage'
 import { GOLDEN, goldenHosts, loadGolden } from '../pitch/floor/goldenFacts'
 import { longVariant, shortVariant } from '../pitch/floor/variants'
 import { visibleText } from '../lib/pitchQa'
+import { evalStatic } from '../lib/pitchEval'
 
 // Usage: npx ts-node --transpile-only src/scripts/checkFloor.ts [host-substring]
 // Card C6 check: a floor page for all 10 golden sites, each in a SHORT variant (3 services, no
@@ -21,7 +22,7 @@ import { visibleText } from '../lib/pitchQa'
 const OUT = join(GOLDEN, '..', 'builds', 'floor')
 const out = (s: string): void => { process.stdout.write(`${s}\n`) }
 
-interface Row { site: string; variant: string; tier: Tier; blocks: number; warns: number; kit: number; copy: number; words: number; sections: number; detail: string[] }
+interface Row { site: string; variant: string; tier: Tier; blocks: number; warns: number; kit: number; copy: number; words: number; sections: number; floor: number; detail: string[] }
 
 const count = (re: RegExp, s: string): number => (s.match(re) ?? []).length
 
@@ -43,12 +44,14 @@ async function measure(host: string, variant: string, tier: Tier, facts: Facts, 
   const kit = kitLint(html)
   kit.slice(0, 5).forEach(k => out(`    KIT ${k.rule}: ${k.message.slice(0, 160)}`))
   const words = visibleText(html).split(/\s+/).filter(w => /[a-z]{2,}/i.test(w)).length
-  return { site: host, variant, tier, blocks: blocks.length, warns: failures.length - blocks.length, kit: kit.length, copy: copy.length, words, sections: count(/<section\b/gi, html), detail: summarise(failures) }
+  // Judged on the page's own tier floor (TT6): tier C needs 120 words, not the tier A 350.
+  const floor = evalStatic(html, undefined, { tier }).filter(r => (r.id === 'copy' || r.id === 'sections') && !r.ok).length
+  return { site: host, variant, tier, blocks: blocks.length, warns: failures.length - blocks.length, kit: kit.length, copy: copy.length, words, sections: count(/<section\b/gi, html), floor, detail: summarise(failures) }
 }
 
 function table(rows: Row[]): void {
-  out(`\n${'site'.padEnd(34)}${'variant'.padEnd(7)}${'tier'.padEnd(5)}${'block'.padEnd(6)}${'warn'.padEnd(5)}${'kit'.padEnd(4)}${'copy'.padEnd(5)}${'words'.padEnd(6)}${'sec'.padEnd(4)}block detail`)
-  for (const r of rows) out(`${r.site.padEnd(34)}${r.variant.padEnd(7)}${r.tier.padEnd(5)}${String(r.blocks).padEnd(6)}${String(r.warns).padEnd(5)}${String(r.kit).padEnd(4)}${String(r.copy).padEnd(5)}${String(r.words).padEnd(6)}${String(r.sections).padEnd(4)}${r.detail.join(' ')}`)
+  out(`\n${'site'.padEnd(34)}${'variant'.padEnd(7)}${'tier'.padEnd(5)}${'block'.padEnd(6)}${'warn'.padEnd(5)}${'kit'.padEnd(4)}${'copy'.padEnd(5)}${'words'.padEnd(6)}${'sec'.padEnd(4)}${'floor'.padEnd(6)}block detail`)
+  for (const r of rows) out(`${r.site.padEnd(34)}${r.variant.padEnd(7)}${r.tier.padEnd(5)}${String(r.blocks).padEnd(6)}${String(r.warns).padEnd(5)}${String(r.kit).padEnd(4)}${String(r.copy).padEnd(5)}${String(r.words).padEnd(6)}${String(r.sections).padEnd(4)}${String(r.floor).padEnd(6)}${r.detail.join(' ')}`)
 }
 
 async function main(): Promise<void> {
@@ -70,8 +73,8 @@ async function main(): Promise<void> {
     renderer.close()
   }
   table(rows)
-  const bad = rows.filter(r => r.blocks > 0 || r.kit > 0 || r.copy > 0)
-  out(bad.length ? `\nRESULT: FAIL (${bad.length} of ${rows.length} pages)` : `\nRESULT: PASS (${rows.length} pages, 0 block failures, kitLint 0, validateCopy 0)`)
+  const bad = rows.filter(r => r.blocks > 0 || r.kit > 0 || r.copy > 0 || r.floor > 0)
+  out(bad.length ? `\nRESULT: FAIL (${bad.length} of ${rows.length} pages)` : `\nRESULT: PASS (${rows.length} pages, 0 block failures, kitLint 0, validateCopy 0, tier floors 0)`)
   process.exit(bad.length ? 1 : 0)
 }
 

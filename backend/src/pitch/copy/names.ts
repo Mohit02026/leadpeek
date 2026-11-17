@@ -1,5 +1,5 @@
 import type { FactIndex } from './factIndex'
-import { ACRONYMS, COMMON_WORDS, SMALL_WORDS, STRUCTURAL_WORDS } from './words'
+import { ACRONYMS, COMMON_WORDS, DAY_ABBREVIATIONS, SMALL_WORDS, STRUCTURAL_WORDS, UI_LABEL_WORDS } from './words'
 
 // Proper nouns (business names, places, people) must exist in Facts or be a
 // structural word. Capitalised runs are read per sentence: the first word of a
@@ -46,21 +46,33 @@ function known(word: string, lenient: boolean, idx: FactIndex): boolean {
   if (word === word.toUpperCase() && ACRONYMS.has(word.replace(/\./g, ''))) return true
   return word.toLowerCase().split(/[-‐-―/]/).every(part => {
     const p = part.replace(/['’]s$/, '')
-    return idx.hasWord(p) || STRUCTURAL_WORDS.has(p) || STRUCTURAL_WORDS.has(stem(p)) || (lenient && (COMMON_WORDS.has(p) || COMMON_WORDS.has(stem(p))))
+    return idx.hasWord(p) || STRUCTURAL_WORDS.has(p) || STRUCTURAL_WORDS.has(stem(p)) || (idx.hasHours && DAY_ABBREVIATIONS.has(p))
+      || (lenient && (COMMON_WORDS.has(p) || COMMON_WORDS.has(stem(p))))
   })
 }
 
-// Returns each unsourced capitalised run once, as written.
-export function checkNames(text: string, idx: FactIndex): string[] {
+// Leading label words are UI, so their capitals say nothing. They are cleared
+// so they break the run, and a name after them is still read.
+function labelPrefix(toks: Tok[]): Tok[] {
+  const isLabel = (t: Tok): boolean => UI_LABEL_WORDS.has(t.word.toLowerCase()) || SMALL_WORDS.has(t.word.toLowerCase())
+  let n = 0
+  while (n < toks.length && isLabel(toks[n])) n++
+  return toks.map((t, i) => (i < n ? { ...t, cap: false } : t))
+}
+
+// Returns each unsourced capitalised run once, as written. labelStart is set for
+// buttons, links and headings, whose opening words may be UI labels.
+export function checkNames(text: string, idx: FactIndex, labelStart: boolean): string[] {
   const title = isTitleCase(text)
   const out = new Set<string>()
-  for (const seg of text.split(SENTENCE_BREAK)) {
-    for (const { toks, start } of runsOf(tokenize(seg))) {
-      const words = toks.filter(t => t.word !== '&')
+  text.split(SENTENCE_BREAK).forEach((seg, s) => {
+    const toks = tokenize(seg)
+    for (const { toks: run, start } of runsOf(labelStart && s === 0 ? labelPrefix(toks) : toks)) {
+      const words = run.filter(t => t.word !== '&')
       if (start === 0 && words.length === 1) continue
       const unknown = words.some((t, k) => !known(t.word, title || (start === 0 && k === 0), idx))
-      if (unknown) out.add(toks.map(t => t.word).join(' '))
+      if (unknown) out.add(run.map(t => t.word).join(' '))
     }
-  }
+  })
   return [...out]
 }

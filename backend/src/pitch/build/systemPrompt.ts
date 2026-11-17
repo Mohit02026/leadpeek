@@ -36,7 +36,7 @@ const CRAFT = `<rules priority="3" name="craft">
 </rules>`
 
 const CODE = `<code_checks>
-Code enforces these structurally, so build with them and do not restate them in CSS: one text edge (all content inside <div class="wrap">, no horizontal padding on sections or their direct children), two section paddings (default, class "pad-2", or "flush"), font-size only var(--size-N), families only var(--font-display)/var(--font-body), colours only through tokens, radius only --radius-<role>, CSS scoped to the block id, links only to client URLs, images only the listed photos (code fills alt, width, height, loading).
+Code enforces these structurally, so build with them and do not restate them in CSS: one text edge (all content inside <div class="wrap">, no horizontal padding on sections or their direct children), up to three section paddings, all as tokens: --pad-1 airy (default), --pad-2 normal (class "pad-2"), --pad-3 tight (a dense band between two airy sections: padding-block: var(--pad-3) in the block's own CSS, for a section whose layout is short and dense), or class "flush" for none, font-size only var(--size-N), families only var(--font-display)/var(--font-body), colours only through tokens, radius only --radius-<role>, CSS scoped to the block id, links only to client URLs, images only the listed photos (code fills alt, width, height, loading).
 </code_checks>`
 
 const EXAMPLES = `<examples>

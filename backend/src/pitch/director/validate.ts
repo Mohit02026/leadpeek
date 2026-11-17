@@ -3,6 +3,7 @@ import type { LedgerRow } from '../../lib/seoFacts'
 import { BANNED_FONTS, SANS_CANDIDATES, SERIF_CANDIDATES } from '../kit/typeScale'
 import { hasAnyPhoto, hasFact, hasHeroPhoto, isFactKey } from './facts'
 import { outsideTrade, recentIds } from './library'
+import { diversityProblems, photoFamilyProblems } from './layoutRules'
 import { validateArt } from './validateArt'
 
 // Code checks on a director brief (card C3). Each check returns plain-English
@@ -142,6 +143,14 @@ function interactionProblems(s: SectionMapRow, c: ValidationContext): string[] {
 
 const checkInteractions: Check = (b, c) => b.sections.flatMap(s => interactionProblems(s, c))
 
+// Tier A and B pages carry one library interaction: the rubric's motion criterion
+// needs its script and CSS. Tier C has no such requirement.
+const checkInteractionCount: Check = (b) => {
+  if (b.tier === 'C') return []
+  const n = b.sections.filter(s => s.interaction).length
+  return n === 1 ? [] : [`tier ${b.tier} needs exactly one library interaction on one section (found ${n})`]
+}
+
 const checkSpectacle: Check = (b, c) => {
   const out: string[] = []
   const isSpectacle = (id: string) => c.interactions.find(i => i.id === id)?.spectacle === true
@@ -183,7 +192,11 @@ const checkTier: Check = (b, c) => {
 
 const checkArt: Check = (b, c) => validateArt(b, c)
 
-const CHECKS: readonly Check[] = [checkReferenceSet, checkOutside, checkFonts, checkOrder, checkFacts, checkLedger, checkMoves, checkInteractions, checkSpectacle, checkSkeleton, checkTier, checkArt]
+// Contact, services and footer may not repeat (TT3); photo families need own photos.
+const checkDiversity: Check = (b, c) => diversityProblems(b, c.recent)
+const checkFamilyPhotos: Check = (b, c) => photoFamilyProblems(b, hasAnyPhoto(c.facts))
+
+const CHECKS: readonly Check[] = [checkReferenceSet, checkOutside, checkFonts, checkOrder, checkFacts, checkLedger, checkMoves, checkInteractions, checkInteractionCount, checkSpectacle, checkSkeleton, checkTier, checkArt, checkDiversity, checkFamilyPhotos]
 
 export function validateBrief(b: DesignBrief, c: ValidationContext): string[] {
   return CHECKS.flatMap(check => check(b, c))
