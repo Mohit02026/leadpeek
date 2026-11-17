@@ -98,7 +98,7 @@ async function configChecks(): Promise<void> {
   if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved
   record('config: live mode without a key throws ApiKeyMissingError', noKey !== null)
   const defaults = ['extract', 'photos', 'director', 'builder', 'repair'].map(modelFor)
-  record('config: default model table', defaults.join(',') === 'claude-sonnet-5-5,claude-sonnet-5-5,claude-fable-5-2,claude-fable-5-2,claude-sonnet-5-5', defaults.join(','))
+  record('config: default model table', defaults.join(',') === 'claude-sonnet-5-5,claude-sonnet-5-5,claude-opus-5-5,claude-opus-5-5,claude-sonnet-5-5', defaults.join(','))
   process.env.PITCH_MODEL_DIRECTOR = 'claude-opus-5-5'
   record('config: PITCH_MODEL_<STAGE> overrides the default', modelFor('director') === 'claude-opus-5-5')
   delete process.env.PITCH_MODEL_DIRECTOR

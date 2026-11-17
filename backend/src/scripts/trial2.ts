@@ -59,10 +59,12 @@ interface Inputs { facts: Facts; ledger: LedgerRow[]; brief: DesignBrief; json: 
 
 async function inputs(site: Site, renderer: CachingRenderer): Promise<Inputs> {
   const input = loadTrialInput(site.host)
-  const directorJson: JsonOptions = { mode: 'handoff', handoffDir: path.join(ROOT, 'handoff', 'r2-director') }
+  // PITCH_AI_MODE=live asks the Anthropic API directly (PITCH_MAX_USD caps the spend); otherwise answers come through handoff files.
+  const mode = process.env.PITCH_AI_MODE === 'live' ? 'live' : 'handoff'
+  const directorJson: JsonOptions = { mode, handoffDir: path.join(ROOT, 'handoff', 'r2-director') }
   const { brief } = await direct({ facts: input.facts, ledger: input.ledger, protect: input.protect }, { trade: site.trade, city: site.city, tier: site.tier, domain: site.host }, { json: directorJson })
   fs.writeFileSync(path.join(STATE, `${site.host}.brief.json`), JSON.stringify(brief, null, 2))
-  const json: JsonOptions = { mode: 'handoff', ...dirs(site.host) }
+  const json: JsonOptions = { mode, ...dirs(site.host) }
   const ctx: QaContext = { facts: input.facts, ledger: input.ledger, brief, knownUrls: crawlUrls(site.host), renderer, checkCopy: true, vision: { json } }
   return { facts: input.facts, ledger: input.ledger, brief, json, ctx, factsFrom: input.factsFrom }
 }

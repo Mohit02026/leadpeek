@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { z } from 'zod'
 import { CacheMissError, DEFAULT_CACHE_DIR, aiMode, cacheKey, cached } from '../pitch/golden/replayCache'
 import { toApiSchema, toJsonSchema } from './pitchJsonSchema'
+import { assertUnderCap } from './pitchSpend'
 import { PitchApiError, anthropicTransport, isSchemaRejection, maxTokensFor, modelFor, structuredFor } from './pitchTransport'
 import type { ContentBlock, ImageInput, Msg, Transport } from './pitchTransport'
 
@@ -124,6 +125,7 @@ async function callOnce<T>(a: Ask<T>, transport: Transport, messages: Msg[], mod
   const t0 = Date.now()
   const outputSchema = structuredOutput(a.stage, model, a.schema)
   const req = { stage: a.stage, model, system, messages, maxTokens: maxTokensFor(a.stage), ...(outputSchema ? { outputSchema } : {}) }
+  assertUnderCap(ledger)
   try {
     const r = await transport(req)
     ledger.push({ stage: a.stage, model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, ms: Date.now() - t0, cached: false })

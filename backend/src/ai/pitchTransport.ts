@@ -45,8 +45,8 @@ export class PitchApiError extends Error {
 export const STAGE_MODELS: Readonly<Record<string, string>> = {
   extract: 'claude-sonnet-5-5',
   photos: 'claude-sonnet-5-5',
-  director: 'claude-fable-5-2',
-  builder: 'claude-fable-5-2',
+  director: 'claude-opus-5-5',
+  builder: 'claude-opus-5-5',
   repair: 'claude-sonnet-5-5',
   // SEO report narrative (card R2.1): one call per report, strict about numbers and names; PITCH_MODEL_REPORT_NARRATIVE overrides.
   'report-narrative': 'claude-opus-5-5',
