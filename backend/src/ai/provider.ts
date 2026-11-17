@@ -67,6 +67,17 @@ const fileHandoff: AiProvider = {
   },
 }
 
+// Pitch pipeline structured-output call (card B1): json<T>(stage, system, user,
+// schema, images?) with per-stage models, replay/record/handoff modes and a
+// usage ledger. Lives in pitchJson.ts; re-exported so callers have one seam.
+// Models per stage: see STAGE_MODELS in pitchTransport.ts (env PITCH_MODEL_<STAGE>).
+export { json, usage, resetUsage, resolveMode, structuredOutput, resetStructuredFallbacks, HandoffPending, PitchSchemaError } from './pitchJson'
+export type { JsonOptions, UsageEntry, PitchMode } from './pitchJson'
+export { ApiKeyMissingError, PitchApiError, STAGE_MODELS, modelFor, structuredFor, requestBody } from './pitchTransport'
+export { toApiSchema } from './pitchJsonSchema'
+export type { ImageInput } from './pitchTransport'
+export { CacheMissError } from '../pitch/golden/replayCache'
+
 export function getProvider(): AiProvider | null {
   if (process.env.ANTHROPIC_API_KEY) return anthropic
   return process.env.NODE_ENV === 'production' ? null : fileHandoff
