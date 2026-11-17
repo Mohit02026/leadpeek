@@ -1,0 +1,42 @@
+import { phoneDigits } from '../phones'
+import { isReadable, unchecked, clear, found } from '../types'
+import type { Evidence, LocationPages, LocationRef, Outcome, PageFacts } from '../types'
+
+// Defect 1: the phone on each Google profile against the phone the location page shows.
+
+type E = Evidence<'localPhone'>
+
+function mostCommon(pages: PageFacts[], skip: Set<string>): string | null {
+  const counts = new Map<string, number>()
+  for (const p of pages) for (const ph of p.phones) if (!skip.has(phoneDigits(ph))) counts.set(ph, (counts.get(ph) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}
+
+export interface LocalPhoneInput { pages: PageFacts[]; locations: LocationRef[]; locationPages: LocationPages }
+
+function rowFor(l: LocationRef, page: PageFacts | null): E['locationPages'][number] {
+  const shown = page?.phones.slice(0, 6) ?? []
+  const mine = l.phone ? phoneDigits(l.phone) : null
+  return { locationId: l.id, url: page?.url ?? null, phonesShown: shown, showsProfilePhone: mine !== null && shown.some(s => phoneDigits(s) === mine) }
+}
+
+export function localPhoneDefect(i: LocalPhoneInput): Outcome<E> {
+  const readable = i.pages.filter(isReadable)
+  const withPhone = i.locations.filter(l => l.phone)
+  if (!withPhone.length) return unchecked('No location has a phone number on its Google profile, so there is nothing to compare the site against.')
+  const judged = withPhone.filter(l => i.locationPages.get(l.id))
+  if (!judged.length) return unchecked('No location page could be identified in the sitemap for any location with a profile phone.')
+  const profile = new Set(withPhone.map(l => phoneDigits(l.phone ?? '')))
+  const rows = i.locations.slice(0, 4).map(l => rowFor(l, i.locationPages.get(l.id) ?? null))
+  const evidence: E = {
+    sitePhone: mostCommon(readable, profile) ?? mostCommon(readable, new Set()),
+    profilePhones: withPhone.map(l => l.phone ?? '').slice(0, 4),
+    locationPages: rows,
+    pagesWithLocalPhones: readable.filter(p => p.phones.some(s => profile.has(phoneDigits(s)))).length,
+    pagesChecked: readable.length,
+  }
+  const wrong = judged.filter(l => !rows.find(r => r.locationId === l.id)?.showsProfilePhone)
+  const skipped = i.locations.length - judged.length
+  const note = skipped > 0 ? `${skipped} location(s) had no page or no profile phone and were not judged.` : null
+  return wrong.length ? found(evidence, note) : clear(evidence)
+}

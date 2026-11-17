@@ -9,7 +9,7 @@ import zlib from 'node:zlib'
 export class OpenSeoError extends Error {}
 
 interface RpcResponse {
-  result?: { content?: Array<{ text?: string }>; isError?: boolean }
+  result?: { content?: Array<{ text?: string }>; structuredContent?: unknown; isError?: boolean }
   error?: { message?: string }
 }
 
@@ -81,8 +81,15 @@ async function openSession(client: http2.ClientHttp2Session): Promise<string | u
   return init.sessionId
 }
 
+export interface OpenSeoResult {
+  text: string
+  // Full JSON the tool returns beside the text table: coordinates, whole review text, rating distribution.
+  structured: unknown
+}
+
 export interface OpenSeoSession {
   call(name: string, args: Record<string, unknown>): Promise<string>
+  callStructured(name: string, args: Record<string, unknown>): Promise<OpenSeoResult>
   close(): void
 }
 
@@ -94,17 +101,20 @@ export async function openSeoSession(): Promise<OpenSeoSession> {
   const sessionId = await openSession(client)
   let nextId = 2
 
+  async function callStructured(name: string, args: Record<string, unknown>): Promise<OpenSeoResult> {
+    const { payload } = await post(client, {
+      jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name, arguments: args },
+    }, sessionId)
+    if (payload.error) throw new OpenSeoError(payload.error.message ?? 'OpenSEO error')
+    const text = payload.result?.content?.map(c => c.text ?? '').join('\n') ?? ''
+    // The error text is OpenSEO's own message — kept so it can be shown as a finding.
+    if (payload.result?.isError) throw new OpenSeoError(text || 'OpenSEO tool error')
+    return { text, structured: payload.result?.structuredContent }
+  }
+
   return {
-    async call(name, args) {
-      const { payload } = await post(client, {
-        jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name, arguments: args },
-      }, sessionId)
-      if (payload.error) throw new OpenSeoError(payload.error.message ?? 'OpenSEO error')
-      const text = payload.result?.content?.map(c => c.text ?? '').join('\n') ?? ''
-      // The error text is OpenSEO's own message — kept so it can be shown as a finding.
-      if (payload.result?.isError) throw new OpenSeoError(text || 'OpenSEO tool error')
-      return text
-    },
+    call: async (name, args) => (await callStructured(name, args)).text,
+    callStructured,
     close: () => client.close(),
   }
 }
