@@ -1,0 +1,145 @@
+import { DEFECT_KEYS, applicableDefectKeys, isOk } from '../types'
+import type { DefectKey, Narrative } from '../types'
+import type { ReportBody } from './corpus'
+import { DEFECT_FINDING } from './fallbackFindings'
+import { fit, fmt, focusOf, list, pack, plural, sentence, unavailableLine } from './fallbackKit'
+
+// Template sentences for pages 5 to 9: other names, profiles, backlinks, AI check, website.
+
+type Out<K extends keyof Narrative> = Narrative[K]
+type Ok<K extends keyof ReportBody> = Extract<ReportBody[K], { status: 'ok' }>
+const q = (s: string): string => `“${s}”`
+
+function card(i: Ok<'otherNames'>['items'][number], r: ReportBody): string {
+  const where = [i.address, i.phone, i.reviews === null ? '' : `${i.reviews} reviews`].filter(Boolean).join(', ')
+  const rk = i.rankings[0]
+  const lookalike = isOk(r.backlinks) && r.backlinks.lookalikeDomain?.itemId === i.id ? r.backlinks.lookalikeDomain : null
+  return pack(280, [
+    i.listedAsClosed ? `Listed as closed${i.address ? ` at ${i.address}` : ''}.` : where ? sentence(where) : 'A business with a similar name.',
+    rk ? `#${rk.theirPosition} for ${q(rk.search)}${rk.yourPosition === null ? '' : `, you are #${rk.yourPosition}`}.` : '',
+    i.mapPackSearches[0] ? `It holds a map pack spot for ${q(i.mapPackSearches[0])}.` : '',
+    i.aiNamedBy.length ? `${list(i.aiNamedBy)} named it.` : '',
+    lookalike ? `${lookalike.domain} has linked to your site ${lookalike.links} times${lookalike.since ? ` since ${lookalike.since}` : ''}.` : '',
+  ])
+}
+
+export function otherNamesText(r: ReportBody): Out<'otherNames'> {
+  const on = r.otherNames
+  if (!isOk(on)) return { headline: 'Other names were not available this run.', intro: fit(unavailableLine('The name check', on.reason), 320), cards: [], whyHeadline: 'Names were not checked this run.', whyBody: 'Without that check we make no claim about other names. We can re-run it.' }
+  const k = on.items.length
+  const base = 'Local search runs on one consistent name, address and phone.'
+  if (k === 0) {
+    return {
+      headline: 'We found no other names at your doors.', cards: [],
+      intro: fit(`We searched by phone, address and brand name and found no other name tied to them. ${base}`, 320),
+      whyHeadline: fit(`When a customer searches ${q(on.brandSearch)}, which one do they get?`, 120),
+      whyBody: 'Google and AI go by what the web says. Keep one name, one address and one phone on every listing.',
+    }
+  }
+  return {
+    headline: 'Google finds other names at your doors.',
+    intro: fit(`${base} Google is finding ${k} other ${plural(k, 'name')} tied to your addresses, phone or brand.`, 320),
+    cards: on.items.map(i => ({ id: i.id, text: card(i, r) })),
+    whyHeadline: fit(`When a customer searches ${q(on.brandSearch)}, which one do they get?`, 120),
+    whyBody: fit(`Google and AI go by what the web says. Right now it lists ${k} other ${plural(k, 'name')} tied to your addresses, phone or brand. We have not confirmed who owns ${k === 1 ? 'it' : 'them'}. One name, one address, one phone, everywhere.`, 440),
+  }
+}
+
+const WOULD_DO = 'Give every profile the full category set for the treatments it offers. Match each profile’s phone on its own location page. Add photos and posts every week. Ask for a review after each visit and reply to every one-star review. No bought reviews.'
+
+export function profilesText(r: ReportBody): Out<'profiles'> {
+  const p = r.profiles
+  if (!isOk(p)) return { headline: 'Google profiles were not available this run.', intro: fit(unavailableLine('The profile check', p.reason), 280), yourProfiles: 'We make no claim about your profiles from this run.', whatWeWouldDo: WOULD_DO }
+  const worst = p.mostOneStar ? p.rows.find(x => x.locationId === p.mostOneStar?.locationId) : undefined
+  const one = worst && p.mostOneStar ? `${worst.label} has the most one-star reviews: ${worst.oneStar} of ${worst.reviews}, ${p.mostOneStar.pct}%.` : ''
+  const rows = p.rows.map(x => `${x.label}: ${x.reviews ? `${fmt(x.reviews)} reviews, rated ${x.rating}` : 'no reviews yet'}, ${x.claimed ? 'claimed' : 'not claimed'}.`)
+  return {
+    headline: fit(`${fmt(p.totalReviews)} Google reviews. Make each one count.`, 80),
+    intro: pack(280, [{ text: 'The map runs on proximity, categories and reviews.', keep: true }, one]),
+    yourProfiles: fit(rows.join(' '), 340), whatWeWouldDo: WOULD_DO,
+  }
+}
+
+export function backlinksText(r: ReportBody): Out<'backlinks'> {
+  const b = r.backlinks
+  if (!isOk(b)) {
+    const line = fit(unavailableLine('The link check', b.reason), 230)
+    return { headline: 'Links were not available this run.', authorityText: line, lookalikeText: 'We make no claim about lookalike domains from this run.', whatYouHave: 'We make no claim about directories from this run.', whatsNext: 'Point new links at the page for your main city. No bought links, no directory blasts.' }
+  }
+  const o = b.overview, d = b.lookalikeDomain, dirs = b.directories.domains.slice(0, 3)
+  return {
+    headline: fit(`${fmt(o.referringDomains)} websites link to you.`, 80),
+    authorityText: fit(`${fmt(o.referringDomains)} websites link to you, ${fmt(o.totalLinks)} links in all, for a domain authority score of ${o.authorityScore}.`, 230),
+    lookalikeText: d ? fit(`${fmt(d.links)} links come from ${d.domain}${d.since ? ` since ${d.since}` : ''}. We have not confirmed who owns that site.`, 230) : 'We found no lookalike domain linking to you.',
+    whatYouHave: fit(dirs.length ? `Directories that already link to you include ${list(dirs)}.` : 'We found no review directories that link to you.', 300),
+    whatsNext: fit(`Point new links at your ${focusOf(r).city} page. Look to local press, business groups and sponsorships. No bought links, no directory blasts.`, 280),
+  }
+}
+
+const SOURCE_WORDS: Readonly<Record<string, string>> = {
+  'own-site': 'your site', directory: 'a directory', yelp: 'Yelp', 'other-business-site': 'another business’s site', other: 'another source',
+}
+
+function verdict(a: Ok<'aiCheck'>['answers'][number]): string {
+  const via = a.citedSource ? `, via ${a.citedSource.label ?? SOURCE_WORDS[a.citedSource.kind]}` : ''
+  const pick = a.pickedInstead[0]
+  const you = `Named you${a.position ? `, #${a.position}` : ''}`
+  const options = a.named
+    ? [`${you}${via}`, you]
+    : [pick ? (a.lookalikeNamed ? `Named ${pick}, not you` : `Picked ${pick}`) : 'Did not name you', 'Did not name you']
+  return options.find(o => o.length <= 60) ?? 'Did not name you'
+}
+
+export function aiCheckText(r: ReportBody): Out<'aiCheck'> {
+  const a = r.aiCheck
+  if (!isOk(a)) return { headline: 'The AI check was not available this run.', intro: fit(unavailableLine('The AI check', a.reason), 260), verdicts: [], focusSummary: 'We make no claim about AI answers from this run.', whyTitle: 'What this tells us', whyBody: 'Without the answers we draw no conclusion. We can re-run the check.' }
+  const focus = focusOf(r)
+  const qn = a.questions.find(x => x.locationId === focus.id) ?? a.questions[0]
+  const t = a.tallies.perQuestion.find(x => x.questionId === qn.id)
+  const picked = [...new Set(a.answers.filter(x => x.questionId === qn.id).flatMap(x => x.pickedInstead))].slice(0, 3)
+  return {
+    headline: fit(`${a.tallies.named} of ${a.tallies.asked} answers name you.`, 80),
+    intro: fit(`We asked ${list(a.assistants)} ${a.questions.length} ${plural(a.questions.length, 'question')} a patient would ask.`, 260),
+    verdicts: a.answers.map(x => ({ questionId: x.questionId, assistant: x.assistant, text: verdict(x) })),
+    focusSummary: pack(340, [{ text: t ? `For ${q(qn.text)}, ${t.named} of ${t.asked} answers named you.` : '', keep: true }, picked.length ? `They named ${list(picked)} instead.` : '']) || 'We have no answer to summarise for this city.',
+    whyTitle: 'What the answers show',
+    whyBody: 'Assistants quote clear pages and trusted directories. A clear page for each treatment in each city gives them something to quote. These are a few answers, so read them as a sample.',
+  }
+}
+
+const EYEBROW: Readonly<Record<DefectKey, string>> = {
+  localPhone: 'Your location pages', duplicatePages: 'Your treatment pages', thinLocationPage: 'Your location pages',
+  missingSchema: 'Your location pages', testPages: 'Your sitemap', brokenBooking: 'Your booking links',
+}
+const CLEAR: Readonly<Record<DefectKey, string>> = {
+  localPhone: 'The phone numbers match', duplicatePages: 'No duplicate pages', thinLocationPage: 'Location pages are full',
+  missingSchema: 'Business schema is in place', testPages: 'No test pages in the sitemap', brokenBooking: 'The booking links work',
+}
+
+function defect(r: ReportBody, k: DefectKey, w: Ok<'website'>): Out<'website'>['defects'][DefectKey] {
+  const d = w.defects[k]
+  if (d.status === 'found') {
+    const t = DEFECT_FINDING[k](r)
+    if (t) return { eyebrow: EYEBROW[k], title: fit(t.title, 70), body: fit(t.body, 320) }
+  }
+  if (d.status === 'unchecked') return { eyebrow: EYEBROW[k], title: 'Not checked this run', body: fit(`We could not check this: ${d.note ?? 'no reason given'}.`.replace(/\.\.$/, '.'), 320) }
+  return { eyebrow: EYEBROW[k], title: CLEAR[k], body: 'We checked and found no problem. Nothing to fix here.' }
+}
+
+export function websiteText(r: ReportBody): Out<'website'> {
+  const w = r.website
+  if (!isOk(w)) {
+    const none = { eyebrow: 'Your website', title: 'Not available this run', body: fit(unavailableLine('The website check', w.reason), 320) }
+    return { headline: 'The website check was not available this run.', intro: fit(unavailableLine('The website check', w.reason), 280), defects: Object.fromEntries(DEFECT_KEYS.map(k => [k, none])) as Out<'website'>['defects'] }
+  }
+  const keys = applicableDefectKeys(w.defects)
+  const n = keys.filter(k => w.defects[k].status === 'found').length
+  const s = w.sitemap
+  const words = s.treatmentPageWords ? `Treatment pages run ${fmt(s.treatmentPageWords.min)} to ${fmt(s.treatmentPageWords.max)} words.` : ''
+  const stop = s.stoppedEarly ? `The crawl stopped early: ${s.stoppedEarly.reason.replace(/[.\s]+$/, '')}.` : ''
+  return {
+    headline: n ? `${n} website ${plural(n, 'check', 'checks')} found a problem.` : 'Your website checks came back clean.',
+    intro: pack(280, [{ text: `We fetched ${s.pagesFetched} of ${s.urlsInSitemap} pages in your sitemap and ran ${keys.length} checks.`, keep: true }, stop, words]),
+    defects: Object.fromEntries(DEFECT_KEYS.map(k => [k, defect(r, k, w)])) as Out<'website'>['defects'],
+  }
+}

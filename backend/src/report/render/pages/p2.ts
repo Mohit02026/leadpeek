@@ -1,0 +1,90 @@
+import { isOk } from '../../types'
+import { html, type Safe } from '../esc'
+import { endSentence, fmtInt, listAnd } from '../format'
+import { focusLocation, locationCount, type Ctx } from '../ctx'
+import { eyebrow, headline, pageShell, textBox, twoCol } from '../parts'
+import { sourceFor } from '../source'
+
+// reason is set only for a card that could not be filled: the card shows a short fixed phrase and the page prints
+// each distinct full reason once, below the cards (three cards would otherwise repeat the same technical text).
+interface Card { num: string; bad: boolean; label: string; body: string; reason?: string }
+
+const NOT_CHECKED = 'Not checked'
+const missing = (label: string, reason: string): Card => ({ num: '—', bad: false, label, body: NOT_CHECKED, reason })
+const ratio = (n: number, of: number): string => `${fmtInt(n)} of ${fmtInt(of)}`
+
+function doorsCard(c: Ctx): Card {
+  const s = c.d.standing
+  const label = locationCount(c) > 1 ? '#1 at your own doors' : '#1 at your own door'
+  if (!isOk(s)) return missing(label, s.reason)
+  if (s.tallies.doorSearches === 0) return { num: '—', bad: false, label, body: c.d.narrative.summary.doorsText }
+  const n = s.tallies.doorNumberOne
+  return { num: ratio(n, s.tallies.doorSearches), bad: n === 0, label, body: c.d.narrative.summary.doorsText }
+}
+
+function cityCard(c: Ctx): Card {
+  const s = c.d.standing
+  const focus = focusLocation(c)
+  const label = `${focus?.label ?? 'City'} map packs`
+  if (!isOk(s)) return missing(label, s.reason)
+  const t = s.tallies.city.find(x => x.locationId === focus?.id)
+  if (!t) return missing(label, `no city searches ran for ${focus?.label ?? 'this location'}`)
+  return { num: ratio(t.inTop3, t.searches), bad: t.inTop3 === 0, label, body: c.d.narrative.summary.cityText }
+}
+
+// The AI card counts the focus location's question; with no such question it counts every answer.
+export function aiCount(c: Ctx): { named: number; asked: number; forFocus: boolean } | null {
+  const a = c.d.aiCheck
+  if (!isOk(a)) return null
+  const focus = focusLocation(c)
+  const ids = new Set(a.questions.filter(q => q.locationId === focus?.id).map(q => q.id))
+  const rows = a.tallies.perQuestion.filter(q => ids.has(q.questionId))
+  if (!rows.length) return { named: a.tallies.named, asked: a.tallies.asked, forFocus: false }
+  return { named: rows.reduce((s, r) => s + r.named, 0), asked: rows.reduce((s, r) => s + r.asked, 0), forFocus: true }
+}
+
+function aiCard(c: Ctx): Card {
+  const a = c.d.aiCheck
+  const focus = focusLocation(c)
+  const cnt = aiCount(c)
+  if (!isOk(a) || !cnt) return missing('AI answers', isOk(a) ? 'no answers' : a.reason)
+  const label = cnt.forFocus ? `${focus?.label ?? ''} AI answers` : 'AI answers naming you'
+  return { num: ratio(cnt.named, cnt.asked), bad: cnt.named === 0, label, body: c.d.narrative.summary.aiText }
+}
+
+// One line per distinct reason, naming the cards it covers.
+function reasonsNote(cards: Card[]): Safe | '' {
+  const byReason = new Map<string, string[]>()
+  for (const k of cards) if (k.reason) byReason.set(k.reason, [...(byReason.get(k.reason) ?? []), k.label])
+  if (!byReason.size) return ''
+  const lines = [...byReason].map(([reason, labels]) => `${listAnd(labels)} not checked: ${endSentence(reason)}`)
+  return html`<p class="body stats-note">${lines.join(' ')}</p>`
+}
+
+const statHtml = (k: Card): Safe =>
+  html`<div class="stat"><div class="num ${k.num === '—' ? 'mute' : k.bad ? 'bad' : ''}">${k.num}</div><div class="t3">${k.label}</div><p class="body">${k.body}</p></div>`
+
+function fixPanel(c: Ctx): Safe {
+  const n = c.d.narrative.summary
+  if (c.d.summary.fixTodayFindingId !== null) {
+    return html`<div class="panel fix"><span class="label">Fix this today</span><div class="ft">${n.fixTitle}</div><p class="body">${n.fixBody}</p></div>`
+  }
+  const gaps = unavailableNames(c)
+  const tail = gaps.length ? ` ${gaps.join(', ')} could not be read, so those checks are open.` : ''
+  return html`<div class="panel fix"><span class="label">Fix this today</span><div class="ft">Nothing urgent to fix today.</div><p class="body">${`The checks in this report found nothing that needs fixing today. The plan keeps what is working in place.${tail}`}</p></div>`
+}
+
+export function unavailableNames(c: Ctx): string[] {
+  const d = c.d
+  const pairs: Array<[string, { status: string }]> = [['Rankings', d.standing], ['Grids', d.grids], ['Other names', d.otherNames], ['Profiles', d.profiles], ['Backlinks', d.backlinks], ['Search volumes', d.volumes], ['The AI check', d.aiCheck], ['The website check', d.website]]
+  return pairs.filter(([, s]) => s.status !== 'ok').map(([n]) => n)
+}
+
+export function page2(c: Ctx): Safe {
+  const n = c.d.narrative
+  const cards = [doorsCard(c), cityCard(c), aiCard(c)]
+  const body = html`${eyebrow('The short version')}${headline(n.summary.headline)}
+    <div class="stats">${cards.map(statHtml)}</div>${reasonsNote(cards)}${fixPanel(c)}
+    ${twoCol(textBox('What’s working', n.summary.working, true), textBox('What’s not', n.summary.notWorking, true))}`
+  return pageShell(c, 2, 'pale', body, sourceFor(c, 2))
+}

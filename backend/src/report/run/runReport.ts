@@ -1,0 +1,218 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { CacheMissError, HandoffPending } from '../../ai/provider'
+import type { JsonOptions } from '../../ai/provider'
+import type { TreatmentPlan } from '../collect/treatments'
+import { fallbackNarrative } from '../narrative/fallback'
+import { writeNarrative } from '../narrative/stage'
+import { validateNarrative } from '../narrative/validate'
+import type { ReportData } from '../types'
+import { isOk } from '../types'
+import { auditNotes } from '../collect/siteAudit/notes'
+import type { AuditResult } from '../collect/siteAudit/types'
+import { assembleBody, buildCaveats, buildMeta, validateData } from './assemble'
+import * as stage from './collect'
+import type { Env } from './collect'
+import type { RunConfig } from './config'
+import { readAudit, readServices, readWebsite, renderFiles, write, writeNarrativeRecord, writePartial } from './output'
+import { readManifest, writeManifest } from './runStore'
+import { Notes, makeRunner, reasonOf } from './runner'
+import type { Runner } from './runner'
+import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments } from './setup'
+import type { Located } from './setup'
+import type { RunOptions, RunOutcome } from './types'
+import { gone } from './types'
+
+// The orchestrator (card R3.2): runs the stages in dependency order, never lets one
+// failed stage stop the report, validates the assembled data, then renders it.
+// locations -> treatments -> [website, standing, grids, volumes] -> [aiCheck, backlinks fetch]
+//   -> [otherNames, profiles] -> backlinks -> derive -> narrative -> render.
+
+const emptyPlan = (reason: string): TreatmentPlan => ({ mode: 'derived', treatments: [], pairs: [], dropped: [], volumes: [], focusLocationId: null, volumeChecked: false, source: null, warnings: [reason] })
+
+function manifestFor(o: RunOptions): { runDate: string } {
+  const found = readManifest(o.runDir)
+  if (found) return { runDate: found.runDate }
+  const startedAt = new Date().toISOString()
+  const runDate = o.runDate ?? startedAt.slice(0, 10)
+  writeManifest(o.runDir, { startedAt, runDate, projectId: null, maxCalls: o.session.maxCalls })
+  return { runDate }
+}
+
+async function plan(config: RunConfig, located: Located, o: RunOptions, notes: Notes, run: Runner): Promise<TreatmentPlan> {
+  run.emit('treatments', 'running')
+  try {
+    const saved = readServices(o.runDir)
+    const got = await planTreatments(config, o.session, located, o.get, saved)
+    if (got.derived) write(o.runDir, 'services.json', got.services)
+    got.notes.forEach(n => notes.log(n))
+    run.emit('treatments', got.plan.treatments.length ? 'done' : 'unavailable', `${got.plan.pairs.length} search pairs`)
+    return got.plan
+  } catch (e) {
+    run.emit('treatments', 'unavailable', reasonOf(e))
+    return emptyPlan(reasonOf(e))
+  }
+}
+
+function noProfileNotes(located: Located, notes: Notes): void {
+  for (const i of located.resolution.items) {
+    if (i.state === 'no-profile') notes.add(6, `${i.location.label}: no Google Business Profile was matched (${i.reason}), so its front-door searches, grid and profile comparison are left out.`)
+  }
+}
+
+// Every source the website section carries (sitemap crawl, browser) gets a local record in calls.json, so checkTrace finds it.
+function sourcesOf(node: unknown, out: Map<string, { tool: string; query: string; at: string }> = new Map()): Map<string, { tool: string; query: string; at: string }> {
+  if (Array.isArray(node)) node.forEach(v => sourcesOf(v, out))
+  else if (node && typeof node === 'object') {
+    const o = node as Record<string, unknown>
+    const s = o.source as { tool?: unknown; query?: unknown; at?: unknown } | null | undefined
+    if (s && typeof s.tool === 'string' && typeof s.query === 'string') out.set(`${s.tool}|${s.query}`, { tool: s.tool, query: s.query, at: typeof s.at === 'string' ? s.at : '' })
+    Object.values(o).forEach(v => sourcesOf(v, out))
+  }
+  return out
+}
+
+function recordWebsite(env: Env, section: ReportData['website'], started: string, error: string | null): void {
+  const have = env.session.calls().filter(c => c.local)
+  for (const s of sourcesOf(section).values()) {
+    // A re-crawl on a resumed run stamps the data with the run's clock; a record made by an earlier crawl starts later and would not cover it.
+    const stamped = Date.parse(s.at)
+    // Audit data is traced to the real OpenSEO calls in calls.json, not to a local record.
+    if (env.session.calls().some(c => !c.local && c.tool === s.tool)) continue
+    const covered = have.some(c => c.tool === s.tool && c.args.query === s.query && (Number.isNaN(stamped) || stamped >= Date.parse(c.startedAt) - 2000))
+    if (!covered) env.session.recordLocal(s.tool, { query: s.query }, Number.isNaN(stamped) ? started : s.at, error === null, error, error === null ? { note: 'details are in website.json' } : null)
+  }
+}
+
+// The audit runs first (free reads, or one paid audit when none is recent enough); its result is saved as
+// audit.json. A resumed run with a saved website but no audit.json is an older run: no audit is read.
+async function auditStage(env: Env, run: Runner, runDate: string): Promise<AuditResult | null> {
+  const saved = readAudit(env.o.runDir)
+  if (saved || readWebsite(env.o.runDir)) { run.emit('siteAudit', saved ? 'done' : 'skipped', saved ? 'read from the saved audit' : 'no audit in the saved run'); return saved }
+  run.emit('siteAudit', 'running')
+  const result = await stage.siteAudit(env, runDate)
+  run.emit('siteAudit', result.state === 'ok' ? 'done' : 'unavailable', result.state === 'ok' ? `${result.evidence.pages} pages, ${result.evidence.reused ? 'reused' : 'new'}` : result.reason)
+  write(env.o.runDir, 'audit.json', result)
+  return result
+}
+
+async function websiteStage(env: Env, run: Runner, runDate: string): Promise<ReportData['website']> {
+  const audit = await auditStage(env, run, runDate)
+  const section = await crawlSite(env, run, audit)
+  const crawl = isOk(section) ? { status: 'ok' as const, pagesFetched: section.sitemap.pagesFetched, urlsInSitemap: section.sitemap.urlsInSitemap } : null
+  auditNotes(audit, crawl, runDate).forEach(t => env.notes.add(9, t))
+  return section
+}
+
+async function crawlSite(env: Env, run: Runner, audit: AuditResult | null): Promise<ReportData['website']> {
+  const cached = readWebsite(env.o.runDir)
+  if (cached) {
+    run.emit('website', 'done', 'read from the saved crawl')
+    recordWebsite(env, cached, readManifest(env.o.runDir)?.startedAt ?? new Date().toISOString(), null)
+    return cached
+  }
+  const started = new Date().toISOString()
+  const section = await run.section('website', () => stage.website(env, audit))
+  recordWebsite(env, section as ReportData['website'], started, isOk(section) ? null : section.reason)
+  write(env.o.runDir, 'website.json', section)
+  return section as ReportData['website']
+}
+
+type Sections = Parameters<typeof assembleBody>[1]
+
+async function collectAll(env: Env, run: Runner, runDate: string): Promise<Sections> {
+  const [website, standing, grids, volumes] = await Promise.all([
+    websiteStage(env, run, runDate),
+    run.section('standing', () => stage.standing(env)),
+    run.section('grids', () => stage.grids(env)),
+    run.section('volumes', () => stage.volumes(env)),
+  ])
+  const [aiCheck, fetched] = await Promise.all([
+    run.section('aiCheck', () => stage.aiCheck(env, standing as ReportData['standing'])),
+    stage.backlinksFetch(env).catch((e: unknown) => gone(reasonOf(e))),
+  ])
+  const [otherNames, profiles] = await Promise.all([
+    run.section('otherNames', () => stage.otherNames(env, standing as ReportData['standing'], aiCheck as ReportData['aiCheck'], fetched)),
+    run.section('profiles', () => stage.profiles(env)),
+  ])
+  run.emit('backlinks', 'running')
+  const backlinks = stage.backlinks(env, fetched, otherNames as ReportData['otherNames'])
+  run.emit('backlinks', isOk(backlinks) ? 'done' : 'unavailable', isOk(backlinks) ? '' : backlinks.reason)
+  return { standing, grids, otherNames, profiles, backlinks, volumes, aiCheck, website } as Sections
+}
+
+function narrativeOptions(o: RunOptions): JsonOptions {
+  return { mode: 'handoff', cacheDir: path.join(o.runDir, 'narrative-cache'), handoffDir: path.join(o.runDir, 'narrative-handoff'), ...o.narrative }
+}
+
+async function finish(env: Env, run: Runner, sections: Sections, runDate: string): Promise<RunOutcome> {
+  const { session, o, notes, located } = env
+  const caveats = buildCaveats(sections, located.meta, notes, session)
+  run.emit('derive', 'running')
+  const { body } = assembleBody(buildMeta(env.config, located.meta, runDate, sections, caveats), sections)
+  const probe = validateData({ ...body, narrative: fallbackNarrative(body) })
+  if (!probe.ok) { run.emit('derive', 'unavailable', 'the assembled data failed its checks'); return invalid(env, probe.issues) }
+  run.emit('derive', 'done', `${body.findings.length} findings`)
+  run.emit('narrative', 'running')
+  try {
+    const { narrative, narrativeTrail } = await writeNarrative(body, { json: narrativeOptions(o) })
+    writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), narrativeTrail)
+    run.emit('narrative', 'done', narrativeTrail[narrativeTrail.length - 1]?.message ?? '')
+    return await render(env, run, { ...body, narrative })
+  } catch (e) {
+    if (e instanceof HandoffPending) return pending(env, run, body, e)
+    if (e instanceof CacheMissError) return { status: 'failed', runDir: o.runDir, reason: `narrative: ${e.message}`, calls: session.calls(), warnings: notes.warnings }
+    throw e
+  }
+}
+
+function invalid(env: Env, issues: string[]): RunOutcome {
+  write(env.o.runDir, 'data.invalid.issues.json', issues)
+  return { status: 'invalid', runDir: env.o.runDir, issues, calls: env.session.calls(), warnings: env.notes.warnings }
+}
+
+function pending(env: Env, run: Runner, body: Parameters<typeof writePartial>[1], e: HandoffPending): RunOutcome {
+  writePartial(env.o.runDir, body, { requestPath: e.requestPath, responsePath: e.responsePath })
+  run.emit('narrative', 'waiting', e.requestPath)
+  run.emit('render', 'skipped', 'waiting for the narrative')
+  return { status: 'narrative-pending', runDir: env.o.runDir, requestPath: e.requestPath, responsePath: e.responsePath, calls: env.session.calls(), warnings: env.notes.warnings }
+}
+
+async function render(env: Env, run: Runner, full: unknown): Promise<RunOutcome> {
+  const { session, o, notes } = env
+  const checked = validateData(full)
+  if (!checked.ok) return invalid(env, checked.issues)
+  write(o.runDir, 'data.json', checked.data)
+  if (o.skipRender) { run.emit('render', 'skipped', 'skipRender'); return { status: 'complete', data: checked.data, html: '', pdf: Buffer.alloc(0), runDir: o.runDir, calls: session.calls(), warnings: notes.warnings, issues: [] } }
+  run.emit('render', 'running')
+  const out = await renderFiles(checked.data, o.runDir)
+  run.emit('render', out.problems.length ? 'unavailable' : 'done', out.problems[0] ?? `${out.pdfPages} pages`)
+  return { status: 'complete', data: checked.data, html: out.html, pdf: out.pdf, runDir: o.runDir, calls: session.calls(), warnings: notes.warnings, issues: out.problems }
+}
+
+const failedAt = (o: RunOptions, notes: Notes, reason: string): RunOutcome => ({ status: 'failed', runDir: o.runDir, reason, calls: o.session.calls(), warnings: notes.warnings })
+
+export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOutcome> {
+  fs.mkdirSync(o.runDir, { recursive: true })
+  const { runDate } = manifestFor(o)
+  const notes = new Notes()
+  const run = makeRunner(o.onProgress)
+  run.emit('locations', 'running')
+  const identified = await identifyCompany(given, { get: o.get })
+  if (identified.failure) { run.emit('locations', 'unavailable', identified.failure); return failedAt(o, notes, identified.failure) }
+  if (identified.caveat) notes.add(13, identified.caveat)
+  let located: Located
+  try { located = await locate(identified.config, o.session) } catch (e) {
+    run.emit('locations', 'unavailable', reasonOf(e))
+    return failedAt(o, notes, e instanceof Error ? e.message : String(e))
+  }
+  const config = located.config
+  if (located.foundByWebsite) notes.add(13, FOUND_BY_WEBSITE)
+  located.warnings.forEach(w => notes.log(w))
+  noProfileNotes(located, notes)
+  run.emit('locations', 'done', `${located.resolved.length} of ${located.meta.length} with a Google profile`)
+  const plans = await plan(config, located, o, notes, run)
+  const env: Env = { config, located, plan: plans, session: o.session, o, notes }
+  const sections = await collectAll(env, run, runDate)
+  return finish(env, run, sections, runDate)
+}

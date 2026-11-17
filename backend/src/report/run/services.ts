@@ -1,0 +1,68 @@
+import { discover } from '../collect/website/discover'
+import { makeGetter } from '../collect/website/http'
+import type { Getter } from '../collect/website/http'
+
+// Default service list when the config gives none (no AI): the Google profile
+// categories (primary ones are handled by collectTreatments as head terms; the
+// extra categories join here) and service pages named in the site's sitemap.
+// A page counts when its path is /<service folder>/<name>/ or a short top-level
+// /<name>/ slug; the name is the slug as words. collectTreatments then drops
+// navigation words and phrases with no search volume, so a stray slug costs one
+// keyword in a call that is made anyway, not a wrong search.
+
+const SERVICE_FOLDERS = new Set(['service', 'services', 'treatment', 'treatments', 'procedure', 'procedures', 'what-we-do', 'offerings', 'solutions', 'our-services', 'specialties'])
+const SKIP_SEGMENTS = /^(blog|news|category|tag|author|page|wp-[a-z]+|feed|thank-you|thanks|home|sample-page|hello-world|privacy|disclaimer|accessibility|locations?|contact(-us)?|about(-us)?|team|careers?|reviews?|testimonials?|gallery|faqs?|privacy-policy|terms|sitemap|book(-now|ing)?|shop|cart|checkout|my-account|service-areas?|areas?-we-serve|coupons?|specials?|financing|promotions?|resources?|portfolio|projects?|press|media|videos?|pricing|login|search|request-a-quote)$/i
+// A word anywhere in the slug that marks a thank-you page, a navigation page or a blog post ("spring plumbing prep",
+// "water heater summer guests tips", "hidden water leak signs"). One such word and the slug is not a service.
+const NOT_A_SERVICE = new Set([
+  'thank', 'thanks', 'thankyou', 'confirmation', 'submitted', 'success', 'privacy', 'terms', 'policy', 'login', 'sitemap', 'contact', 'about', 'careers', 'areas',
+  'prep', 'tips', 'tip', 'checklist', 'guide', 'guides', 'ideas', 'ways', 'signs', 'common', 'mistakes', 'facts', 'myths', 'issues',
+  'how', 'why', 'what', 'when', 'vs', 'best', 'top', 'new', 'update', 'updates', 'summer', 'winter', 'spring', 'fall', 'autumn',
+  'holiday', 'holidays', 'guests', 'season', 'seasonal', 'year', 'eco', 'friendly', 'hidden', 'fix', 'avoid', 'prevent', 'benefits', 'reasons', 'things', 'solutions',
+])
+// Marketing words in a service page's slug that are not part of the treatment name ("expert drain cleaning").
+const FLUFF = new Set(['expert', 'experts', 'affordable', 'professional', 'local', 'trusted', 'reliable'])
+const SERVICE_WORDS = new Set(['repair', 'repairs', 'install', 'installation', 'replacement', 'removal', 'cleaning', 'inspection', 'inspections', 'treatment', 'treatments', 'service', 'services', 'therapy', 'maintenance', 'restoration', 'remodel', 'remodeling'])
+const MAX_NAMES = 16
+
+const words = (slug: string): string[] => slug.toLowerCase().split('-').filter(Boolean)
+const stem = (w: string): string => (w.length >= 5 ? w.slice(0, 5) : w)
+
+const stripPlaces = (parts: string[], places: Set<string>): string[] => parts.filter(w => !places.has(w) && !FLUFF.has(w))
+
+// Tier 0 = a page inside a service folder. Tier 1 = a short top-level slug that names a service (a service word,
+// or a word of one of the Google profile categories). Tier 2 = any other short, clean top-level slug.
+// Thank-you, navigation and blog-style slugs are skipped in every tier.
+export function serviceNamesFromUrls(urls: string[], cities: string[], categories: string[] = []): string[] {
+  const places = new Set(['tx', ...cities.flatMap(c => c.toLowerCase().split(/\s+/))])
+  const catStems = new Set(categories.flatMap(c => words(c.toLowerCase().replace(/\s+/g, '-')).filter(w => w.length >= 4).map(stem)))
+  const tiers: string[][] = [[], [], []]
+  for (const u of urls) {
+    const segs = new URL(u).pathname.split('/').filter(Boolean).map(s => decodeURIComponent(s))
+    if (!segs.length || segs.some(s => SKIP_SEGMENTS.test(s))) continue
+    const folder = segs.length === 2 && SERVICE_FOLDERS.has(segs[0].toLowerCase())
+    const flat = segs.length === 1
+    const all = words(segs[segs.length - 1])
+    if ((!folder && !flat) || all.some(w => NOT_A_SERVICE.has(w))) continue
+    // Counted after city and marketing words are gone; a long flat slug is usually a blog post.
+    const parts = stripPlaces(all, places)
+    if (parts.length < 1 || parts.length > (folder ? 5 : 4)) continue
+    const named = parts.some(w => SERVICE_WORDS.has(w) || catStems.has(stem(w)))
+    tiers[folder ? 0 : named ? 1 : 2].push(parts.join(' '))
+  }
+  return [...new Set(tiers.flat())].slice(0, MAX_NAMES)
+}
+
+export interface ServiceSources { services: string[]; fromSite: number; fromProfiles: number; warnings: string[] }
+
+// categories: every Google category of every location, primary first.
+export async function deriveServices(siteUrl: string, categories: string[][], cities: string[], get: Getter = makeGetter()): Promise<ServiceSources> {
+  const warnings: string[] = []
+  const fromProfiles = categories.flatMap(c => c.slice(1))
+  let fromSite: string[] = []
+  const found = await discover(siteUrl, get, 200)
+  if (found.ok) fromSite = serviceNamesFromUrls(found.urls, cities, categories.flat())
+  else warnings.push(`service pages could not be read from the site (${found.reason}); only Google profile categories were used`)
+  const services = [...new Set([...fromSite, ...fromProfiles])]
+  return { services, fromSite: fromSite.length, fromProfiles: fromProfiles.length, warnings }
+}

@@ -1,0 +1,53 @@
+import { isOk, type Ok, type ReportData } from '../../types'
+import { html, type Safe } from '../esc'
+import { fmtInt } from '../format'
+import { type Ctx } from '../ctx'
+import { eyebrow, headline, lead, pageShell, textBox, twoCol, unavailableNotice } from '../parts'
+import { sourceFor } from '../source'
+import { chart, type Bar } from './bars'
+
+type Rows = Ok<ReportData['profiles']>['rows']
+
+// Our rows and every distinct rival, one bar each, longest first; rivals are grey, ours red.
+function reviewBars(rows: Rows): Bar[] {
+  const bars: Bar[] = rows.map(r => ({ label: r.label, value: r.reviews, text: `${fmtInt(r.reviews)} · ${r.rating}`, kind: 'you', you: true }))
+  const seen = new Set<string>()
+  for (const r of rows) {
+    const v = r.rival
+    if (!v) continue
+    const label = v.area ? `${v.name} (${v.area})` : v.name
+    if (seen.has(label)) continue
+    seen.add(label)
+    bars.push({ label, value: v.reviews, text: `${fmtInt(v.reviews)} · ${v.rating}`, kind: 'riv' })
+  }
+  return bars.sort((a, b) => b.value - a.value)
+}
+
+function oneStarBars(rows: Rows): Bar[] {
+  return rows
+    .map(r => ({ label: r.label, value: r.oneStar, text: fmtInt(r.oneStar), kind: 'you', you: true }))
+    .sort((a, b) => b.value - a.value)
+}
+
+function chartLabel(rows: Rows): string {
+  return rows.length > 1
+    ? 'Review count and rating: your locations and the biggest profile in each door search'
+    : 'Review count and rating: your location and the biggest profile in its door search'
+}
+
+function charts(rows: Rows): Safe {
+  return html`${chart(chartLabel(rows), reviewBars(rows), 72)}<div class="sp"></div>${chart('One-star reviews by location', oneStarBars(rows), 72)}`
+}
+
+export function page6(c: Ctx): Safe {
+  const p = c.d.profiles
+  const src = sourceFor(c, 6)
+  const eb = eyebrow('Your Google profiles')
+  if (!isOk(p)) {
+    return pageShell(c, 6, 'pale', html`${eb}${headline('We could not read your Google profiles.')}${unavailableNotice('Google profiles', p.reason)}`, src)
+  }
+  const n = c.d.narrative.profiles
+  const body = html`${eb}${headline(n.headline)}${lead(n.intro)}${charts(p.rows)}
+    <div class="sp"></div>${twoCol(textBox('Your profiles', n.yourProfiles), textBox('What we’d do', n.whatWeWouldDo))}`
+  return pageShell(c, 6, 'pale', body, src)
+}

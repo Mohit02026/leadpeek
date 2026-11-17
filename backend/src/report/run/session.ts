@@ -1,0 +1,200 @@
+import type { OpenSeoResult } from '../../services/openseo'
+import type { ToolSession } from '../collect/context'
+import { callKey, rawName, writeCalls, writeRaw } from './runStore'
+import type { CallRecord, StoredCall } from './runStore'
+
+// ToolSession adapter for a report run (card R3.2). It sits between the collectors and
+// the OpenSEO transport and (a) adds projectId to the calls that need it, (b) counts
+// calls and refuses the one past `maxCalls` with CapExceeded, (c) answers an identical
+// repeat of a successful call from memory (no second charge, not counted), (d) keeps
+// at most `maxConcurrent` calls in flight, (e) saves every call to calls.json and
+// raw/NNN-<tool>.json, and (f) replays saved responses on a resumed run. It never
+// sees or logs the OpenSEO token: the transport holds it.
+
+export class CapExceeded extends Error {
+  constructor(public readonly cap: number, public readonly tool: string) {
+    super(`call cap of ${cap} reached before ${tool} could run`)
+    this.name = 'CapExceeded'
+  }
+}
+
+export class ReplayMiss extends Error {
+  constructor(public readonly tool: string) {
+    super(`no saved response for this ${tool} call and live calls are off`)
+    this.name = 'ReplayMiss'
+  }
+}
+
+// Tools a report run must never call: the ones that change the user's OpenSEO project (delete and
+// create tools), and run_site_audit, which is paid. run_site_audit is refused unless the audit stage
+// opens the paid-audit window (withPaidAudit), which the orchestrator does only when the config
+// allows a new audit; every other stage stays refused, and the delete/create tools always are.
+export const PAID_AUDIT_TOOL = 'run_site_audit'
+export const FORBIDDEN_TOOLS = new Set([PAID_AUDIT_TOOL, 'delete_site_audit', 'create_project', 'save_project_website_setup', 'update_project_context'])
+
+export class ForbiddenTool extends Error {
+  constructor(public readonly tool: string) {
+    super(`${tool} is not allowed in a report run`)
+    this.name = 'ForbiddenTool'
+  }
+}
+
+export type Transport = (tool: string, args: Record<string, unknown>) => Promise<OpenSeoResult>
+
+// Tools whose input schema has no projectId (raw/_tools.json; checked by checkRun.ts).
+export const NO_PROJECT = new Set(['whoami', 'list_projects', 'create_project', 'search_serp_locations'])
+
+export interface SessionOptions {
+  runDir: string
+  // null = replay only: a call with no saved response is a ReplayMiss.
+  transport: Transport | null
+  projectId: string | null
+  maxCalls: number
+  maxConcurrent?: number
+  stored?: StoredCall[]
+  clock?: () => string
+}
+
+// A fixed number of slots; a finishing call hands its slot straight to the next waiter.
+class Gate {
+  private active = 0
+  private waiting: Array<() => void> = []
+  constructor(private readonly max: number) {}
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.active < this.max) this.active++
+    else await new Promise<void>(resolve => this.waiting.push(resolve))
+    try { return await fn() } finally {
+      const next = this.waiting.shift()
+      if (next) next()
+      else this.active--
+    }
+  }
+}
+
+const sizeOf = (r: OpenSeoResult): number => r.text.length + (r.structured === undefined ? 0 : JSON.stringify(r.structured).length)
+
+export class RunSession implements ToolSession {
+  private readonly records: CallRecord[] = []
+  private readonly saved = new Map<string, StoredCall[]>()
+  private readonly memo = new Map<string, { tool: string; args: Record<string, unknown>; result: OpenSeoResult }>()
+  private readonly gate: Gate
+  private seq = 0
+  private used = 0
+  private last: string | null = null
+  private capReached = false
+  private paidAuditOpen = false
+  private projectId: string | null
+  readonly maxCalls: number
+
+  constructor(private readonly o: SessionOptions) {
+    this.maxCalls = o.maxCalls
+    this.projectId = o.projectId
+    this.gate = new Gate(o.maxConcurrent ?? 3)
+    for (const s of o.stored ?? []) this.load(s)
+  }
+
+  private load(s: StoredCall): void {
+    this.records.push(s.record)
+    this.seq = Math.max(this.seq, s.record.n)
+    if (s.record.local) return
+    this.used++
+    const key = callKey(s.record.tool, s.record.args)
+    this.saved.set(key, [...(this.saved.get(key) ?? []), s])
+  }
+
+  setProject(id: string): void { this.projectId = id }
+  calls(): CallRecord[] { return [...this.records].sort((a, b) => a.n - b.n) }
+  spent(): number { return this.used }
+  capHit(): boolean { return this.capReached }
+  // Live: the real clock, so a stamp is never earlier than the call it describes. Replay only: the time of the
+  // last saved call, so a resumed run keeps the original times.
+  now(): string {
+    const clock = this.o.clock ?? ((): string => new Date().toISOString())
+    return this.o.transport ? clock() : (this.last ?? clock())
+  }
+
+  countsByTool(): Record<string, number> {
+    const out: Record<string, number> = {}
+    for (const r of this.records) if (!r.local) out[r.tool] = (out[r.tool] ?? 0) + 1
+    return out
+  }
+
+  // Successful responses of one tool, first occurrence of each distinct call, in call order.
+  responses(tool: string): Array<{ args: Record<string, unknown>; result: OpenSeoResult }> {
+    return [...this.memo.values()].filter(m => m.tool === tool).map(m => ({ args: m.args, result: m.result }))
+  }
+
+  private touch(at: string): void { if (!this.last || at > this.last) this.last = at }
+
+  private replay(key: string): OpenSeoResult | undefined {
+    const next = this.saved.get(key)?.shift()
+    if (!next) return undefined
+    this.touch(next.record.endedAt)
+    if (!next.result) throw new Error(next.record.error ?? 'the saved call had failed')
+    return next.result
+  }
+
+  // True when the run has a transport (a live run); a replay-only session cannot start anything.
+  isLive(): boolean { return this.o.transport !== null }
+
+  // Opens the guard for run_site_audit while `fn` runs, only when `allowed`. Closed again afterwards, even on a throw.
+  async withPaidAudit<T>(allowed: boolean, fn: () => Promise<T>): Promise<T> {
+    this.paidAuditOpen = allowed
+    try { return await fn() } finally { this.paidAuditOpen = false }
+  }
+
+  private refused(tool: string): boolean { return FORBIDDEN_TOOLS.has(tool) && !(tool === PAID_AUDIT_TOOL && this.paidAuditOpen) }
+
+  callStructured(tool: string, args: Record<string, unknown>): Promise<OpenSeoResult> { return this.invoke(tool, args, true) }
+
+  // For polling a free status tool: the same call must go out again and see the new state, so the
+  // answer-from-memory rule is skipped. Replay still serves saved responses in their original order.
+  callFresh(tool: string, args: Record<string, unknown>): Promise<OpenSeoResult> { return this.invoke(tool, args, false) }
+
+  private async invoke(tool: string, args: Record<string, unknown>, useMemo: boolean): Promise<OpenSeoResult> {
+    const key = callKey(tool, args)
+    const hit = useMemo ? this.memo.get(key) : undefined
+    if (hit) return hit.result
+    const replayed = this.replay(key)
+    if (replayed) { this.memo.set(key, { tool, args, result: replayed }); return replayed }
+    if (this.refused(tool)) throw new ForbiddenTool(tool)
+    if (!this.o.transport) throw new ReplayMiss(tool)
+    if (this.used >= this.o.maxCalls) { this.capReached = true; throw new CapExceeded(this.o.maxCalls, tool) }
+    this.used++
+    const n = ++this.seq
+    const result = await this.gate.run(() => this.live(n, tool, args))
+    this.memo.set(key, { tool, args, result })
+    return result
+  }
+
+  private async live(n: number, tool: string, args: Record<string, unknown>): Promise<OpenSeoResult> {
+    const transport = this.o.transport as Transport
+    const startedAt = new Date().toISOString()
+    const sent = NO_PROJECT.has(tool) || !this.projectId ? args : { projectId: this.projectId, ...args }
+    try {
+      const result = await transport(tool, sent)
+      this.save({ n, tool, args, startedAt, endedAt: new Date().toISOString(), ok: true, error: null, bytes: sizeOf(result), file: rawName(n, tool) }, result)
+      return result
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e)
+      this.save({ n, tool, args, startedAt, endedAt: new Date().toISOString(), ok: false, error, bytes: 0, file: rawName(n, tool) }, null)
+      throw e
+    }
+  }
+
+  private save(rec: CallRecord, result: OpenSeoResult | null): void {
+    this.records.push(rec)
+    this.touch(rec.endedAt)
+    writeRaw(this.o.runDir, rec, result)
+    writeCalls(this.o.runDir, this.records)
+  }
+
+  // A step on this machine that data is traced to (the sitemap crawl). Saved like a call, never counted.
+  recordLocal(tool: string, args: Record<string, unknown>, startedAt: string, ok: boolean, error: string | null, payload: unknown): CallRecord {
+    const n = ++this.seq
+    const text = JSON.stringify(payload ?? null)
+    const rec: CallRecord = { n, tool, args, startedAt, endedAt: new Date().toISOString(), ok, error, bytes: text.length, file: rawName(n, tool), local: true }
+    this.save(rec, { text: '', structured: payload })
+    return rec
+  }
+}

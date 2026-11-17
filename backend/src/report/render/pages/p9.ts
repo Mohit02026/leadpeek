@@ -1,0 +1,75 @@
+import { DEFECT_KEYS, applicableDefectKeys, isOk, type DefectKey, type Ok, type ReportData } from '../../types'
+import { html, type Safe } from '../esc'
+import { endSentence, fmtInt, listAnd, plural } from '../format'
+import type { Ctx } from '../ctx'
+import { eyebrow, headline, lead, pageShell, unavailableNotice } from '../parts'
+import { sourceFor } from '../source'
+
+type Defect = Ok<ReportData['website']>['defects'][DefectKey]
+
+// Fixed wording for a check that came back clear or was not run. Only a defect that
+// was found uses the narrative's text, because that text states the finding.
+const NAMES: Record<DefectKey, { subject: string; clear: string; title: string }> = {
+  localPhone: { subject: 'Your location pages', clear: 'Local phone numbers match', title: 'Local phone numbers' },
+  duplicatePages: { subject: 'Your treatment pages', clear: 'No duplicate treatment pages', title: 'Duplicate pages' },
+  thinLocationPage: { subject: 'Your location pages', clear: 'Location pages have enough content', title: 'Location page depth' },
+  missingSchema: { subject: 'Your pages', clear: 'Business schema is in place', title: 'Business schema' },
+  testPages: { subject: 'Your sitemap', clear: 'No test pages in the sitemap', title: 'Test pages in the sitemap' },
+  brokenBooking: { subject: 'Your booking link', clear: 'The booking link works', title: 'Booking link' },
+}
+
+const CLEAR_BODY = 'We ran this check on the pages we read and found nothing wrong.'
+
+function foundCell(c: Ctx, key: DefectKey): Safe {
+  const t = c.d.narrative.website.defects[key]
+  return html`<div class="dc"><span class="label">${t.eyebrow}</span><div class="t3">${t.title}</div><p class="body">${t.body}</p></div>`
+}
+
+// The Spec counts thank-you pages in a sitemap as pages that should not be public. When they are the only
+// ones, the narrative's "including <list>" sentence has nothing to list, so the cell is worded from the data.
+function thankYouCell(e: NonNullable<Ok<ReportData['website']>['defects']['testPages']['evidence']>): Safe {
+  const n = e.thankYouCount
+  const paths = e.thankYouPaths?.slice(0, 4) ?? []
+  const where = paths.length ? `: ${listAnd(paths)}` : ''
+  const body = `${fmtInt(n)} thank-you ${plural(n, 'page is', 'pages are')} listed in your sitemap${where}. They are for people who just filled in a form, so Google should not list them.`
+  return html`<div class="dc"><span class="label">Your sitemap</span><div class="t3">Thank-you pages are listed</div><p class="body">${body}</p></div>`
+}
+
+function otherCell(key: DefectKey, d: Defect): Safe {
+  const n = NAMES[key]
+  const clear = d.status === 'clear'
+  const chip = clear ? html`<span class="chipst ok">CLEAR</span>` : html`<span class="chipst na">NOT CHECKED</span>`
+  const body = clear ? CLEAR_BODY : endSentence(d.note ?? 'This check did not run.')
+  return html`<div class="dc"><span class="label">${n.subject}${chip}</span><div class="t3">${clear ? n.clear : n.title}</div><p class="body">${body}</p></div>`
+}
+
+function cells(c: Ctx, w: Ok<ReportData['website']>): Safe[] {
+  const tp = w.defects.testPages.evidence
+  return applicableDefectKeys(w.defects).map(k => {
+    if (k === 'testPages' && w.defects[k].status === 'found' && tp && tp.items.length === 0) return thankYouCell(tp)
+    return w.defects[k].status === 'found' ? foundCell(c, k) : otherCell(k, w.defects[k])
+  })
+}
+
+function siteLine(w: Ok<ReportData['website']>): string {
+  const stop = w.sitemap.stoppedEarly
+  return stop ? `We read ${fmtInt(w.sitemap.pagesFetched)} of ${fmtInt(w.sitemap.urlsInSitemap)} pages in your sitemap: ${endSentence(stop.reason)}` : ''
+}
+
+export function page9(c: Ctx): Safe {
+  const w = c.d.website
+  const src = sourceFor(c, 9)
+  const eb = eyebrow('Your website')
+  if (!isOk(w)) {
+    return pageShell(c, 9, 'pale', html`${eb}${headline('We could not read your website.')}${unavailableNotice('Website', w.reason)}`, src)
+  }
+  const keys = applicableDefectKeys(w.defects)
+  const found = keys.filter(k => w.defects[k].status === 'found').length
+  const open = keys.filter(k => w.defects[k].status === 'unchecked').length
+  const head = found > 0 ? c.d.narrative.website.headline : open > 0 ? 'No problems in the checks we could run.' : 'We found nothing wrong on your website.'
+  const ran = `ran ${keys.length - open} of ${keys.length === 6 ? 'six' : 'five'} checks. None found a problem.`
+  const none = w.sitemap.stoppedEarly ? `${siteLine(w)} We ${ran}` : `We fetched ${fmtInt(w.sitemap.pagesFetched)} pages from your sitemap and ${ran}`
+  const intro = found > 0 ? `${c.d.narrative.website.intro} ${siteLine(w)}` : none
+  const body = html`${eb}${headline(head)}${lead(intro.trim())}<div class="dg">${cells(c, w)}</div>`
+  return pageShell(c, 9, 'pale', body, src)
+}

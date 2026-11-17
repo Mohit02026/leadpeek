@@ -1,0 +1,67 @@
+import type { Location } from '../types'
+import type { ReportBody } from './corpus'
+
+// Small helpers for the template sentences. They only join and trim; every fact
+// they print comes from the caller, which reads it from the report.
+
+export const fmt = (n: number): string => n.toLocaleString('en-US')
+export const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many)
+
+interface Share { focusVolume: number; measuredTotal: number }
+
+// "Austin is all of ..." when the focus holds every measured search: "13,280 of the 13,280" reads as nonsense.
+export function shareOf(label: string, s: Share): string {
+  if (s.measuredTotal <= 0) return ''
+  if (s.focusVolume >= s.measuredTotal) return `${label} is all of the monthly searches we could measure.`
+  return `${label} is ${fmt(s.focusVolume)} of the ${fmt(s.measuredTotal)} monthly searches we could measure.`
+}
+
+export function list(xs: string[]): string {
+  if (xs.length <= 1) return xs.join('')
+  return `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+}
+
+const stripEnd = (s: string): string => s.replace(/[\s.,;:!?]+$/, '')
+export const sentence = (s: string): string => `${stripEnd(s)}.`
+
+// Longest run of whole sentences that fits; a single over-long sentence is cut at a word.
+export function fit(text: string, max: number): string {
+  if (text.length <= max) return text
+  const parts = text.split(/(?<=[.!?])\s+/)
+  let out = ''
+  for (const p of parts) {
+    if (out.length + p.trim().length + (out ? 1 : 0) > max) break
+    out = out ? `${out} ${p.trim()}` : p.trim()
+  }
+  if (out) return out
+  const cut = text.slice(0, max - 1)
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 1)).replace(/[\s.,;:!?]+$/, '')}.`
+}
+
+export interface Part { text: string; keep?: boolean }
+
+// Joins parts in order and drops the last droppable one until the text fits.
+export function pack(max: number, parts: Array<Part | string>): string {
+  const ps = parts.map(p => (typeof p === 'string' ? { text: p } : p)).filter(p => p.text.trim().length > 0)
+  const total = (): number => ps.map(p => p.text).join(' ').length
+  while (total() > max) {
+    const i = ps.map(p => !p.keep).lastIndexOf(true)
+    if (i < 0) break
+    ps.splice(i, 1)
+  }
+  return fit(ps.map(p => p.text).join(' '), max)
+}
+
+export const unavailableLine = (what: string, reason: string): string => `${what} was not available this run: ${stripEnd(reason)}.`
+
+export function locationOf(r: ReportBody, id: string | null): Location {
+  return r.meta.locations.find(l => l.id === id) ?? r.meta.locations[0]
+}
+
+export const focusOf = (r: ReportBody): Location => locationOf(r, r.summary.focusLocationId)
+
+// "second-profile" -> "Second profile"
+export function humanize(key: string): string {
+  const s = key.replace(/-/g, ' ').trim()
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
