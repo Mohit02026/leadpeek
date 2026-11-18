@@ -26,7 +26,7 @@ export function sectionMapView(c: PromptCtx, mine: Row[]): string {
   const ids = new Set(mine.map(r => r.id))
   return c.brief.sections.map(r => j({
     id: r.id, kind: r.kind, buildNow: ids.has(r.id), referenceId: r.referenceId, referenceMove: r.referenceMove,
-    ...(r.layout ? { layout: r.layout } : {}), ledgerRows: r.ledgerRows, facts: r.facts, interaction: r.interaction ?? null,
+    ...(r.layout ? { layout: r.layout } : {}), ...(r.photoUrls ? { photoUrls: r.photoUrls } : {}), ledgerRows: r.ledgerRows, facts: r.facts, interaction: r.interaction ?? null,
   })).join('\n')
 }
 

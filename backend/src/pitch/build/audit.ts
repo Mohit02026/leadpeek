@@ -22,7 +22,10 @@ export function rootKey(key: string): string {
   const k = key.replace(/^facts\./i, '').replace(/[`'"]/g, '').trim()
   if (/^business\.(name|city)/i.test(k)) return k.slice(0, 13).toLowerCase() === 'business.name' ? 'business.name' : 'business.city'
   if (/^photos\.(hero|supporting)/i.test(k)) return /hero/i.test(k) ? 'photos.hero' : 'photos.supporting'
-  return k.split(/[.[\s(]/)[0]
+  // The prompt shows highlights lists and index subsets ("highlights.team#0,1"); the audit checks against the whole list.
+  const hl = /^highlights\.(founded|credentials|team|offers|differentiators)/i.exec(k)
+  if (hl) return `highlights.${hl[1].toLowerCase()}`
+  return k.split('#')[0].split(/[.[\s(]/)[0]
 }
 
 function sourceText(f: Facts, ledger: LedgerRow[], key: string): string | null {

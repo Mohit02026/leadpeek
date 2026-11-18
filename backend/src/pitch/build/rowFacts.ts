@@ -15,7 +15,25 @@ function reviews(f: Facts): View[] {
   return f.reviews.map(r => ({ author: r.value.author, text: r.value.text, ...(r.value.rating ? { rating: r.value.rating } : {}) }))
 }
 
-export function factValue(f: Facts, key: string): unknown {
+// "services#0,2" is a subset of a list by index; "highlights.credentials" and friends are the highlights lists.
+const picked = <T>(list: T[], idx: string | undefined): T[] => (idx ? idx.split(',').map(Number).filter(i => i < list.length).map(i => list[i]) : list)
+
+function highlight(f: Facts, key: string, idx: string | undefined): unknown {
+  const h = f.highlights
+  if (!h) return null
+  switch (key) {
+    case 'highlights.founded': return h.founded ? `Trading since ${h.founded.value}` : null
+    case 'highlights.credentials': return picked(h.credentials, idx).map(c => c.value)
+    case 'highlights.team': return picked(h.team, idx).map(t => `${t.value.name}, ${t.value.role}`)
+    case 'highlights.offers': return picked(h.offers, idx).map(o => o.value)
+    case 'highlights.differentiators': return picked(h.differentiators, idx).map(d => d.value)
+    default: return null
+  }
+}
+
+export function factValue(f: Facts, fullKey: string): unknown {
+  const [key, idx] = fullKey.split('#')
+  if (key.startsWith('highlights.')) return highlight(f, key, idx)
   switch (key) {
     case 'business.name': return f.business.name.value
     case 'business.city': return f.business.city
@@ -26,9 +44,9 @@ export function factValue(f: Facts, key: string): unknown {
     case 'hours': return f.hours.map(h => h.value)
     case 'rating': return f.rating ? { value: f.rating.value.toFixed(1), source: f.rating.source, quote: f.rating.quote ?? null } : null
     case 'reviewCount': return f.reviewCount ? { value: f.reviewCount.value, source: f.reviewCount.source, quote: f.reviewCount.quote ?? null } : null
-    case 'reviews': return reviews(f)
-    case 'services': return services(f)
-    case 'areas': return f.areas.map(a => a.value)
+    case 'reviews': return picked(reviews(f), idx)
+    case 'services': return picked(services(f), idx)
+    case 'areas': return picked(f.areas.map(a => a.value), idx)
     case 'socials': return f.socials.map(s => s.value)
     case 'tagline': return f.tagline?.value ?? null
     case 'license': return f.license?.value ?? null

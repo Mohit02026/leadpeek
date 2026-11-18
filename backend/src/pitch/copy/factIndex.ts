@@ -39,24 +39,35 @@ function quotesOf(f: Facts): string[] {
   return [...one, ...many].map(s => s?.quote).filter(present)
 }
 
+// What the second reading found (founded year, credentials, team, offers, differentiators), with the quotes it came from.
+function highlightText(f: Facts): { text: string[]; quotes: string[] } {
+  const h = f.highlights
+  if (!h) return { text: [], quotes: [] }
+  const items = [...h.credentials, ...h.offers, ...h.differentiators]
+  const text = [h.brandName?.value, h.founded ? `since ${h.founded.value} ${h.founded.value}` : undefined, ...items.map(i => i.value), ...h.team.flatMap(t => [t.value.name, t.value.role])].filter(present)
+  const quotes = [h.brandName, h.founded, ...items, ...h.team].map(i => i?.quote).filter(present)
+  return { text, quotes }
+}
+
 function collect(f: Facts): Sources {
+  const hl = highlightText(f)
   const a = f.address?.value
   const addr = a ? [a.line, a.city, a.region, a.postcode].filter(present) : []
   const region = a?.region ? STATE_NAMES[a.region.toUpperCase()] : undefined
   const services = f.services.flatMap(s => [s.value.name, s.value.description]).filter(present)
   const reviewTexts = f.reviews.map(r => r.value.text)
-  const quotes = quotesOf(f)
+  const quotes = [...quotesOf(f), ...hl.quotes]
   const handles = f.socials.flatMap(s => s.value.split(/[^A-Za-z]+/))
   const phones = [f.phone, ...f.otherPhones].filter(Boolean).map(p => p?.value ?? '')
   const rating = f.rating ? [String(f.rating.value), f.rating.value.toFixed(1)] : []
   return {
-    verbatim: [f.business.name.value, f.tagline?.value, f.license?.value, ...services, ...reviewTexts, ...f.hours.map(h => h.value), ...quotes, a?.line].filter(present),
+    verbatim: [f.business.name.value, f.tagline?.value, f.license?.value, ...hl.text, ...services, ...reviewTexts, ...f.hours.map(h => h.value), ...quotes, a?.line].filter(present),
     numberSrc: [...phones, f.email?.value, ...addr, ...f.hours.map(h => h.value), ...rating, String(f.reviewCount?.value ?? ''), f.license?.value, f.tagline?.value,
-      ...quotes, ...services, ...reviewTexts, ...f.reviews.map(r => String(r.value.rating ?? '')), ...f.areas.map(x => x.value), f.business.name.value,
+      ...quotes, ...services, ...reviewTexts, ...f.reviews.map(r => String(r.value.rating ?? '')), ...f.areas.map(x => x.value), f.business.name.value, ...hl.text,
       String(f.services.length), String(f.areas.length), String(f.reviews.length)].filter(present),
-    wordSrc: [f.business.name.value, f.business.trade, f.business.city, f.business.domain.split('.')[0], ...addr, region, ...services, ...f.areas.map(x => x.value),
+    wordSrc: [f.business.name.value, f.business.trade, f.business.city, f.business.domain.split('.')[0], ...addr, region, ...services, ...f.areas.map(x => x.value), ...hl.text,
       ...f.reviews.map(r => r.value.author), f.tagline?.value, f.license?.value, ...f.hours.map(h => h.value), ...handles, f.email?.value.split(/[^A-Za-z]+/).join(' ')].filter(present),
-    claimSrc: [f.tagline?.value, f.license?.value, ...quotes, ...reviewTexts, ...services].filter(present),
+    claimSrc: [f.tagline?.value, f.license?.value, ...quotes, ...reviewTexts, ...services, ...hl.text].filter(present),
     reviewTexts,
   }
 }

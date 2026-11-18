@@ -82,7 +82,7 @@ export const EXTRACT_SYSTEM = [ROLE, DEFINITIONS, RULES, EXAMPLES_BLOCK, FORMAT]
 const LABEL = { nav: '[nav]', header: '[header]', main: '[main]', footer: '[footer]' } as const
 
 // One page as prompt text; blocks already shown on an earlier page are skipped.
-function renderPage(p: CleanPage, seen: Set<string>): string {
+export function renderPage(p: CleanPage, seen: Set<string>): string {
   const lines = [`=== PAGE url: ${p.url} | kind: ${p.kind} | title: ${p.title}`]
   if (p.meta.description) lines.push(`[meta] ${p.meta.description}`)
   let skipped = 0

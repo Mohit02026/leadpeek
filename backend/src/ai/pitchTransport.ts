@@ -47,6 +47,7 @@ export const STAGE_MODELS: Readonly<Record<string, string>> = {
   photos: 'claude-sonnet-5-5',
   director: 'claude-opus-5-5',
   builder: 'claude-opus-5-5',
+  concept: 'claude-opus-5-5',
   repair: 'claude-sonnet-5-5',
   // SEO report narrative (card R2.1): one call per report, strict about numbers and names; PITCH_MODEL_REPORT_NARRATIVE overrides.
   'report-narrative': 'claude-opus-5-5',

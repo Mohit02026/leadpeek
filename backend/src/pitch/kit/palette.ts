@@ -39,7 +39,12 @@ function ink(palette: Swatch[]): string {
 function fitAccent(brand: string, bg: string, on: string[]): { accent: string; onAccent: string } {
   let accent = pushContrast(brand.toUpperCase(), bg, UI)
   const onAccent = best(on, accent)
-  if (contrast(onAccent, accent) < BODY) accent = pushContrast(accent, onAccent, BODY)
+  if (contrast(onAccent, accent) >= BODY) return { accent, onAccent }
+  // A mid-tone brand colour (a tan, a sage) cannot hold 4.5 against a grey text colour and 3 against the ground at once;
+  // pure black or white as the label colour keeps the brand colour as it is.
+  const plain = best(['#000000', '#FFFFFF'], accent)
+  if (contrast(plain, accent) >= BODY) return { accent, onAccent: plain }
+  accent = pushContrast(accent, onAccent, BODY)
   return { accent, onAccent }
 }
 

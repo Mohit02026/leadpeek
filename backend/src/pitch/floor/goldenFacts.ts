@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { z } from 'zod'
-import { Facts, Tier } from '../types'
+import { Facts, Highlights, Tier } from '../types'
 
 // Check-only (scripts/checkFloor.ts): Facts for every golden site. The four
 // hand-verified sites use their facts.json. For the other six, expected.json
@@ -112,6 +112,9 @@ export function goldenHosts(): string[] {
 export function loadGolden(host: string): GoldenSite {
   const expected = Expected.parse(read(host, 'expected.json'))
   const hand = existsSync(join(GOLDEN, host, 'facts.json'))
-  const facts = hand ? Facts.parse(read(host, 'facts.json')) : fromTruth(host, expected.truth)
+  const base = hand ? Facts.parse(read(host, 'facts.json')) : fromTruth(host, expected.truth)
+  // highlights.json (scripts/addHighlights.ts) is kept apart so a truth-built client stays truth-built.
+  const hl = existsSync(join(GOLDEN, host, 'highlights.json')) ? Highlights.parse(read(host, 'highlights.json')) : null
+  const facts = hl && !base.highlights ? { ...base, highlights: hl } : base
   return { host, tier: expected.tier, facts, handVerified: hand }
 }

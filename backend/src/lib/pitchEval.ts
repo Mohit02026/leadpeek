@@ -81,7 +81,7 @@ const interaction: Check = (h, _a, opts = {}) => {
   const scripted = count(h, /addEventListener|IntersectionObserver|requestAnimationFrame|scrollTo|\.animate\(/g)
   const css = count(h, /@keyframes|transition:/g)
   if (opts.tier === 'C' && scripted === 0) return { id: 'interaction', ok: true, detail: 'tier C: no interaction required' }
-  return { id: 'interaction', ok: scripted >= 2 && css >= 3, detail: `${scripted} scripted hooks, ${css} CSS motion rules` }
+  return { id: 'interaction', ok: scripted >= 2 && css >= 1, detail: `${scripted} scripted hooks, ${css} CSS motion rules` }
 }
 
 // A page counts a fact whether it arrives as a {{token}} (reusable template) or

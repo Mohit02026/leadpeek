@@ -48,7 +48,7 @@ export function heroRubricIssues(page: string, heroId: string): Issue[] {
 }
 
 // Failures that only make sense for the whole page are ignored on the hero page.
-const PAGE_ONLY = /^(sections|copy|content-depth|interaction|section-|seo-anchors|seo-outline|tell-skeleton|tell-cards|palette|claim-|ledger|concept-label|tail-empty)/
+const PAGE_ONLY = /^(sections|copy|content-depth|interaction|section-|seo-anchors|seo-outline|seo-words|seo-nap-address|tell-skeleton|tell-cards|palette|claim-|ledger|concept-label|tail-empty)/
 
 export function measureIssues(failures: EvalFailure[], heroId: string): Issue[] {
   return failures.filter(f => f.severity === 'block' && !PAGE_ONLY.test(f.check))

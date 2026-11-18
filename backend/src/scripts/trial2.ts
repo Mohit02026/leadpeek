@@ -2,15 +2,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { HandoffPending } from '../ai/pitchJson'
 import type { JsonOptions } from '../ai/pitchJson'
-import type { DesignBrief, EvalFailure, Facts, Tier, TrailEntry } from '../pitch/types'
-import { direct } from '../pitch/designDirector'
+import type { DesignBrief, EvalFailure, Facts, Teardown, Tier, TrailEntry } from '../pitch/types'
+import { direct, libraryInteractions } from '../pitch/designDirector'
+import { loadConceptRoute } from '../pitch/concept/load'
 import { loadReferences } from '../pitch/director/library'
+import { loadLibrary } from '../pitch/autoRefs/load'
 import { layoutSignature } from '../pitch/director/layouts'
 import { BuildPending, buildPage } from '../pitch/buildPage'
 import { loop, runChecks } from '../pitch/qaLoop'
 import type { QaContext, Repair } from '../pitch/qaLoop'
 import { makeRepair } from '../pitch/repairPage'
 import { floorPage } from '../pitch/floorPage'
+import { launchVariant } from '../pitch/seo/head'
+import { gateSummary, seoGateFailures } from '../pitch/seo/gate'
 import { crawlUrls } from '../pitch/qa/checkFixtures'
 import { FoldChecker } from '../pitch/build/fold'
 import { CachingRenderer } from '../pitch/trial/renderCache'
@@ -30,6 +34,10 @@ const ROOT = path.resolve(__dirname, '../../../research/pitch-pipeline')
 const TRIAL = path.join(ROOT, 'trial2')
 const STATE = path.join(TRIAL, 'state')
 const AT = '2026-11-14T00:00:00.000Z'
+// PITCH_AUTO_SELECT=1: code picks the references from the hand + code-derived library (autoRefs).
+const AUTO = process.env.PITCH_AUTO_SELECT === '1'
+// PITCH_CONCEPT=1: the brief comes from the saved concept brief (scripts/runConcept.ts), the system from the client's own brand.
+const CONCEPT = process.env.PITCH_CONCEPT === '1'
 const out = (s: string): void => { process.stdout.write(`${s}\n`) }
 const arg = (name: string): string | null => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] ?? null : null }
 
@@ -40,6 +48,8 @@ const SITES: Site[] = [
   { host: 'www.stephen.photography', trade: 'photographer', city: 'Richmond', tier: 'A' },
   { host: 'crystalclearpainting.com', trade: 'painter', city: 'Salt Lake City', tier: 'B' },
   { host: 'www.lessencedayspa.com', trade: 'spa', city: 'Reno', tier: 'C' },
+  // Ingested by scripts/ingestClient.ts (facts.json, ledger.json, photo-verdicts.json in golden/<host>).
+  { host: 'numaspa.com', trade: 'med spa', city: 'Newport News', tier: 'A' },
 ]
 
 const readJson = (file: string): unknown => JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -55,18 +65,19 @@ const saveState = (host: string, s: State): void => fs.writeFileSync(stateFile(h
 
 // ---------- one site ----------
 
-interface Inputs { facts: Facts; ledger: LedgerRow[]; brief: DesignBrief; json: JsonOptions; ctx: QaContext; factsFrom: string }
+interface Inputs { teardown?: Teardown; facts: Facts; ledger: LedgerRow[]; brief: DesignBrief; json: JsonOptions; ctx: QaContext; factsFrom: string }
 
 async function inputs(site: Site, renderer: CachingRenderer): Promise<Inputs> {
   const input = loadTrialInput(site.host)
   // PITCH_AI_MODE=live asks the Anthropic API directly (PITCH_MAX_USD caps the spend); otherwise answers come through handoff files.
   const mode = process.env.PITCH_AI_MODE === 'live' ? 'live' : 'handoff'
   const directorJson: JsonOptions = { mode, handoffDir: path.join(ROOT, 'handoff', 'r2-director') }
-  const { brief } = await direct({ facts: input.facts, ledger: input.ledger, protect: input.protect }, { trade: site.trade, city: site.city, tier: site.tier, domain: site.host }, { json: directorJson })
+  const route = CONCEPT ? loadConceptRoute(site.host, input.facts, input.ledger, libraryInteractions().map(x => ({ id: x.id, suits: x.suits }))) : null
+  const brief = route ? route.brief : (await direct({ facts: input.facts, ledger: input.ledger, protect: input.protect }, { trade: site.trade, city: site.city, tier: site.tier, domain: site.host }, { json: directorJson, ...(AUTO ? { autoSelect: true, library: loadLibrary() } : {}) })).brief
   fs.writeFileSync(path.join(STATE, `${site.host}.brief.json`), JSON.stringify(brief, null, 2))
   const json: JsonOptions = { mode, ...dirs(site.host) }
   const ctx: QaContext = { facts: input.facts, ledger: input.ledger, brief, knownUrls: crawlUrls(site.host), renderer, checkCopy: true, vision: { json } }
-  return { facts: input.facts, ledger: input.ledger, brief, json, ctx, factsFrom: input.factsFrom }
+  return { ...(route ? { teardown: route.teardown } : {}), facts: input.facts, ledger: input.ledger, brief, json, ctx, factsFrom: input.factsFrom }
 }
 
 // The loop catches a throwing repair and stops; a pending handoff must stop the run instead.
@@ -84,13 +95,14 @@ function pendingAware(repair: Repair): { repair: Repair; pending: () => HandoffP
 }
 
 async function build(site: Site, i: Inputs, checker: FoldChecker): Promise<{ html: string; result: Awaited<ReturnType<typeof buildPage>> }> {
-  const teardowns = loadReferences().filter(t => i.brief.references.some(r => r.id === t.id))
+  const teardowns = i.teardown ? [i.teardown] : (AUTO ? loadLibrary() : loadReferences()).filter(t => i.brief.references.some(r => r.id === t.id))
   // The hero is measured without copy (the builder checks copy itself) and without vision.
   const measure = (html: string): Promise<EvalFailure[]> => runChecks(html, { ...i.ctx, checkCopy: false, vision: undefined })
   const photoLed = i.brief.tier === 'A' && !!i.facts.photos.hero
   const probe = cachedProbe(checker, path.join(STATE, 'probes'), `${slug(site.host)}-probe`, photoLed)
   const result = await buildPage({ facts: i.facts, brief: i.brief, ledger: i.ledger, teardowns, measure, probe, json: i.json, at: AT })
   fs.writeFileSync(path.join(STATE, `${site.host}.build0.html`), result.html)
+  fs.writeFileSync(path.join(STATE, `${site.host}.build0.trail.json`), JSON.stringify(result.trail, null, 2))
   return { html: result.html, result }
 }
 
@@ -110,13 +122,19 @@ async function runSite(site: Site, renderer: CachingRenderer, checker: FoldCheck
   const pending = r.pending()
   if (pending) throw pending
   fs.writeFileSync(path.join(TRIAL, `${site.host}.ai.html`), res.html)
-  const floor = res.passed ? null : await floorFor(i, site.host)
-  fs.writeFileSync(path.join(TRIAL, `${site.host}.html`), res.passed ? res.html : fs.readFileSync(path.join(TRIAL, `${site.host}.floor.html`), 'utf8'))
+  // A page that fails only the AI vision review still ships: the best AI round beats the generic floor page.
+  const ship = res.passed || res.visionOnly
+  const floor = ship ? null : await floorFor(i, site.host)
+  const html = ship ? res.html : fs.readFileSync(path.join(TRIAL, `${site.host}.floor.html`), 'utf8')
+  // The shipped page always comes as a pair: preview (noindex) and launch (indexable); both go through the SEO gate.
+  fs.writeFileSync(path.join(TRIAL, `${site.host}.html`), html)
+  fs.writeFileSync(path.join(TRIAL, `${site.host}.launch.html`), launchVariant(html, i.facts))
+  const seo = { preview: gateSummary(seoGateFailures(html, i.facts, 'preview')), launch: gateSummary(seoGateFailures(launchVariant(html, i.facts), i.facts, 'launch')) }
   return {
     host: site.host, tier: i.brief.tier, factsFrom: i.factsFrom, references: i.brief.references.map(x => x.id),
     heroArchetype: i.brief.heroArchetype, layoutSignature: layoutSignature(i.brief), sections: i.brief.sections.map(s => `${s.id}:${s.kind}${s.interaction ? `(${s.interaction})` : ''}`),
     fonts: i.brief.fontPair, accent: i.brief.accentHex, system: built.result.system.families,
-    shipped: res.passed ? 'ai-build' : 'floor', loop: { passed: res.passed, repairRounds: res.repairRounds, bestRound: res.bestRound, rounds: loopTrail(res.rounds) },
+    shipped: res.passed ? 'ai-build' : res.visionOnly ? 'ai-build (vision-only blocks)' : 'floor', seo, loop: { passed: res.passed, visionOnly: res.visionOnly, repairRounds: res.repairRounds, bestRound: res.bestRound, rounds: loopTrail(res.rounds) },
     repairs: repairTrail.map(e => ({ message: e.message, ...e.data })), builder: buildTrail(built.result.trail),
     finalChecks: finalChecks(res.html, i.facts, res.failures), rubric: rubric(res.html, i.facts, i.brief, res.failures),
     floor, calls: callSizes(dirs(site.host).cacheDir, dirs(site.host).handoffDir),

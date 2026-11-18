@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import { Facts, LedgerRowSchema, PhotoVerdict } from '../types'
+import { Facts, Highlights, LedgerRowSchema, PhotoVerdict } from '../types'
 import type { DesignInput } from '../types'
 import { photoKey } from '../classifyPhotos'
 import { loadGolden } from '../floor/goldenFacts'
@@ -25,9 +25,15 @@ function withHeroColours(host: string, facts: Facts): Facts {
   return match ? { ...facts, photos: { ...facts.photos, hero: { ...hero, colors: match.colors } } } : facts
 }
 
+// highlights.json (scripts/addHighlights.ts) sits beside facts.json and is attached to the Facts here.
+function withHighlights(host: string, facts: Facts): Facts {
+  if (facts.highlights || !fs.existsSync(file(host, 'highlights.json'))) return facts
+  return { ...facts, highlights: Highlights.parse(readJson(host, 'highlights.json')) }
+}
+
 export function loadTrialInput(host: string): DesignInput & { factsFrom: string } {
   const hand = fs.existsSync(file(host, 'facts.json'))
-  const facts = hand ? Facts.parse(readJson(host, 'facts.json')) : loadGolden(host).facts
+  const facts = withHighlights(host, hand ? Facts.parse(readJson(host, 'facts.json')) : loadGolden(host).facts)
   const ledger = z.array(LedgerRowSchema).parse(readJson(host, 'ledger.json'))
   return { facts: withHeroColours(host, facts), ledger, protect: [], factsFrom: hand ? 'facts.json (hand-verified)' : 'expected.json via goldenFacts adapter' }
 }
