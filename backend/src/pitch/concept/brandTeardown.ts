@@ -1,7 +1,7 @@
-import { deriveTeardown } from '../autoRefs/derive'
+import { deriveTeardown, saturation } from '../autoRefs/derive'
 import type { Measure } from '../autoRefs/measureTypes'
 import type { BrandAnchors } from '../brand/anchors'
-import { hexToLch, lchToHex, mix } from '../kit/color'
+import { contrast, hexToLch, lchToHex, mix } from '../kit/color'
 import { Teardown } from '../types'
 import type { ConceptBrief } from './schema'
 
@@ -15,7 +15,9 @@ const DEEP = { l: 0.18, c: 0.025 }
 
 // Ground and ink of the concept. The client's own pair when the ground stays; a deep tinted ground with a pale ink when the concept leaves it.
 function groundAndInk(c: ConceptBrief, a: BrandAnchors): { ground: string; ink: string } {
-  if (c.ground === a.ground) return { ground: a.groundHex, ink: a.textHex ?? (a.ground === 'light' ? '#2b2b2b' : '#f2efe9') }
+  // The client's buttons and logo set their identity: a strong neutral action colour (black) is the ink, not the grey of their body text.
+  const brandInk = a.actionHex && saturation(a.actionHex) < 0.18 && contrast(a.actionHex, a.groundHex) >= 10 ? a.actionHex : null
+  if (c.ground === a.ground) return { ground: a.groundHex, ink: brandInk ?? a.textHex ?? (a.ground === 'light' ? '#2b2b2b' : '#f2efe9') }
   const hue = hexToLch(a.accentHex ?? a.actionHex ?? a.textHex ?? '#808080').h
   if (c.ground === 'dark') { const ground = lchToHex({ ...DEEP, h: hue }); return { ground, ink: mix('#ffffff', ground, 0.06) } }
   return { ground: '#f7f5f0', ink: a.textHex && hexToLch(a.textHex).l < 0.4 ? a.textHex : '#262626' }

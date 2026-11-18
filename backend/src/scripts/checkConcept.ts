@@ -29,7 +29,7 @@ const good = ConceptBrief.parse({
   ground: 'light', accentUse: 'highlights', typeCharacter: 'serif', fontPair: ['Newsreader', 'Hanken Grotesk'], wordmark: 'text',
   heroArchetype: 'inset-caption',
   sections: [
-    { id: 'hero', kind: 'hero', purpose: 'Say who this is and give the phone', facts: ['phone', 'tagline', 'service:1', 'service:2'].filter(has), photo: 'photo:0', layoutFamily: 'inset-media', note },
+    { id: 'hero', kind: 'hero', purpose: 'Say who this is and give the phone', facts: ['phone', 'tagline'].filter(has), photo: 'photo:0', layoutFamily: 'inset-media', note },
     { id: 'credentials', kind: 'proof', purpose: 'Show the people and credentials behind the treatments', facts: ['credential:0', 'credential:1', 'team:0', 'founded', 'rating'].filter(has), photo: 'photo:1', layoutFamily: 'asymmetric-split', note },
     { id: 'treatments', kind: 'services', purpose: 'List what is offered, plainly', facts: ['service:0', 'service:1', 'service:2', 'service:3', 'service:4'].filter(has), photo: null, layoutFamily: 'definition-stack', note },
     { id: 'words', kind: 'reviews', purpose: 'Let clients speak', facts: ['review:0', 'review:1'].filter(has), photo: null, layoutFamily: 'pull-quote-wall', note },
@@ -43,6 +43,7 @@ const mentions = (p: string[], s: string): boolean => p.some(x => x.includes(s))
 const base = validateConcept(good, ctx)
 check(base.length === 0, `a well-formed concept on real Numa facts has no problems${base.length ? `: ${base.join(' | ')}` : ''}`)
 check(photoMenu(facts).length >= 2, 'the photo menu has Numa photos')
+check(mentions(problems(c => ({ ...c, sections: c.sections.map((s, i) => (i === 0 ? { ...s, facts: [...s.facts, 'service:0'] } : s)) })), 'each fact appears in one section only'), 'a fact used in two sections is rejected')
 check(mentions(problems(c => ({ ...c, sections: c.sections.map((s, i) => (i === 1 ? { ...s, facts: ['service:99'] } : s)) })), 'service:99'), 'a fact ref that is not in the menu is rejected')
 check(mentions(problems(c => ({ ...c, sections: c.sections.map((s, i) => (i === 2 ? { ...s, photo: 'photo:0' } : s)) })), 'more than one section'), 'one photo in two sections is rejected')
 check(mentions(problems(c => ({ ...c, sections: c.sections.map((s, i) => (i === 4 ? { ...s, facts: ['address'] } : s)) })), 'contact section must bind "phone"'), 'a contact section without the phone is rejected')

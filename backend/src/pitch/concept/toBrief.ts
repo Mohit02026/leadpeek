@@ -48,7 +48,9 @@ function assignInteractions(c: ConceptBrief, specs: InteractionSpec[]): Map<stri
   const out = new Map<string, string>()
   for (const id of c.signature) {
     const spec = specs.find(s => s.id === id)
-    const target = c.sections.find(s => !out.has(s.id) && (!spec?.suits.length || spec.suits.includes(s.kind))) ?? c.sections[c.sections.length - 1]
+    // The hero is built first, in its own call with the header, so a signature detail goes to a later section when one suits it.
+    const suits = (s: ConceptSection): boolean => !out.has(s.id) && (!spec?.suits.length || spec.suits.includes(s.kind))
+    const target = c.sections.find(s => s.kind !== 'hero' && suits(s)) ?? c.sections.find(suits) ?? c.sections[c.sections.length - 1]
     if (!out.has(target.id)) out.set(target.id, id)
   }
   return out
@@ -75,7 +77,7 @@ function edgeRows(i: ToBriefInput): { header: SectionMapRow; footer: SectionMapR
   const logo = i.concept.wordmark === 'logo-image' ? "the client's logo image" : 'the business name set as a text wordmark in the display face'
   return {
     header: { id: 'header', kind: 'header', referenceId: i.brandId, referenceMove: `A thin bar: ${logo} at the text edge and the phone number as a tel link at the right. No menu, no buttons.`, ledgerRows: [], facts: ['business.name', 'phone'], layout: 'bar | one thin full-width bar, wordmark left on the text edge, phone right as a plain tel link, no navigation' },
-    footer: { id: 'footer', kind: 'footer', referenceId: i.brandId, referenceMove: 'Close quietly: name, phone, address and the social icon slot.', ledgerRows: [], facts: ['business.name', 'phone', 'address', 'socials'], layout: 'footer-columns | two short columns on the text edge: name and address left, phone and social icons right, small type' },
+    footer: { id: 'footer', kind: 'footer', referenceId: i.brandId, referenceMove: 'Close quietly: the name and the social icon slot only. The contact section already carries the phone, address and hours, so the footer never repeats them.', ledgerRows: [], facts: ['business.name', 'socials'], layout: 'footer-columns | two short columns on the text edge: the business name left and compact square social icon buttons right, small type, nothing else' },
   }
 }
 

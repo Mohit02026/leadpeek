@@ -37,7 +37,7 @@ export class CachingRenderer implements Renderer {
   // C7b: the vision review hashes its screenshots into the prompt key, and a re-captured PNG
   // differs by a few pixels (image decode timing), so shots are stored per page and size too.
   async screenshot(html: string, o: ShotOptions): Promise<Shot> {
-    const key = createHash('sha256').update(`${html}\n${o.width}x${o.height}:${o.scheme ?? 'light'}`).digest('hex')
+    const key = createHash('sha256').update(`${html}\n${o.width}x${o.height}:${o.scheme ?? 'light'}:${o.fullPage ? 'full' : ''}${o.scrollTo ?? ''}`).digest('hex')
     const file = path.join(this.dir, `${key}.png`)
     if (fs.existsSync(file)) {
       this.hits++

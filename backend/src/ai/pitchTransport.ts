@@ -48,6 +48,7 @@ export const STAGE_MODELS: Readonly<Record<string, string>> = {
   director: 'claude-opus-5-5',
   builder: 'claude-opus-5-5',
   concept: 'claude-opus-5-5',
+  judge: 'claude-opus-5-5',
   repair: 'claude-sonnet-5-5',
   // SEO report narrative (card R2.1): one call per report, strict about numbers and names; PITCH_MODEL_REPORT_NARRATIVE overrides.
   'report-narrative': 'claude-opus-5-5',
@@ -109,6 +110,26 @@ async function errorDetail(res: Response): Promise<string> {
   return parsed.success ? parsed.data.error.message.slice(0, 200) : 'no detail'
 }
 
+// A dropped connection or an overloaded API is retried a few times with a growing wait; one blip must not end a whole page build.
+const RETRY_WAITS_MS = [2_000, 6_000, 15_000]
+const RETRYABLE = new Set([429, 500, 502, 503, 529])
+const wait = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
+
+async function fetchWithRetry(url: string, init: () => RequestInit, stage: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const last = attempt >= RETRY_WAITS_MS.length
+    try {
+      const res = await fetch(url, init())
+      if (res.ok || last || !RETRYABLE.has(res.status)) return res
+    } catch (e) {
+      if (last || (e instanceof Error && e.name === 'TimeoutError')) throw e
+    }
+    await wait(RETRY_WAITS_MS[attempt])
+  }
+  // unreachable; keeps the compiler honest about the stage argument
+  void stage
+}
+
 export const anthropicTransport: Transport = async req => {
   const key = env('ANTHROPIC_API_KEY')
   if (!key) throw new ApiKeyMissingError(req.stage)
@@ -116,7 +137,7 @@ export const anthropicTransport: Transport = async req => {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' }
   if (fallbacks) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'
   const url = `https://api.anthropic.com/v1/messages${fallbacks ? '?beta=true' : ''}`
-  const res = await fetch(url, { method: 'POST', headers, signal: AbortSignal.timeout(API_TIMEOUT_MS), body: JSON.stringify(requestBody(req)) })
+  const res = await fetchWithRetry(url, () => ({ method: 'POST', headers, signal: AbortSignal.timeout(API_TIMEOUT_MS), body: JSON.stringify(requestBody(req)) }), req.stage)
   if (!res.ok) throw new PitchApiError(req.stage, res.status, await errorDetail(res))
   const reply = ApiReply.parse(await res.json())
   if (reply.stop_reason === 'refusal') throw new PitchApiError(req.stage, 200, 'model refused the request')

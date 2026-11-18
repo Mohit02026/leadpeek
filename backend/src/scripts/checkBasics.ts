@@ -4,6 +4,7 @@ import { buildSystem, renderTokensCss } from '../pitch/kit/buildSystem'
 import { kitLint } from '../pitch/kit/kitLint'
 import { selectPhotos } from '../pitch/classifyPhotos'
 import { floorPage } from '../pitch/floorPage'
+import { balanceFooter } from '../pitch/build/assemble'
 import { loadReferences } from '../pitch/director/library'
 import { GOLDEN } from '../pitch/floor/goldenFacts'
 import { partBFailures } from '../pitch/qa/tells'
@@ -57,6 +58,14 @@ for (const s of SITES) {
   const kit = kitLint(html).filter(f => ['phone-edge', 'unstyled-list'].includes(f.rule))
   const rest = [...repeatedListFailures(html), ...partBFailures(html).filter(f => f.check === 'tell-narration')]
   check(kit.length === 0 && rest.length === 0, `floor page ${s.host}: no new rule fires${kit.length + rest.length ? ` (${[...kit.map(k => k.message), ...rest.map(r => r.message)].join(' | ').slice(0, 160)})` : ''}`)
+}
+// A footer closed twice by the builder is balanced before the concept label goes in.
+{
+  const two = '<footer id="footer"><p>x</p></footer>\n</footer>'
+  const one = '<footer id="footer"><p>x</p></footer>'
+  const closes = (h: string): number => (h.match(/<\/footer\s*>/gi) ?? []).length
+  check(closes(balanceFooter(two)) === 1 && balanceFooter(two).startsWith('<footer id="footer"><p>x</p>'), 'a footer closed twice is balanced to one closing tag')
+  check(balanceFooter(one) === one, 'a balanced footer is returned unchanged')
 }
 process.stdout.write(bad === 0 ? 'all checks passed\n' : `${bad} checks FAILED\n`)
 process.exit(bad === 0 ? 0 : 1)

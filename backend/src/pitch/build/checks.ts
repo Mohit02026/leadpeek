@@ -10,7 +10,7 @@ import type { Issue, Part } from './types'
 // rubric items a hero can fail on its own, and the injected measure loop.
 
 export function copyIssues(part: Part, facts: Facts): Issue[] {
-  return copyCheck(part.html, facts).map(i => ({ rowId: part.row.id, source: 'copy' as const, message: `${i.kind}: "${i.text}" - ${i.message}` }))
+  return copyCheck(part.html, facts).map(i => ({ rowId: part.row.id, source: 'copy' as const, message: `${i.kind}: "${i.text}"${i.selector ? ` (in ${i.selector})` : ''} - ${i.message}` }))
 }
 
 export function structureIssues(part: Part): Issue[] {

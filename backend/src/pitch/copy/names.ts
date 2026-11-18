@@ -62,7 +62,9 @@ function labelPrefix(toks: Tok[]): Tok[] {
 
 // Returns each unsourced capitalised run once, as written. labelStart is set for
 // buttons, links and headings, whose opening words may be UI labels.
-export function checkNames(text: string, idx: FactIndex, labelStart: boolean): string[] {
+export function checkNames(rawText: string, idx: FactIndex, labelStart: boolean): string[] {
+  // "Call" or "Text" in front of a phone number is the action word of a link, in any block, never a name.
+  const text = rawText.replace(/(?:Call|Text)s+(?=[(+d])/g, '')
   const title = isTitleCase(text)
   const out = new Set<string>()
   text.split(SENTENCE_BREAK).forEach((seg, s) => {

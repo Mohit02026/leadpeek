@@ -90,18 +90,18 @@ const hasToken = (h: string, t: string) => new RegExp(`\\{\\{\\s*${t}\\s*\\}\\}`
 
 // Finished pages are hand-written, so when a fact list is given (see FACT_KEYS in
 // ai/pitchRubric.ts) services, address and reviews are also found in plain markup.
-const SERVICES_SECTION = /<section\b[^>]*(?:id|class|aria-labelledby)=["'][^"']*service[^"']*["'][\s\S]*?<\/section>/i
-const servicesSection = (h: string): boolean => count(SERVICES_SECTION.exec(h)?.[0] ?? '', /<(li|h3)\b/gi) >= 3
+const SERVICES_SECTION = /<section\b[^>]*(?:id|class|aria-labelledby|data-section)=["'][^"']*service[^"']*["'][\s\S]*?<\/section>/i
+const servicesSection = (h: string): boolean => count(SERVICES_SECTION.exec(h)?.[0] ?? '', /<(li|h3|a|p)\b/gi) >= 3
 const cityStateZip = (t: string): boolean => /[A-Z][\w.]+(\s+[\w.]+){0,3},\s*[A-Z][a-z]+(\s+[A-Z][a-z]+)*,\s*[A-Z]{2}\s+\d{5}\b/.test(t)
-const reviewsSection = (h: string): boolean => /<(section|div)\b[^>]*(?:id|class|aria-labelledby)=["'][^"']*review/i.test(h) && /<(blockquote|figure|li)\b/i.test(h)
+const reviewsSection = (h: string): boolean => /<(section|div)\b[^>]*(?:id|class|aria-labelledby|data-section)=["'][^"']*review/i.test(h) && /<(blockquote|figure|li|p)\b/i.test(h)
 
 const contentDepth: (h: string, available?: readonly FactKey[]) => EvalResult = (h, available) => {
   const text = visibleText(h)
   const aware = available !== undefined
   const facts: Array<[FactKey, boolean]> = [
     ['services', hasToken(h, 'service_3') || count(h, /<a\b[^>]*class=["'][^"']*\brow\b/gi) >= 4 || (aware && servicesSection(h))],
-    ['rating', hasToken(h, 'rating') || /\b\d\.\d\b[^.]{0,40}(stars?|rating|Google)/i.test(text)],
-    ['reviews', hasToken(h, 'review_count') || /\b\d{2,}\s+(Google\s+)?reviews\b/i.test(text) || (aware && reviewsSection(h))],
+    ['rating', hasToken(h, 'rating') || /\b\d\.\d\b[^.]{0,40}(stars?|rating|Google)/i.test(text) || /(stars?|rating|Google)\s[^.]{0,40}\b\d\.\d\b/i.test(text)],
+    ['reviews', hasToken(h, 'review_count') || /\b\d{2,}\s+(Google\s+)?reviews\b/i.test(text) || /\breviews?\b[^.]{0,30}\b\d{2,}\b/i.test(text) || (aware && reviewsSection(h))],
     ['address', hasToken(h, 'address') || /\b\d{2,5}\s+[A-Z][\w.]*(\s+[\w.]+){0,3},?\s+(Suite|Ste|Unit)?[^.]{0,20}\b[A-Z]{2}\s+\d{5}\b/.test(text) || (aware && cityStateZip(text))],
     ['phone', hasToken(h, 'phone') || /href=["']tel:/i.test(h)],
     ['hours', /\b(mon|monday)\b[^.]{0,40}\b\d{1,2}(:\d\d)?\s*(a\.?m\.?|am|pm|p\.?m\.?)/i.test(text)],

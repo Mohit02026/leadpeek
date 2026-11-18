@@ -48,6 +48,20 @@ function orderProblems(c: ConceptBrief, x: ConceptContext): string[] {
   return out
 }
 
+// A fact shown in two sections reads as a repeat (the same rating twice). Contact facts may close the page as well as open it.
+const SHARED = new Set(['phone', 'address', 'hours'])
+function repeatProblems(c: ConceptBrief): string[] {
+  const seen = new Map<string, string>()
+  const out: string[] = []
+  for (const s of c.sections) for (const r of new Set(s.facts)) {
+    if (SHARED.has(r)) continue
+    const first = seen.get(r)
+    if (first) out.push(`"${r}" is used in sections "${first}" and "${s.id}"; each fact appears in one section only`)
+    else seen.set(r, s.id)
+  }
+  return out
+}
+
 function layoutProblems(c: ConceptBrief): string[] {
   const out: string[] = []
   c.sections.forEach((s, i) => {
@@ -116,6 +130,6 @@ function inventedNumbers(c: ConceptBrief, x: ConceptContext): string[] {
 }
 
 export function validateConcept(c: ConceptBrief, x: ConceptContext): string[] {
-  return [...sectionProblems(c, x), ...orderProblems(c, x), ...layoutProblems(c), ...heroProblems(c, x),
+  return [...sectionProblems(c, x), ...orderProblems(c, x), ...repeatProblems(c), ...layoutProblems(c), ...heroProblems(c, x),
     ...typeProblems(c), ...anchorProblems(c, x.anchors), ...coverageProblems(c, x), ...inventedNumbers(c, x)]
 }

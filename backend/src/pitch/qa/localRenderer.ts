@@ -31,6 +31,29 @@ async function configure(page: Cdp, width: number, scheme: Scheme, reduced: bool
   ] })
 }
 
+// The document and the window that scrolls it: the page itself, or the iframe that stands in for a phone.
+const docOf = (framed: boolean): string => (framed ? "document.querySelector('iframe').contentDocument" : 'document')
+const winOf = (framed: boolean): string => (framed ? "document.querySelector('iframe').contentWindow" : 'window')
+
+// Applies fullPage and scrollTo; returns the height to capture. Lazy images and reveals need a moment after a scroll.
+async function positioned(page: Cdp, o: ShotOptions, framed: boolean): Promise<number> {
+  const total = await evalIn<number>(page, `${docOf(framed)}.documentElement.scrollHeight`)
+  if (o.fullPage) {
+    // Lazy photos load only when scrolled to; walk down the page once, then return to the top.
+    await evalIn(page, `(async () => { for (let y = 0; y < ${Math.min(total, 7000)}; y += 600) { ${winOf(framed)}.scrollTo(0, y); await new Promise(r => setTimeout(r, 250)) } ${winOf(framed)}.scrollTo(0, 0) })()`)
+    await waitImages(page)
+    await delay(600)
+    return Math.min(Math.max(total, o.height), 7000)
+  }
+  if (o.scrollTo) {
+    const y = o.scrollTo === 'end' ? Math.max(0, total - o.height) : Math.max(0, Math.round((total - o.height) / 2))
+    await evalIn(page, `${winOf(framed)}.scrollTo(0, ${y})`)
+    await delay(900)
+    await waitImages(page)
+  }
+  return o.height
+}
+
 async function load(page: Cdp, url: string): Promise<void> {
   let off = (): void => undefined
   const loaded = new Promise<void>(resolve => { off = page.onEvent(e => { if (e.method === 'Page.loadEventFired') resolve() }) })
@@ -167,7 +190,8 @@ export class LocalRenderer implements Renderer {
     await load(page, this.origin + (framed ? host : path))
     await waitImages(page)
     if (framed) await delay(1500)
-    const r = await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: o.width, height: o.height, scale: 1 } })
+    const height = await positioned(page, o, framed)
+    const r = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: !!o.fullPage, clip: { x: 0, y: 0, width: o.width, height, scale: 1 } })
     this.pages.delete(path)
     this.pages.delete(host)
     return { mediaType: 'image/png', base64: String(r.data) }

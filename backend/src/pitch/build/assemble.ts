@@ -114,7 +114,16 @@ export function withSocials(html: string, f: Facts): string {
 }
 
 // The concept label always ends the footer, whatever the builder wrote.
-function withLabel(footer: string, f: Facts): string {
+// A builder reply that closes the footer twice (the page then has an unbalanced </footer>) loses its trailing extras here.
+export function balanceFooter(footer: string): string {
+  const opens = (footer.match(/<footer(?=[\s>])/gi) ?? []).length
+  let out = footer
+  while ((out.match(/<\/footer\s*>/gi) ?? []).length > opens) out = out.replace(/\s*<\/footer\s*>(?![\s\S]*<\/footer\s*>)/i, '')
+  return out
+}
+
+function withLabel(footerHtml: string, f: Facts): string {
+  const footer = balanceFooter(footerHtml)
   if (footer.includes(conceptLabel(f))) return footer
   return footer.replace(/<\/footer>\s*$/i, `<p class="concept-label wrap">${esc(conceptLabel(f))}</p></footer>`)
 }

@@ -10,6 +10,7 @@ import type { Renderer } from './qa/renderTypes'
 import { visionFailures } from './qa/visionReview'
 import type { VisionOptions } from './qa/visionReview'
 import { autofixKit } from './kit/autofix'
+import { tapFix } from './kit/autofixTap'
 
 // Card C5: skill phase 8 as code. runChecks() measures one page; loop() repairs it
 // for at most 3 rounds with an injected repair function (the AI builder in production)
@@ -87,11 +88,21 @@ function makeMeasure(ctx: QaContext, rounds: TrailEntry[], onTrail?: (e: TrailEn
 async function repairRounds(html: string, measure: Measure, repair: Repair, max: number, rounds: TrailEntry[]): Promise<LoopResult> {
   const fix = (page: string): string => {
     const r = autofixKit(page)
-    if (r.changes.length) rounds.push({ stage: 'qaLoop', at: new Date().toISOString(), kind: 'decision', message: `autofix: ${r.changes.length} section padding value(s) set to tokens`, data: { changes: r.changes } })
+    if (r.changes.length) rounds.push({ stage: 'qaLoop', at: new Date().toISOString(), kind: 'decision', message: `autofix: ${r.changes.length} kit value(s) set (section padding tokens, text on bands)`, data: { changes: r.changes } })
     return r.html
   }
+  // Measures a page; tap targets that code can size are fixed and the page measured once more, so a repair round
+  // is spent only on what code cannot settle.
+  const settle = async (page: string, round: number, repaired: boolean): Promise<{ html: string; failures: EvalFailure[] }> => {
+    const failures = await measure(page, round, repaired)
+    const t = tapFix(page, failures)
+    if (!t.changes.length) return { html: page, failures }
+    rounds.push({ stage: 'qaLoop', at: new Date().toISOString(), kind: 'decision', message: `autofix: ${t.changes.length} tap target(s) given a 44px minimum box`, data: { changes: t.changes } })
+    return { html: t.html, failures: await measure(t.html, round, true) }
+  }
   const start = fix(html)
-  let best = { html: start, failures: await measure(start, 0, false), round: 0 }
+  const first = await settle(start, 0, false)
+  let best = { html: first.html, failures: first.failures, round: 0 }
   let used = 0
   for (let round = 1; round <= max && blocks(best.failures) > 0; round++) {
     used = round
@@ -100,7 +111,9 @@ async function repairRounds(html: string, measure: Measure, repair: Repair, max:
       rounds.push({ stage: 'qaLoop', at: new Date().toISOString(), kind: 'obstacle', message: `repair round ${round} threw: ${(e as Error).message}` })
       break
     }
-    const failures = await measure(next, round, next !== best.html)
+    const settled = await settle(next, round, next !== best.html)
+    next = settled.html
+    const failures = settled.failures
     if (better(failures, best.failures)) best = { html: next, failures, round }
   }
   return { html: best.html, rounds, failures: best.failures, passed: blocks(best.failures) === 0, visionOnly: onlyVision(best.failures), repairRounds: used, bestRound: best.round }

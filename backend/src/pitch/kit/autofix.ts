@@ -1,5 +1,6 @@
 import { parsePage } from './page'
 import { tokensOnly } from './lintType'
+import { fixBandTextInPage } from './autofixBand'
 
 // Mechanical kit fixes done by code, so a repair round never loses a page to something a
 // script can settle: a raw vertical section padding (padding-block / -top / -bottom with one
@@ -22,12 +23,15 @@ function desktopPx(token: string | undefined): number {
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-export function autofixKit(html: string): { html: string; changes: string[] } {
+export function autofixKit(source: string): { html: string; changes: string[] } {
+  // Text on a band token first (black on a black footer); then the padding tokens.
+  const band = fixBandTextInPage(source)
+  const html = band.html
   const page = parsePage(html)
   const tokens = [1, 2, 3].map(n => ({ n, px: desktopPx(page.vars.get(`--pad-${n}`)) })).filter(t => t.px > 0)
-  if (tokens.length === 0) return { html, changes: [] }
+  if (tokens.length === 0) return { html, changes: band.changes }
   let out = html
-  const changes: string[] = []
+  const changes: string[] = [...band.changes]
   for (const f of tokensOnly(page)) {
     const m = RAW.exec(f.message)
     const px = m ? toPx(m[2]) : null

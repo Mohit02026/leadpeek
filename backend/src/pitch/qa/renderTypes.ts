@@ -65,7 +65,9 @@ export const RenderReport = z.object({
 }).strict()
 export type RenderReport = z.infer<typeof RenderReport>
 
-export interface ShotOptions { width: number; height: number; scheme?: Scheme }
+// fullPage: the whole document from the top at this width (the viewport keeps its height, so vh units stay honest).
+// scrollTo: the viewport scrolled to the middle or the end of the page before the capture.
+export interface ShotOptions { width: number; height: number; scheme?: Scheme; fullPage?: boolean; scrollTo?: 'mid' | 'end' }
 export interface Shot { mediaType: 'image/png'; base64: string }
 
 export interface Renderer {
