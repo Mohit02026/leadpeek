@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { shortAlt } from './seo/alt'
 import { json } from '../ai/provider'
 import { PhotoKind, PhotoVerdict } from './types'
 import type { ImageCandidate, TrailEntry } from './types'
@@ -56,7 +57,7 @@ function toVerdict(c: ImageCandidate, i: Item | undefined): PhotoVerdict {
   const base = { url: c.url, width: c.width, height: c.height }
   if (!i) return { ...base, kind: 'graphic', heroSuitable: false, focal: { x: 'center', y: 'middle' }, alt: '', reason: 'The model returned no answer for this image.' }
   const colors = i.colors.map(h => h.toUpperCase())
-  return { ...base, kind: i.kind, heroSuitable: i.heroSuitable && OWN_KINDS.has(i.kind), focal: i.focal, alt: i.alt.trim(), reason: i.reason.trim(), ...(colors.length ? { colors } : {}) }
+  return { ...base, kind: i.kind, heroSuitable: i.heroSuitable && OWN_KINDS.has(i.kind), focal: i.focal, alt: shortAlt(i.alt), reason: i.reason.trim(), ...(colors.length ? { colors } : {}) }
 }
 
 // One vision call for at most 10 candidates. Images go as URL references; an
@@ -120,7 +121,11 @@ export function heroBlock(v: PhotoVerdict): string | null {
 }
 
 // Bigger and wider first, A4 order breaks ties (sort is stable).
-const heroScore = (v: PhotoVerdict): number => Math.min(v.width ?? 0, 2500) / 100 + (ratioOf(v) >= 1.5 && ratioOf(v) <= 2.3 ? 10 : ratioOf(v) >= HERO_MIN_RATIO ? 5 : 0)
+// Kind and subject matter count too: a treatment or work photo sells the business better than a group shot outside the building.
+const KIND_BONUS: Partial<Record<PhotoVerdict['kind'], number>> = { 'own-work': 8, premises: 4, team: 2 }
+const EXTERIOR = /\b(exterior|outside|outdoors?|storefront|building|siding|entrance|facade|parking)\b/i
+const subjectScore = (v: PhotoVerdict): number => (KIND_BONUS[v.kind] ?? 0) - (EXTERIOR.test(v.alt) ? 6 : 0)
+const heroScore = (v: PhotoVerdict): number => subjectScore(v) + Math.min(v.width ?? 0, 2500) / 100 + (ratioOf(v) >= 1.5 && ratioOf(v) <= 2.3 ? 10 : ratioOf(v) >= HERO_MIN_RATIO ? 5 : 0)
 
 export function selectPhotos(verdicts: PhotoVerdict[]): Selection {
   const trail: TrailEntry[] = []

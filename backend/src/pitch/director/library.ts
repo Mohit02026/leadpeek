@@ -3,6 +3,7 @@ import path from 'node:path'
 import { Teardown } from '../types'
 import type { DesignBrief, Tier } from '../types'
 import { bySeed } from './seed'
+import { sectorOfTrade } from '../autoRefs/trades'
 
 // Reference library access and the code pre-filter of skill phase 2. The model
 // only ever sees the shortlist built here.
@@ -46,6 +47,8 @@ export const taggedFor = (t: Teardown, trade: string): boolean => plainTrades(t)
 
 export function outsideTrade(t: Teardown, trade: string): boolean {
   const origin = originOf(t)
+  // Code-derived references store their sector id as the origin.
+  if (t.source === 'auto') return origin !== sectorOfTrade(trade)
   return origin !== trade && !(SAME_SECTOR[trade] ?? []).includes(origin)
 }
 

@@ -75,15 +75,20 @@ function spectacle(html: string): EvalFailure[] {
   return loud.length > 1 ? [fail('tell-spectacle', 'block', `${loud.length} spectacle interactions (${loud.join(', ')}); one at most`)] : []
 }
 
+// Copy that talks about the page or its photos instead of the business ("the people in this photo are...", "further down the page you will find...").
+const NARRATION = /\b(in this (?:photo|picture|image)|in the (?:photo|picture|image) (?:above|below)|further down (?:the|this) page|below you(?:'ll| will) find|on this page you(?:'ll| will) find|you will find (?:the|our) [a-z ]{3,40} (?:below|further down)|scroll (?:down )?(?:to|for)|as you can see|this (?:page|section) (?:shows|lists|contains|covers))\b/i
+
 export function partBFailures(html: string): EvalFailure[] {
   const els = allElements(parseHtml(html))
   const css = els.filter(e => e.tag === 'style').map(e => e.text).join('\n')
   const text = visibleText(html)
   const copy = BANNED_COPY.exec(text) ?? PHRASES.exec(text)
   const label = FAKE_LABEL.exec(text)
+  const narrates = NARRATION.exec(text)
   return [
     ...arrows(els, css), ...trackedCaps(css), ...markers(els), ...emoji(text), ...gradientText(css), ...headlineAccent(els), ...palette(html), ...spectacle(html),
     ...(copy ? [fail('tell-copy', 'block', `banned phrase "${copy[0]}"`)] : []),
     ...(label ? [fail('tell-label', 'warn', `decorative micro-label "${label[0]}"`)] : []),
+    ...(narrates ? [fail('tell-narration', 'block', `copy describes the page or its photos ("${narrates[0]}"): say what the business offers, not where things are on the page`)] : []),
   ]
 }

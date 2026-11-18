@@ -11,6 +11,7 @@ import { fullText } from './antiAi'
 const MIN_ITEMS = 3
 const SAME_SHARE = 0.7
 const REPEATS = 3
+const LONG_LIST = 6
 const TERMS = 4
 const CHROME = /^(nav|header|footer|head|script|style|template)$/
 const LISTS = /^(ul|ol|dl)$/
@@ -86,7 +87,8 @@ function repeatedLists(root: El): EvalFailure[] {
   all.forEach((seed, i) => {
     if (used.has(i)) return
     const members = all.map((l, j) => j).filter(j => j === i || (!used.has(j) && same(seed.items, all[j].items)))
-    if (members.length < REPEATS) return
+    // A long list (6+ items) shown twice is a repeat; short lists need three copies, since two can be a summary.
+    if (members.length < (seed.items.length >= LONG_LIST ? 2 : REPEATS)) return
     members.forEach(j => used.add(j))
     out.push(listFailure(seed.items, members.map(j => all[j].at)))
   })

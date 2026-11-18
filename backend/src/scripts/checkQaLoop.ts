@@ -2,6 +2,7 @@ import type { EvalFailure, TrailEntry } from '../pitch/types'
 import { loop, LocalRenderer, runChecks, QaContext, Repair } from '../pitch/qaLoop'
 import { evalStatic, EvalResult, TIER_LIMITS } from '../lib/pitchEval'
 import { RUBRIC } from '../ai/pitchRubric'
+import { withSeoBlock } from '../pitch/seo/head'
 import { renderFailures } from '../pitch/qa/renderChecks'
 import { ledgerTable } from '../pitch/qa/ledger'
 import { moreChecks } from './checkQaMore'
@@ -152,12 +153,15 @@ async function unfixablePage(f: Fixtures): Promise<void> {
 }
 
 function fixtures(renderer: LocalRenderer): Fixtures {
-  const conwayHtml = readReference('conway_c0.html')
-  const juanHtml = readReference('index_v3.html')
-  const juan = withPageReviews(loadFacts('juanandonlyplumber.com'), 'juanandonlyplumber.com', juanHtml)
+  const conwayFacts = loadFacts('www.conwayelectric.com')
+  const juanRaw = readReference('index_v3.html')
+  const juan = withPageReviews(loadFacts('juanandonlyplumber.com'), 'juanandonlyplumber.com', juanRaw)
+  // The hand-built pages predate the code-written SEO head; give them the standard block.
+  const conwayHtml = withSeoBlock(readReference('conway_c0.html'), conwayFacts)
+  const juanHtml = withSeoBlock(juanRaw, juan)
   return {
     conwayHtml, juanHtml,
-    cx: { facts: loadFacts('www.conwayelectric.com'), ledger: CONWAY_LEDGER, brief: CONWAY_BRIEF, knownUrls: crawlUrls('www.conwayelectric.com'), renderer },
+    cx: { facts: conwayFacts, ledger: CONWAY_LEDGER, brief: CONWAY_BRIEF, knownUrls: crawlUrls('www.conwayelectric.com'), renderer },
     jx: { facts: juan, ledger: JUAN_LEDGER, knownUrls: crawlUrls('juanandonlyplumber.com'), renderer },
   }
 }

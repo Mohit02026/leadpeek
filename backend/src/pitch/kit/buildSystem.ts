@@ -47,6 +47,8 @@ export function fluid(min: number, max: number): string {
 // Phone sizes: display steps shrink toward 16px (kit rule, measured on v3).
 export const phoneSize = (s: number): number => (s <= 20 ? s : Math.floor((16 + (s - 16) * 0.42) / 2) * 2)
 export const phoneSpace = (s: number): number => Math.max(16, Math.round((s * 0.45) / 4) * 4)
+// The page edge on a phone is 16-24px whatever the desktop edge is: a wide desktop margin scaled down left a 216px text column on a 390px screen.
+export const phoneEdge = (s: number): number => Math.min(24, Math.max(16, Math.round((s * 0.45) / 4) * 4))
 
 function familyCss(family: string): string {
   return `'${family}', ${isSerif(family) ? 'serif' : 'sans-serif'}`
@@ -69,7 +71,7 @@ function baseVars(sys: DesignSystem): string[] {
     `--font-display: ${familyCss(display)}`, `--font-body: ${familyCss(body)}`,
     ...sys.sizes.map((s, i) => `--size-${i + 1}: ${fluid(phoneSize(s), s)}`),
     ...sys.sectionPadding.map((p, i) => `--pad-${i + 1}: ${fluid(phoneSpace(p), p)}`),
-    `--edge: ${fluid(phoneSpace(sys.textEdge), sys.textEdge)}`, `--max: ${sys.maxWidth}px`,
+    `--edge: ${fluid(phoneEdge(sys.textEdge), sys.textEdge)}`, `--max: ${sys.maxWidth}px`,
     ...Object.entries(sys.radius).map(([role, r]) => `--radius-${role}: ${r}px`),
   ]
 }

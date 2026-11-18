@@ -1,6 +1,6 @@
 import type { DesignBrief, DesignSystem, Facts, Teardown, TrailEntry } from '../types'
 import { DesignSystem as DesignSystemSchema } from '../types'
-import { buildSystem, fontsHref, phoneSize, phoneSpace, renderTokensCss } from '../kit/buildSystem'
+import { buildSystem, fontsHref, phoneEdge, phoneSize, phoneSpace, renderTokensCss } from '../kit/buildSystem'
 import { hexToLch } from '../kit/color'
 import { snapSize } from '../kit/typeScale'
 import type { Band } from './bands'
@@ -49,19 +49,38 @@ export function pickAccent(facts: Facts, brief: DesignBrief, first: Teardown): {
   return deriveAccent(first)
 }
 
+// The design system is derived from the first reference whose palette can reach the kit's contrast floors.
+// A black-ground reference cannot (its light scheme has no usable ground), so the next one in the brief is used
+// and the trail says so; if none works, the error is thrown.
+function systemFrom(refs: Teardown[], accent: string, facts: Facts): { base: ReturnType<typeof buildSystem>; used: Teardown; skipped: string[] } {
+  const heroPhotoHex = facts.photos.hero?.colors?.[0]
+  const skipped: string[] = []
+  let last: unknown = new Error('no reference to build a system from')
+  for (const t of refs) {
+    try { return { base: buildSystem(t, { accent, name: facts.business.name.value, ...(heroPhotoHex ? { heroPhotoHex } : {}) }), used: t, skipped } } catch (e) {
+      if (!/contrast floors not reachable/.test(String((e as Error).message))) throw e
+      skipped.push(`${t.id}: ${(e as Error).message}`)
+      last = e
+    }
+  }
+  throw last
+}
+
 export function makeSystem(facts: Facts, brief: DesignBrief, teardowns: Teardown[], at: string): SystemBuild {
-  const first = teardowns.find(t => t.id === brief.references[0].id) ?? teardowns[0]
+  const ordered = brief.references.map(r => teardowns.find(t => t.id === r.id)).filter((t): t is Teardown => !!t)
+  const first = ordered[0] ?? teardowns[0]
   const accent = pickAccent(facts, brief, first)
   const heroPhotoHex = facts.photos.hero?.colors?.[0]
-  const base = buildSystem(first, { accent: accent.hex, name: facts.business.name.value, ...(heroPhotoHex ? { heroPhotoHex } : {}) })
+  const { base, used, skipped } = systemFrom(ordered.length ? ordered : [first], accent.hex, facts)
   // The director chose the pair from the kit's candidate list to match the reference's type character.
   const system = DesignSystemSchema.parse({ ...base, families: brief.fontPair, sizes: withDisplay(base.sizes) })
   const refs = brief.references.map(r => teardowns.find(t => t.id === r.id)).filter((t): t is Teardown => !!t)
   const bands = pickBands(refs, system)
-  const weights = weightsFor(first)
+  const weights = weightsFor(used)
   const entry = (message: string, data?: Record<string, unknown>): TrailEntry => ({ stage: 'builder', at, kind: 'decision', message, ...(data ? { data } : {}) })
   const trail = [
-    entry(`system from ${first.id}; accent ${accent.hex} (${accent.why}; never the old site's colours)${heroPhotoHex ? `; ground tinted toward the hero photo ${heroPhotoHex}` : ''}`),
+    ...skipped.map(x => entry(`reference left out of the system: ${x}`)),
+    entry(`system from ${used.id}; accent ${accent.hex} (${accent.why}; never the old site's colours)${heroPhotoHex ? `; ground tinted toward the hero photo ${heroPhotoHex}` : ''}`),
     entry(`families ${brief.fontPair.join(' + ')} from the brief (teardown faces ${first.type.families.join(', ')} are not Google Fonts)`),
     entry(`sizes ${system.sizes.join('/')}px, section paddings ${system.sectionPadding.join('/')}px, edge ${system.textEdge}px`),
     entry(`bands: ${bands.map(b => `${b.hex} (${b.refId} "${b.role}")`).join(', ') || 'none'}`),
@@ -95,7 +114,7 @@ export function tokenTable(s: SystemBuild): string {
     `Fonts: --font-display = ${sys.families[0]}, --font-body = ${sys.families[1] ?? sys.families[0]}; weights loaded: ${s.weights.join(', ')}`,
     'Type sizes (the only sizes allowed):', ...sizes.map(x => `  ${x}`),
     'Section padding (the only three: --pad-1 airy, --pad-2 normal, --pad-3 tight):', ...pads.map(x => `  ${x}`),
-    `Text edge: --edge (${sys.textEdge}px desktop, ${phoneSpace(sys.textEdge)}px phone); content width --max (${sys.maxWidth}px)`,
+    `Text edge: --edge (${sys.textEdge}px desktop, ${phoneEdge(sys.textEdge)}px phone); content width --max (${sys.maxWidth}px)`,
     `Radius by role: ${Object.entries(sys.radius).map(([k, v]) => `--radius-${k} ${v}px`).join(', ')}`,
     `Colours (light and dark switch automatically): ${colours.join(', ')}`,
     ...(bands.length ? [`Bands (flat fields from the references): ${bands.join(', ')}`] : []),

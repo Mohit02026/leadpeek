@@ -78,6 +78,27 @@ export const Extraction = z.object({
 }).strict()
 export type Extraction = z.infer<typeof Extraction>
 
+// Second reading of the site (pitch/highlights): what a visitor decides on. Every item carries its quote.
+const Person = z.object({ name: z.string().min(1), role: z.string().min(1) }).strict()
+export const HighlightsRaw = z.object({
+  brandName: quoted(z.string().min(1)).optional(),
+  founded: quoted(z.string().min(4)).optional(),
+  credentials: z.array(quoted(z.string().min(1))),
+  team: z.array(quoted(Person)),
+  offers: z.array(quoted(z.string().min(1))),
+  differentiators: z.array(quoted(z.string().min(1))),
+}).strict()
+export type HighlightsRaw = z.infer<typeof HighlightsRaw>
+export const Highlights = z.object({
+  brandName: sourced(z.string().min(1)).nullable(),
+  founded: sourced(z.number().int()).nullable(),
+  credentials: z.array(sourced(z.string().min(1))),
+  team: z.array(sourced(Person)),
+  offers: z.array(sourced(z.string().min(1))),
+  differentiators: z.array(sourced(z.string().min(1))),
+}).strict()
+export type Highlights = z.infer<typeof Highlights>
+
 export const PhotoKind = z.enum(['own-work', 'team', 'premises', 'vehicle', 'stock', 'ad', 'logo', 'graphic'])
 export const PhotoVerdict = z.object({
   url: z.string().url(),
@@ -119,6 +140,7 @@ export const Facts = z.object({
   photos: z.object({ hero: PhotoVerdict.nullable(), supporting: z.array(PhotoVerdict).max(5) }).strict(),
   conflicts: z.array(Conflict),
   unknowns: z.array(z.string()),
+  highlights: Highlights.optional(),
 }).strict()
 export type Facts = z.infer<typeof Facts>
 
@@ -160,6 +182,9 @@ export const Teardown = z.object({
   signatureInteraction: z.string(),
   detail: z.string(),
   whyExpensive: z.string(),
+  // Library bookkeeping. Hand teardowns omit both; code-derived ones carry them.
+  source: z.enum(['hand', 'auto']).optional(),
+  prior: z.number().min(0).max(30).optional(),
 }).strict()
 export type Teardown = z.infer<typeof Teardown>
 
@@ -197,12 +222,14 @@ export const SectionMapRow = z.object({
   layout: z.string().optional(),
   // Band density: 'tight' takes --pad-3 (the dense band between two airy ones). Optional; omitted means normal.
   padding: z.enum(['airy', 'normal', 'tight']).optional(),
+  // Photos assigned to this section by the concept brief (urls from Facts); omitted means the builder chooses.
+  photoUrls: z.array(z.string().url()).optional(),
 }).strict()
 export type SectionMapRow = z.infer<typeof SectionMapRow>
 
 export const DesignBrief = z.object({
   tier: Tier,
-  references: z.array(z.object({ id: z.string(), why: z.string(), outsideTrade: z.boolean() }).strict()).length(2),
+  references: z.array(z.object({ id: z.string(), why: z.string(), outsideTrade: z.boolean() }).strict()).min(1).max(2),
   lead: z.string(),
   heroPattern: z.string(),
   fontPair: z.array(z.string()).min(1).max(2),

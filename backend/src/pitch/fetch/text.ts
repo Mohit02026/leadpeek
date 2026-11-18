@@ -68,7 +68,7 @@ export const PLACEHOLDER = new RegExp([
 ].join('|'), 'i')
 
 // Escaped or leaked markup, e.g. "head&amp;amp;...lt;link href=".
-const MARKUP_LEAK = /&(?:amp|lt|gt|quot);|lt;[a-z/]|<\/?[a-z][^>]*>|\bhref=|\bsrc=["']|[{};]\s*[.#][\w-]+\s*\{/i
+const MARKUP_LEAK = /&(?:amp|lt|gt|quot);|\blt;[a-z/]|<\/?[a-z][^>]*>|\bhref=|\bsrc=["']|[{};]\s*[.#][\w-]+\s*\{/i
 
 export function isPlaceholder(text: string): boolean {
   return PLACEHOLDER.test(text) || MARKUP_LEAK.test(text)

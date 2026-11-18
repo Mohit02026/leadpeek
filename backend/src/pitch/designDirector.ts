@@ -5,6 +5,7 @@ import type { Facts, Teardown, Tier, TrailEntry } from './types'
 import { loadInteractions } from './kit/interactions'
 import { hasAnyPhoto, hasHeroPhoto, tierFor } from './director/facts'
 import { loadReferences, outsideTrade, recentIds, shortlist } from './director/library'
+import { autoSelect, profileOf } from './autoRefs/select'
 import type { Shortlist } from './director/library'
 import { offerArchetypes } from './director/archetypes'
 import type { ArchetypeOffer } from './director/archetypes'
@@ -30,7 +31,8 @@ export const STAGE = 'director'
 // recentBriefs: the last briefs of this trade. domain seeds tie-breaks (defaults to
 // the Facts domain). siteColors: the old site's colours, offered only as a fallback accent.
 export interface DirectorContext { trade: string; city: string; recentBriefs?: DesignBrief[]; tier?: Tier; domain?: string; siteColors?: string[] }
-export interface DirectorOptions { library?: Teardown[]; interactions?: LibraryInteraction[]; json?: JsonOptions }
+// autoSelect: code picks the references (autoRefs/select.ts) and the model chooses only among those.
+export interface DirectorOptions { library?: Teardown[]; interactions?: LibraryInteraction[]; json?: JsonOptions; autoSelect?: boolean }
 export type LibraryInteraction = InteractionInfo & { description: string }
 
 export class DirectorError extends Error {
@@ -61,6 +63,11 @@ function toBrief(r: DirectorReply, tier: Tier, library: Teardown[], trade: strin
   }
 }
 
+function autoShortlist(library: Teardown[], facts: Facts, tier: Tier, seed: string, recent: DesignBrief[]): Shortlist {
+  const r = autoSelect(library, profileOf(facts, tier, String(seed)), recentIds(recent))
+  return { picked: r.picked.map(s => s.ref), dropped: r.dropped }
+}
+
 function shortlistEntries(sl: Shortlist, offer: ArchetypeOffer, trade: string): TrailEntry[] {
   const drops = sl.dropped.map(d => entry('drop', `reference ${d.id} left out: ${d.reason}`, { id: d.id }))
   const archDrops = offer.dropped.map(d => entry('drop', `archetype ${d.id} not offered: ${d.reason}`, { id: d.id }))
@@ -86,7 +93,7 @@ function setup(input: DesignInput, ctx: DirectorContext, opts: DirectorOptions):
   trail.push(entry('decision', `tier ${tier}${ctx.tier ? ' (given)' : ' (derived: hero photo, phone and services)'}; hero photo ${hasHeroPhoto(facts) ? 'yes' : 'no'}; tie-break seed ${seed}`))
   const library = opts.library ?? loadReferences()
   const recent = ctx.recentBriefs ?? []
-  const sl = shortlist(library, { trade: ctx.trade, tier, hasHeroPhoto: hasHeroPhoto(facts), recent, seed })
+  const sl = opts.autoSelect ? autoShortlist(library, facts, tier, seed, recent) : shortlist(library, { trade: ctx.trade, tier, hasHeroPhoto: hasHeroPhoto(facts), recent, seed })
   const offer = offerArchetypes(facts, recent, seed)
   trail.push(...shortlistEntries(sl, offer, ctx.trade))
   const interactions = usable(opts.interactions ?? libraryInteractions(), facts)

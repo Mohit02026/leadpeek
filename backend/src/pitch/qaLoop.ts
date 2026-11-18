@@ -9,6 +9,7 @@ import { LocalRenderer } from './qa/localRenderer'
 import type { Renderer } from './qa/renderTypes'
 import { visionFailures } from './qa/visionReview'
 import type { VisionOptions } from './qa/visionReview'
+import { autofixKit } from './kit/autofix'
 
 // Card C5: skill phase 8 as code. runChecks() measures one page; loop() repairs it
 // for at most 3 rounds with an injected repair function (the AI builder in production)
@@ -22,7 +23,9 @@ export type { QaContext } from './qa/context'
 export type Repair = (html: string, failures: EvalFailure[], round: number) => Promise<string>
 
 export interface LoopOptions { maxRounds?: number; onTrail?: (e: TrailEntry) => void; vision?: VisionOptions | false }
-export interface LoopResult { html: string; rounds: TrailEntry[]; failures: EvalFailure[]; passed: boolean; repairRounds: number; bestRound: number }
+// visionOnly: the page still fails, but only on the AI vision review (a judgement, not a rule). Such a page is
+// shippable: the best AI round beats the generic floor page.
+export interface LoopResult { html: string; rounds: TrailEntry[]; failures: EvalFailure[]; passed: boolean; visionOnly: boolean; repairRounds: number; bestRound: number }
 
 // All checks for one page. Static checks always run; the render checks run through
 // ctx.renderer (default: LocalRenderer on installed Chrome, started and stopped here).
@@ -45,6 +48,7 @@ export async function runChecks(html: string, ctx: QaContext): Promise<EvalFailu
 }
 
 const blocks = (fs: EvalFailure[]): number => fs.filter(f => f.severity === 'block').length
+const onlyVision = (fs: EvalFailure[]): boolean => blocks(fs) > 0 && fs.filter(f => f.severity === 'block').every(f => f.check.startsWith('vision-'))
 const better = (a: EvalFailure[], b: EvalFailure[]): boolean => blocks(a) < blocks(b) || (blocks(a) === blocks(b) && a.length < b.length)
 
 function counts(fs: EvalFailure[]): Record<string, number> {
@@ -81,19 +85,25 @@ function makeMeasure(ctx: QaContext, rounds: TrailEntry[], onTrail?: (e: TrailEn
 
 // Repairs run on the best version so far, so a repair that makes things worse is dropped.
 async function repairRounds(html: string, measure: Measure, repair: Repair, max: number, rounds: TrailEntry[]): Promise<LoopResult> {
-  let best = { html, failures: await measure(html, 0, false), round: 0 }
+  const fix = (page: string): string => {
+    const r = autofixKit(page)
+    if (r.changes.length) rounds.push({ stage: 'qaLoop', at: new Date().toISOString(), kind: 'decision', message: `autofix: ${r.changes.length} section padding value(s) set to tokens`, data: { changes: r.changes } })
+    return r.html
+  }
+  const start = fix(html)
+  let best = { html: start, failures: await measure(start, 0, false), round: 0 }
   let used = 0
   for (let round = 1; round <= max && blocks(best.failures) > 0; round++) {
     used = round
     let next: string
-    try { next = await repair(best.html, best.failures, round) } catch (e) {
+    try { next = fix(await repair(best.html, best.failures, round)) } catch (e) {
       rounds.push({ stage: 'qaLoop', at: new Date().toISOString(), kind: 'obstacle', message: `repair round ${round} threw: ${(e as Error).message}` })
       break
     }
     const failures = await measure(next, round, next !== best.html)
     if (better(failures, best.failures)) best = { html: next, failures, round }
   }
-  return { html: best.html, rounds, failures: best.failures, passed: blocks(best.failures) === 0, repairRounds: used, bestRound: best.round }
+  return { html: best.html, rounds, failures: best.failures, passed: blocks(best.failures) === 0, visionOnly: onlyVision(best.failures), repairRounds: used, bestRound: best.round }
 }
 
 // Tier C is judged on its own copy floor (TT6); the trail says so, so a thin page

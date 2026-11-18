@@ -109,7 +109,7 @@ const a11y: Rule = (html) => {
 // When the client has real photos, the page must use them. Every <img> takes its
 // address from a token, so a page can never carry a stock or third-party URL.
 const photography: Rule = (html, _t, f) => {
-  const bad = [...html.matchAll(/<img[^>]*\ssrc=["']([^"']*)["']/gi)].filter(m => !/^\{\{\s*(hero_image|image_2|image_3)\s*\}\}$/.test(m[1])).length
+  const bad = [...html.matchAll(/<img\b[^>]*\ssrc=["']([^"']*)["']/gi)].filter(m => !/^\{\{\s*(hero_image|image_2|image_3)\s*\}\}$/.test(m[1])).length
   const usesHero = /\{\{\s*hero_image\s*\}\}/.test(html)
   return ok('Uses the client photos, from tokens only', bad === 0 && (!f.hero || usesHero), bad ? 'Every <img src> must be {{hero_image}}, {{image_2}} or {{image_3}}' : 'The brief has a hero photo: use {{hero_image}} for the hero')
 }

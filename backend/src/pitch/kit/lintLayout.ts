@@ -8,6 +8,7 @@ import { MAX_PADDINGS } from './typeScale'
 
 const BLOCK = new Set(['div', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote', 'figure', 'nav', 'header', 'footer', 'section', 'article', 'main', 'aside', 'form', 'dl'])
 const ZERO = /^0(px|rem|em|%)?$/i
+const MAX_PHONE_EDGE = 28
 
 export function sectionElements(p: ParsedPage): El[] {
   const sections = p.elements.filter(e => e.tag === 'section')
@@ -16,7 +17,8 @@ export function sectionElements(p: ParsedPage): El[] {
 }
 
 const tokens = (value: string): string[] => splitTop(value, ' ')
-const norm = (v: string): string => v.replace(/\s+/g, ' ').trim().toLowerCase()
+// var(--pad-3, var(--pad-1)) and var(--pad-3) are the same token, so they count as one value.
+const norm = (v: string): string => v.replace(/var\(\s*(--pad-\d)\s*,\s*var\([^)]*\)\s*\)/gi, 'var($1)').replace(/\s+/g, ' ').trim().toLowerCase()
 
 function verticalPads(d: Applied): string[] {
   const t = tokens(d.value)
@@ -65,4 +67,14 @@ export function textEdge(p: ParsedPage): LintFailure[] {
   if (values.size <= 1) return []
   const list = [...values].map(([v, s]) => `${v} (${s})`).join(', ')
   return [{ rule: 'text-edge', message: `${values.size} different left text edges: ${list}` }]
+}
+
+// The page edge on a phone is at most 28px. A 80px minimum (a desktop margin scaled down) left a 216px text
+// column on a 390px screen. Reads the first length of the --edge clamp, or a plain --edge length.
+export function phoneEdgeRule(p: ParsedPage): LintFailure[] {
+  const v = (p.vars.get('--edge') ?? '').trim()
+  const m = /^clamp\(\s*(\d+(?:\.\d+)?)px/.exec(v) ?? /^(\d+(?:\.\d+)?)px$/.exec(v)
+  const min = m ? Number(m[1]) : null
+  if (min === null || min <= MAX_PHONE_EDGE) return []
+  return [{ rule: 'phone-edge', message: `--edge is at least ${min}px on a phone (max ${MAX_PHONE_EDGE}px): the text column becomes too narrow at 390px`, selector: ':root' }]
 }

@@ -18,6 +18,8 @@ const squash = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
 export function isCta(el: Elem): boolean {
   if (el.tag === 'button' || el.attrs.role === 'button') return true
+  // A tel: or mailto: link is a call to action whatever its class: its label words (Call, Email) are UI.
+  if (el.tag === 'a' && /^(tel|mailto):/i.test(el.attrs.href ?? '')) return true
   return el.tag === 'a' && classesOf(el).some(c => /^(btn|button|cta|pill)([-_]|$)/i.test(c))
 }
 

@@ -154,6 +154,14 @@ for (let y = 0; y < docH; y += H) { scrollTo(0, y); await sleep(150); if (y > 0 
 scrollTo(0, 0); await sleep(300);
 const navLinks = [...document.querySelectorAll('a')].filter(a => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.top < 140 && r.height > 0 && r.height < 70 && vis(a, r) }).length;
 const menuBtn = [...document.querySelectorAll('button,[role=button]')].some(b => { const r = b.getBoundingClientRect(); return r.top < 140 && r.height > 0 && /menu|nav/i.test((b.getAttribute('aria-label') || '') + b.textContent) });
+// Share of the first screen covered by media (img, video, canvas, large svg, or any element with a background image), and which half it sits in. Direct, so a video under an overlay still counts.
+const heroMedia = (() => { const cols = Math.ceil(W / 48), rows = Math.ceil(H / 48), cov = new Uint8Array(cols * rows);
+  const mark = (r) => { const x0 = Math.max(0, Math.floor(r.left / 48)), x1 = Math.min(cols - 1, Math.floor((r.right - 1) / 48)), y0 = Math.max(0, Math.floor(r.top / 48)), y1 = Math.min(rows - 1, Math.floor((r.bottom - 1) / 48)); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cov[y * cols + x] = 1 };
+  const inFold = (r) => r.width >= 160 && r.height >= 120 && r.bottom > 0 && r.top < H;
+  for (const e of document.querySelectorAll('img,video,canvas,picture,svg')) { const r = e.getBoundingClientRect(); if (inFold(r) && vis(e, r)) mark(r) }
+  for (const e of document.querySelectorAll('body *')) { if (!gcs(e).backgroundImage.includes('url(')) continue; const r = e.getBoundingClientRect(); if (inFold(r) && vis(e, r)) mark(r) }
+  let all = 0, left = 0, right = 0; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (cov[y * cols + x]) { all++; if (x < cols / 2) left++; else right++ }
+  const total = cols * rows; return { share: Math.round(all / total * 1000) / 1000, left: Math.round(left / (total / 2) * 1000) / 1000, right: Math.round(right / (total / 2) * 1000) / 1000 } })();
 const h1e = document.querySelector('h1'), h1s = h1e ? gcs(h1e) : null, h1r = h1e ? h1e.getBoundingClientRect() : null;
 const libs = ['lenis', 'Lenis', 'gsap', 'ScrollTrigger', 'LocomotiveScroll', 'barba', 'Swiper', 'THREE', 'Splide', 'Flickity', 'lottie', 'Webflow'].filter(k => k in window);
 const animated = [...document.querySelectorAll('body *')].filter(e => gcs(e).animationName !== 'none').length;
@@ -167,6 +175,7 @@ return { title: document.title, finalUrl: location.href, docHeight: document.doc
   detail: { cardShadows: G.shadow, cardBorders: G.border, largeImages: G.images, buttonFills: top(G.bgBtn, 5), animatedElements: animated, libs,
     videos: document.querySelectorAll('video').length, canvases: document.querySelectorAll('canvas').length },
   colors: { page: top(C.all, 10), fold: top(C.fold, 8) },
+  heroMedia,
   nav: { linksInTopBar: navLinks, menuButton: menuBtn, stickyOnScroll: navSticky },
   h1: h1e ? { text: h1e.textContent.trim().slice(0, 120), size: h1s.fontSize, weight: h1s.fontWeight, family: h1s.fontFamily, lineHeight: h1s.lineHeight, letterSpacing: h1s.letterSpacing, transform: h1s.textTransform, top: Math.round(h1r.top), left: Math.round(h1r.left), width: Math.round(h1r.width) } : null }
 })()`

@@ -95,6 +95,8 @@ export function pickPages(home: CleanPage): string[] {
 // ---------- live fetch ----------
 
 export interface FetchOpts {
+  // When given, the raw HTML of every page fetched is pushed here (hard facts and photo candidates read it).
+  raw?: Array<{ url: string; html: string }>
   maxPages?: number
   gapMs?: number
   timeoutMs?: number
@@ -118,7 +120,7 @@ async function readCapped(res: Response, cap: number): Promise<string> {
   return Buffer.concat(chunks).subarray(0, cap).toString('utf8')
 }
 
-async function getPage(url: string, o: Required<FetchOpts>): Promise<Fetched> {
+async function getPage(url: string, o: Required<Omit<FetchOpts, 'raw'>>): Promise<Fetched> {
   try {
     const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(o.timeoutMs), headers: { 'User-Agent': o.userAgent, Accept: 'text/html' } })
     const html = (res.headers.get('content-type') ?? '').includes('html') ? await readCapped(res, MAX_BYTES) : ''
@@ -136,13 +138,17 @@ const clean = (f: Fetched): CleanPage => cleanHtml(f.html, f.url, f.httpStatus)
 // homepage ends the crawl with that single marked page; no retry with another
 // identity, no challenge solving.
 export async function fetchSite(url: string, opts: FetchOpts = {}): Promise<CleanPage[]> {
-  const o: Required<FetchOpts> = { maxPages: opts.maxPages ?? MAX_PAGES, gapMs: opts.gapMs ?? 1000, timeoutMs: opts.timeoutMs ?? 12_000, userAgent: opts.userAgent ?? UA }
-  const home = clean(await getPage(url, o))
+  const o: Required<Omit<FetchOpts, 'raw'>> = { maxPages: opts.maxPages ?? MAX_PAGES, gapMs: opts.gapMs ?? 1000, timeoutMs: opts.timeoutMs ?? 12_000, userAgent: opts.userAgent ?? UA }
+  const keep = (f: Fetched): CleanPage => {
+    if (opts.raw && f.html) opts.raw.push({ url: f.url, html: f.html })
+    return clean(f)
+  }
+  const home = keep(await getPage(url, o))
   if (home.status !== 'ok') return [home]
   const pages = [home]
   for (const next of pickPages(home).slice(1, o.maxPages)) {
     await sleep(o.gapMs)
-    pages.push(clean(await getPage(next, o)))
+    pages.push(keep(await getPage(next, o)))
   }
   return pages
 }
