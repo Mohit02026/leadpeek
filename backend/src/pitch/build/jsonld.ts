@@ -1,4 +1,5 @@
 import type { Facts } from '../types'
+import { secureSocial } from '../seo/urls'
 import { addressView, phoneDisplay } from './facts'
 
 // JSON-LD for the business, built ONLY from Facts: no street number when the
@@ -84,7 +85,7 @@ export function businessJsonLd(f: Facts): Record<string, unknown> {
   const hours = openingHours(f.hours.map(h => h.value))
   if (hours) out.openingHours = hours
   if (f.areas.length) out.areaServed = f.areas.map(a => ({ '@type': 'Place', name: a.value }))
-  if (f.socials.length) out.sameAs = f.socials.map(s => s.value)
+  if (f.socials.length) out.sameAs = f.socials.map(s => secureSocial(s.value))
   if (f.rating?.source === 'google' && f.reviewCount?.source === 'google') {
     out.aggregateRating = { '@type': 'AggregateRating', ratingValue: f.rating.value, reviewCount: f.reviewCount.value }
   }

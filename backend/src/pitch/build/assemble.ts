@@ -1,4 +1,6 @@
 import type { Facts, SectionMapRow } from '../types'
+import { seoMeta } from '../seo/head'
+import { secureSocial } from '../seo/urls'
 import { jsonLdScript } from './jsonld'
 import { clampSizes, snippet } from './snippets'
 import { socialKit } from './social'
@@ -87,8 +89,7 @@ function head(p: PageInput, css: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.meta)}">
-<meta name="robots" content="noindex, nofollow">
-<link rel="canonical" href="${esc(p.facts.business.url)}">
+${seoMeta({ facts: p.facts, title: p.title, meta: p.meta, mode: 'preview' })}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${esc(p.fontsHref)}">
@@ -104,7 +105,7 @@ const SLOT = /<div\b[^>]*data-slot="socials"[^>]*>[\s\S]*?<\/div>/gi
 // Social profiles are code-owned icon links: every slot the builder placed is
 // filled, and the footer always gets one (appended when the builder left none).
 export function withSocials(html: string, f: Facts): string {
-  const urls = f.socials.map(s => s.value)
+  const urls = f.socials.map(s => secureSocial(s.value))
   if (!urls.length) return html.replace(SLOT, '')
   const links = `<div data-slot="socials">${socialKit().html(urls, f.business.name.value)}</div>`
   const filled = html.replace(SLOT, links)

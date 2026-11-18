@@ -1,4 +1,5 @@
 import type { Facts } from '../types'
+import { shortAlt } from '../seo/alt'
 import type { HeroKind } from './cssHero'
 import { dialArt, markArt } from './art'
 import { article, attr, bizName, callLabel, esc, h1Text, telHref, trade } from './text'
@@ -55,7 +56,7 @@ function photoTag(f: Facts): string {
   const h = f.photos.hero
   if (!h) return ''
   const pos = `${h.focal.x} ${h.focal.y === 'middle' ? 'center' : h.focal.y}`
-  const alt = h.alt.trim() || `Photo from ${bizName(f)}`
+  const alt = shortAlt(h.alt) || `Photo from ${bizName(f)}`
   return `<img src="${attr(h.url)}" alt="${attr(alt)}" width="${h.width ?? 1200}" height="${h.height ?? 800}" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" data-fallback style="object-position:${pos}">`
 }
 

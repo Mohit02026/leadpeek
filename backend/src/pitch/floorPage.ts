@@ -1,4 +1,5 @@
 import { fontsHref, renderTokensCss } from './kit/buildSystem'
+import { seoMeta } from './seo/head'
 import type { DesignSystem, Facts, Tier } from './types'
 import { baseCss, footerCss, headerCss, roles } from './floor/cssBase'
 import { blocksResponsive, contactCss, glanceCss, quotesCss, splitCss } from './floor/cssBlocks'
@@ -34,7 +35,8 @@ function head(f: Facts, sys: DesignSystem, tier: Tier, kind: HeroKind, noindex: 
   return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(titleText(f))}</title>
-<meta name="description" content="${attr(metaText(f))}">${noindex ? '\n<meta name="robots" content="noindex, nofollow">' : ''}
+<meta name="description" content="${attr(metaText(f))}">
+${seoMeta({ facts: f, title: titleText(f), meta: metaText(f), mode: noindex ? 'preview' : 'launch' })}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="${fontsHref(sys, weights)}" rel="stylesheet">

@@ -1,6 +1,6 @@
 import type { Facts } from '../types'
 import { cityRegion, primaryAction } from './hero'
-import { addressView, article, attr, bannedPhrase, bizName, esc, hostOf, networkName, plainTagline, ratingLine, reviewCountLine, telHref, trade, words } from './text'
+import { addressView, article, attr, bannedPhrase, bizName, esc, floorSocials, hostOf, plainTagline, ratingLine, reviewCountLine, telHref, trade, words } from './text'
 
 // Sections that carry the contact facts: at a glance, about, contact, footer.
 // Each is built only from Facts; a row appears only when its value exists.
@@ -82,8 +82,7 @@ export function contact(f: Facts): string {
 }
 
 function socialLinks(f: Facts): string {
-  const all = f.socials.map(s => ({ url: s.value, name: networkName(s.value) })).filter((s): s is { url: string; name: string } => s.name !== null)
-  const links = all.filter((s, i) => all.findIndex(o => o.name === s.name) === i)
+  const links = floorSocials(f)
   return links.length ? `<p class="links">${links.map(s => `<a href="${attr(s.url)}">${s.name}</a>`).join('')}</p>` : ''
 }
 

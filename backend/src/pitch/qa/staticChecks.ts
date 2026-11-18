@@ -12,6 +12,7 @@ import { fillerFailures } from './filler'
 import { repeatedListFailures } from './repeatedList'
 import { readPage } from './pageModel'
 import { seoBaseline } from './seoBaseline'
+import { seoGateFailures } from '../seo/gate'
 import { sectionFailures, skeletonAllowed } from './sections'
 
 // Everything that reads only the HTML: the static rubric, kitLint (per rule),
@@ -43,6 +44,6 @@ export function staticFailures(html: string, ctx: QaContext): EvalFailure[] {
   return [
     ...rubricFailures(html, ctx), ...lintFailures(html), ...claimFailures(html, ctx.facts),
     ...partAFailures(html, ctx.facts, ctx.knownUrls), ...partBFailures(html), ...sectionFailures(html, ctx.brief),
-    ...ledgerFailures(html, ctx.facts, ctx.ledger), ...seoBaseline(readPage(html)), ...copyFailures(html, ctx), ...fillerFailures(html, ctx.facts), ...repeatedListFailures(html),
+    ...ledgerFailures(html, ctx.facts, ctx.ledger), ...seoBaseline(readPage(html)), ...seoGateFailures(html, ctx.facts), ...copyFailures(html, ctx), ...fillerFailures(html, ctx.facts), ...repeatedListFailures(html),
   ]
 }

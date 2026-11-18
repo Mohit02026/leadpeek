@@ -1,5 +1,6 @@
 import type { Facts } from '../types'
 import { BANNED_COPY } from '../../lib/pitchQa'
+import { secureSocial } from '../seo/urls'
 
 // Plain-text helpers for the floor page: escaping, the title / H1 / meta
 // pattern, the address rule and the few deterministic lines. Nothing here
@@ -59,7 +60,8 @@ export function titleText(f: Facts): string {
 
 export function metaText(f: Facts): string {
   let out = `${bizName(f)}: ${trade(f)} in ${placesFor(f, 2).join(' and ')}.`
-  const extras = [f.phone ? `Call ${f.phone.value}.` : '', f.hours[0] ? `${f.hours[0].value}.` : '']
+  const names = f.services.slice(0, 3).map(s => s.value.name).join(', ')
+  const extras = [f.phone ? `Call ${f.phone.value}.` : '', f.hours[0] ? `${f.hours[0].value}.` : '', names ? `Services: ${names}.` : '', 'See services, hours and how to get in touch.']
   for (const e of extras) if (e && `${out} ${e}`.length <= 155) out = `${out} ${e}`
   return out.length <= 155 ? out : `${out.slice(0, 152).trim()}...`
 }
@@ -127,4 +129,11 @@ const NETWORKS: Array<[RegExp, string]> = [
 
 export function networkName(url: string): string | null {
   return NETWORKS.find(([re]) => re.test(url))?.[1] ?? null
+}
+
+// The social links the floor page shows: https, one per network. The JSON-LD sameAs lists the
+// same set, so every sameAs URL is also a link on the page.
+export function floorSocials(f: Facts): Array<{ url: string; name: string }> {
+  const all = f.socials.map(s => ({ url: secureSocial(s.value), name: networkName(s.value) })).filter((s): s is { url: string; name: string } => s.name !== null)
+  return all.filter((s, i) => all.findIndex(o => o.name === s.name) === i)
 }

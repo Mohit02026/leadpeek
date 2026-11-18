@@ -1,6 +1,6 @@
 import type { Facts } from '../types'
 import { parseHours } from '../qa/hours'
-import { addressView, bizName } from './text'
+import { addressView, bizName, floorSocials } from './text'
 
 // JSON-LD from Facts only. Left out on purpose: rating and review markup (the
 // client would be marking up its own reviews), geo, price range, founding
@@ -53,7 +53,7 @@ export function jsonLd(f: Facts): string {
     ...(addr ? { address: addr } : {}),
     ...(hours.length ? { openingHoursSpecification: hours } : {}),
     ...(f.areas.length ? { areaServed: f.areas.map(a => a.value) } : {}),
-    ...(f.socials.length ? { sameAs: f.socials.map(s => s.value) } : {}),
+    ...(floorSocials(f).length ? { sameAs: floorSocials(f).map(s => s.url) } : {}),
   }
   return JSON.stringify(node).replace(/</g, '\\u003c')
 }
