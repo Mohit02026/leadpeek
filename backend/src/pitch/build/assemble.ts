@@ -1,4 +1,5 @@
 import type { Facts, SectionMapRow } from '../types'
+import { MOTION_CSS, MOTION_JS } from '../kit/motion'
 import { seoMeta } from '../seo/head'
 import { secureSocial } from '../seo/urls'
 import { jsonLdScript } from './jsonld'
@@ -39,6 +40,8 @@ export interface PageInput {
   sizeSteps: number
   parts: Part[]
   callBar: string | null
+  // PITCH_MOTION=1: the designer's motion kit, tagged at runtime (kit/motion.ts). Off keeps the page byte-identical.
+  motion?: boolean
 }
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -132,11 +135,11 @@ export function assemble(p: PageInput): string {
   const ids = interactionIds(p.parts, p.callBar)
   const snips = ids.map(snippet)
   const social = p.facts.socials.length ? socialKit().css : ''
-  const css = [p.tokensCss, baseCss(p.bodySize), p.sharedCss, social, ...snips.map(s => `/* ${s.id} */\n${s.css}`), ...p.parts.map(x => x.css), LABEL_CSS].filter(Boolean).join('\n')
+  const css = [p.tokensCss, baseCss(p.bodySize), p.sharedCss, social, ...snips.map(s => `/* ${s.id} */\n${s.css}`), ...p.parts.map(x => x.css), LABEL_CSS, ...(p.motion ? [MOTION_CSS] : [])].filter(Boolean).join('\n')
   const header = p.parts.filter(x => x.row.kind === 'header').map(x => x.html).join('\n')
   const footer = withSocials(p.parts.filter(x => x.row.kind === 'footer').map(x => x.html).join('\n') || '<footer id="footer" data-section="footer"></footer>', p.facts)
   const main = withSocials(p.parts.filter(x => x.row.kind !== 'header' && x.row.kind !== 'footer').map(x => withPadding(x.html, x.row.padding)).join('\n'), p.facts)
-  const js = snips.filter(s => s.js).map(s => s.js).join('\n')
+  const js = [...snips.filter(s => s.js).map(s => s.js), ...(p.motion ? [MOTION_JS] : [])].join('\n')
   return `<!doctype html>
 <html lang="en">
 ${head(p, css)}

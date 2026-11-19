@@ -3,7 +3,8 @@ import path from 'node:path'
 import { z } from 'zod'
 import { resolveMode } from '../../ai/pitchJson'
 import type { JsonOptions } from '../../ai/pitchJson'
-import { HandoffPending } from '../../ai/pitchJson'
+import { HandoffPending, ledgerEntries, recordUsage } from '../../ai/pitchJson'
+import { assertUnderCap } from '../../ai/pitchSpend'
 import { anthropicTransport, maxTokensFor, modelFor } from '../../ai/pitchTransport'
 import { CacheMissError, DEFAULT_CACHE_DIR, cacheKey } from '../golden/replayCache'
 
@@ -44,7 +45,10 @@ function handoff(stage: string, system: string, user: string, key: string, dir: 
 }
 
 async function live(stage: string, system: string, user: string): Promise<string> {
-  const r = await anthropicTransport({ stage, model: modelFor(stage), system, messages: [{ role: 'user', content: user }], maxTokens: maxTokensFor(stage) })
+  const model = modelFor(stage), t0 = Date.now()
+  assertUnderCap(ledgerEntries())
+  const r = await anthropicTransport({ stage, model, system, messages: [{ role: 'user', content: user }], maxTokens: maxTokensFor(stage) })
+  recordUsage({ stage, model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, ms: Date.now() - t0, cached: false })
   return r.text
 }
 

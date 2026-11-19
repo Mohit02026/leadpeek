@@ -67,9 +67,9 @@ const SPECS = {
     avoid: 'rules or boxes between rows; a description longer than one line',
   },
   'pull-quote-wall': {
-    description: 'two or three verbatim reviews stacked at different sizes: the longest at display size across columns 1-9, the others at body size in columns 6-12 and 2-7, each with its author line',
+    description: 'two or three verbatim reviews: the strongest at a large size (never above the second display step) across columns 1-8, the others at body size side by side in one aligned row below it, columns 1-6 and 7-12, each with its author line',
     suits: ['reviews', 'proof'],
-    avoid: 'a paraphrased review; more than three quotes; an invented rating',
+    avoid: 'a paraphrased review; more than three quotes; an invented rating; staggered or offset quotes; large empty gaps between quotes; a giant quote in a narrow column',
   },
   'areas-running-line': {
     description: 'the service-area names run as one line across the full width separated by middle dots, the client city first in the heavier weight, at most two lines',

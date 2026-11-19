@@ -64,5 +64,15 @@ const bare = { ...facts, highlights: undefined }
 check(validateCopy(page, bare).length > 0, 'the same text is flagged when the highlights are absent from Facts')
 void visibleText
 
+// The concept route keeps one colour scheme: no dark block, color-scheme light, light tokens intact.
+{
+  const open = makeSystem(facts, brief, [teardown], '2026-11-17T00:00:00Z')
+  const locked = makeSystem(facts, brief, [teardown], '2026-11-17T00:00:00Z', { lock: true })
+  check(/prefers-color-scheme:\s*dark/.test(open.tokensCss) && /color-scheme: light dark;/.test(open.tokensCss), 'without the lock, light and dark switch with the visitor setting')
+  check(!/prefers-color-scheme/.test(locked.tokensCss) && /color-scheme: light;/.test(locked.tokensCss), 'with the lock, there is no dark block and the page declares color-scheme light')
+  check(locked.tokensCss.includes('--bg:') && locked.tokensCss.includes('--on-accent:') && locked.tokensCss.includes('--band-1:'), 'the locked tokens keep every light token and the band tokens')
+  check(locked.locked && !open.locked, 'the system build records whether it is locked')
+}
+
 process.stdout.write(bad === 0 ? 'all checks passed\n' : `${bad} checks FAILED\n`)
 process.exit(bad === 0 ? 0 : 1)

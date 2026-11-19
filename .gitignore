@@ -10,3 +10,6 @@ issues.md
 handoff.md
 leadpeek-handoff.md
 .ai-handoff/
+tools/
+vendor/
+.claude/

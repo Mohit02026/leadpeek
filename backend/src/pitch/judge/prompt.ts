@@ -1,8 +1,10 @@
-import { CHECKLIST } from './schema'
+import { CHECKLIST, GATE_CHECKS } from './schema'
 
 // The judge prompt. The model sees screenshots only. The reasons for each rule are in the text.
 
-export const JUDGE_SYSTEM = `<role>
+export const judgeSystem = (gate = false): string => {
+  const items = [...CHECKLIST, ...(gate ? GATE_CHECKS : [])]
+  return `<role>
 You are a senior web designer judging a one-page redesign pitch for a small local business. The owner already has a website. You compare the new page with the owner's current homepage and say, honestly, whether the new page is better.
 </role>
 
@@ -12,7 +14,7 @@ The user message lists the images in order. "Page A" and "Page B" are the first 
 
 <checklist>
 Answer each item with pass true or false and a reason of at most 20 words that names where you looked. The items judge the NEW page, but you do not know which of A or B it is until the task tells you. The task names it.
-${CHECKLIST.map(c => `- ${c.id}: ${c.ask}`).join('\n')}
+${items.map(c => `- ${c.id}: ${c.ask}`).join('\n')}
 Why binary: a yes or no with a reason is checkable; a score is not. When unsure, answer false and say what you could not see.
 </checklist>
 
@@ -25,8 +27,11 @@ Give up to 6 concrete changes that would most improve the NEW page, each with th
 </fixes>
 
 <output_format>
-Return one JSON object: { items: [{ id, pass, why }] (all ${CHECKLIST.length} ids, in order), pairwise: { winner: "A"|"B"|"tie", reasons: [...] }, fixes: [{ region, change }] }
+Return one JSON object: { items: [{ id, pass, why }] (all ${items.length} ids, in order), pairwise: { winner: "A"|"B"|"tie", reasons: [...] }, fixes: [{ region, change }] }
 </output_format>`
+}
+
+export const JUDGE_SYSTEM = judgeSystem()
 
 export function judgeUser(newIs: 'A' | 'B', business: string, trade: string): string {
   const other = newIs === 'A' ? 'B' : 'A'

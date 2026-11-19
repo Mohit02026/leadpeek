@@ -1,8 +1,11 @@
 import { json } from '../../ai/pitchJson'
 import type { JsonOptions } from '../../ai/pitchJson'
 import type { BrandAnchors } from '../brand/anchors'
-import type { Facts } from '../types'
-import { CONCEPT_SYSTEM, buildConceptUser } from './prompt'
+import type { Facts, Teardown } from '../types'
+import { sectorOfTrade } from '../autoRefs/trades'
+import type { RivalPattern } from './competitors/pattern'
+import { buildConceptUser, conceptSystem } from './prompt'
+import type { ConceptVariant } from './prompt'
 import { ConceptBrief } from './schema'
 import { validateConcept } from './validate'
 
@@ -12,9 +15,14 @@ import { validateConcept } from './validate'
 export interface InteractionMenu { id: string; suits: string[]; description: string }
 export interface ConceptResult { concept: ConceptBrief; problems: string[]; rounds: number }
 
-export async function makeConcept(facts: Facts, anchors: BrandAnchors, interactions: InteractionMenu[], opts: JsonOptions = {}): Promise<ConceptResult> {
-  const ctx = { facts, anchors, interactions: interactions.map(i => i.id) }
-  const user = buildConceptUser(facts, anchors, interactions)
+export interface ConceptOptions { variant?: ConceptVariant; rivals?: RivalPattern[]; layout?: Teardown }
+
+export async function makeConcept(facts: Facts, anchors: BrandAnchors, interactions: InteractionMenu[], opts: JsonOptions = {}, more: ConceptOptions = {}): Promise<ConceptResult> {
+  const variant = more.variant ?? 'base'
+  const rivals = more.rivals ?? []
+  const CONCEPT_SYSTEM = conceptSystem(variant)
+  const ctx = { facts, anchors, interactions: interactions.map(i => i.id), design: { variant, sector: sectorOfTrade(facts.business.trade), rivals } }
+  const user = buildConceptUser(facts, anchors, interactions, { variant, rivals, ...(more.layout ? { layout: more.layout } : {}) })
   let concept = await json('concept', CONCEPT_SYSTEM, user, ConceptBrief, [], opts)
   let problems = validateConcept(concept, ctx)
   if (!problems.length) return { concept, problems, rounds: 1 }
@@ -27,3 +35,4 @@ export async function makeConcept(facts: Facts, anchors: BrandAnchors, interacti
 export { ConceptBrief } from './schema'
 export { validateConcept } from './validate'
 export type { ConceptContext } from './validate'
+export type { ConceptVariant } from './prompt'

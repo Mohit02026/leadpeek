@@ -4,14 +4,18 @@ import { LAYOUT_FAMILIES, ONCE_PER_PAGE, isFamily } from '../director/layouts'
 import { ALLOWED_FONTS } from '../director/validate'
 import { BANNED_FONTS, isSerif } from '../kit/typeScale'
 import type { Facts } from '../types'
+import { clientFonts, googleFont } from './knowledge/lockedRules'
+import { isLocked } from './prompt'
 import { factMenu, photoMenu } from './refs'
 import type { ConceptBrief, ConceptSection } from './schema'
+import { designProblems } from './validateDesign'
+import type { DesignContext } from './validateDesign'
 
 // Code checks on a concept brief. Returns a list of problems in plain words (empty = valid); the caller feeds
 // them back to the model for one repair round. Nothing here judges taste; it checks that the brief is
 // buildable, true to Facts and honest about leaving the client's brand.
 
-export interface ConceptContext { facts: Facts; anchors: BrandAnchors; interactions: string[] }
+export interface ConceptContext { facts: Facts; anchors: BrandAnchors; interactions: string[]; design?: DesignContext }
 
 const HIGHLIGHT = /^(credential|team|offer|differentiator|founded)/
 const minBodyFacts = 8
@@ -86,13 +90,26 @@ function heroProblems(c: ConceptBrief, x: ConceptContext): string[] {
   return out
 }
 
-function typeProblems(c: ConceptBrief): string[] {
+// locked variant: the client's own Google face is allowed (even the ones the kit bans for its own picks) and must be kept
+// unless a "typeface" departure explains why not.
+function typeProblems(c: ConceptBrief, x: ConceptContext): string[] {
+  const locked = !!x.design && isLocked(x.design.variant)
+  const own = locked ? clientFonts(x.anchors) : { display: null, body: null }
+  const ownNames = [own.display?.name, own.body?.name].filter((n): n is string => !!n)
   const out: string[] = []
   for (const f of c.fontPair) {
-    if (!ALLOWED_FONTS.includes(f)) out.push(`font "${f}" is not in the allowed list: ${ALLOWED_FONTS.join(', ')}`)
-    if (BANNED_FONTS.includes(f.toLowerCase())) out.push(`font "${f}" is banned`)
+    const mine = ownNames.includes(f)
+    if (!ALLOWED_FONTS.includes(f) && !mine) out.push(`font "${f}" is not in the allowed list: ${ALLOWED_FONTS.join(', ')}`)
+    if (!mine && BANNED_FONTS.includes(f.toLowerCase())) out.push(`font "${f}" is banned`)
   }
-  if (c.fontPair[0] && (isSerif(c.fontPair[0]) !== (c.typeCharacter === 'serif'))) out.push(`typeCharacter "${c.typeCharacter}" does not match the display font "${c.fontPair[0]}"`)
+  const serifOf = (f: string): boolean => (locked ? googleFont(f)?.serif : undefined) ?? isSerif(f)
+  if (c.fontPair[0] && (serifOf(c.fontPair[0]) !== (c.typeCharacter === 'serif'))) out.push(`typeCharacter "${c.typeCharacter}" does not match the display font "${c.fontPair[0]}"`)
+  if (locked) {
+    const said = (face: string): boolean => c.departures.some(d => d.anchor === 'typeface' && d.reason.toLowerCase().includes(face.toLowerCase()))
+    const body = c.fontPair[1] ?? c.fontPair[0]
+    if (own.display && c.fontPair[0] !== own.display.name && !said(own.display.name)) out.push(`the client's display face "${own.display.name}" is available on Google Fonts: use it, or add a "typeface" departure whose reason names "${own.display.name}" and why it is replaced`)
+    if (own.body && body !== own.body.name && !said(own.body.name)) out.push(`the client's body face "${own.body.name}" is available on Google Fonts: use it, or add a "typeface" departure whose reason names "${own.body.name}" and why it is replaced`)
+  }
   return out
 }
 
@@ -100,13 +117,12 @@ function typeProblems(c: ConceptBrief): string[] {
 function anchorProblems(c: ConceptBrief, a: BrandAnchors): string[] {
   const said = new Set(c.departures.map(d => d.anchor))
   const need = (anchor: string, left: boolean, what: string): string[] => (left && !said.has(anchor as never) ? [`${what}; add a departure for "${anchor}" with a reason, or follow the client`] : [])
-  const whiteLogo = a.wordmark.logoOnDark && c.wordmark === 'logo-image' && c.ground === 'light' ? ['the logo file is the white variant and the ground is light, so it would be invisible; set the wordmark as text or use a dark ground'] : []
+  // A white logo file on a light ground is shown black by the builder (filter: brightness(0)), so it is no reason to set the name as text.
   return [
-    ...whiteLogo,
     ...need('ground', c.ground !== a.ground, `the client's ground is ${a.ground} and the concept is ${c.ground}`),
     ...need('accent', a.accentHex !== null && c.accentUse === 'none', `the client has an accent colour ${a.accentHex} and the concept drops it`),
     ...need('typeface', c.typeCharacter !== (a.serifDisplay ? 'serif' : 'sans'), `the client's display face is ${a.serifDisplay ? 'serif' : 'sans'}`),
-    ...need('wordmark', !!a.wordmark.imageUrl && !a.wordmark.logoOnDark && c.wordmark === 'text', 'the client has a logo image and the concept sets the name as text'),
+    ...need('wordmark', !!a.wordmark.imageUrl && c.wordmark === 'text', 'the client has a logo image and the concept sets the name as text'),
   ]
 }
 
@@ -131,5 +147,5 @@ function inventedNumbers(c: ConceptBrief, x: ConceptContext): string[] {
 
 export function validateConcept(c: ConceptBrief, x: ConceptContext): string[] {
   return [...sectionProblems(c, x), ...orderProblems(c, x), ...repeatProblems(c), ...layoutProblems(c), ...heroProblems(c, x),
-    ...typeProblems(c), ...anchorProblems(c, x.anchors), ...coverageProblems(c, x), ...inventedNumbers(c, x)]
+    ...typeProblems(c, x), ...anchorProblems(c, x.anchors), ...coverageProblems(c, x), ...inventedNumbers(c, x), ...designProblems(c, x.design, x.facts)]
 }

@@ -65,7 +65,7 @@ export async function buildPage(input: BuildInput): Promise<BuildResult> {
   const parsed = Input.parse(input)
   const at = input.at ?? new Date().toISOString()
   const raw = { facts: parsed.facts, brief: parsed.brief, ledger: parsed.ledger, teardowns: parsed.teardowns, json: input.json, measure: input.measure, probe: input.probe }
-  const sys = makeSystem(raw.facts, raw.brief, raw.teardowns, at)
+  const sys = makeSystem(raw.facts, raw.brief, raw.teardowns, at, { lock: input.lockScheme })
   const env = makeEnv(raw, sys, at)
   const trail: TrailEntry[] = [...sys.trail, entry(env, 'decision', `copy validator: ${copySource()}`)]
   const hero = await buildHero(env, trail)

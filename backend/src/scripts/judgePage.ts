@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   const theirs = fs.readFileSync(path.join(root, 'brand', `${captureId(host)}.png`))
   const renderer = new LocalRenderer()
   try {
-    const r = await judgePage(fs.readFileSync(path.resolve(file), 'utf8'), renderer, theirs, { business: facts.business.name.value, trade: facts.business.trade })
+    const r = await judgePage(fs.readFileSync(path.resolve(file), 'utf8'), renderer, theirs, { business: facts.business.name.value, trade: facts.business.trade }, {}, process.env.PITCH_JUDGE_GATE === '1')
     if (outFile) fs.writeFileSync(path.resolve(outFile), JSON.stringify(r, null, 2))
     out(`checklist ${r.passed}/${r.total}; pairwise ${r.pairwise.map(p => `${p.order}: ${p.winner}`).join(', ')} => ${r.winner}; beats the original: ${r.beats}`)
     for (const f of r.failed) out(`  fail ${f.id}: ${f.why}`)

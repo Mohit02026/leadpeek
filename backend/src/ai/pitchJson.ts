@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { z } from 'zod'
 import { CacheMissError, DEFAULT_CACHE_DIR, aiMode, cacheKey, cached } from '../pitch/golden/replayCache'
 import { toApiSchema, toJsonSchema } from './pitchJsonSchema'
-import { assertUnderCap } from './pitchSpend'
+import { assertUnderCap, costOf } from './pitchSpend'
 import { PitchApiError, anthropicTransport, isSchemaRejection, maxTokensFor, modelFor, structuredFor } from './pitchTransport'
 import type { ContentBlock, ImageInput, Msg, Transport } from './pitchTransport'
 
@@ -47,6 +47,15 @@ export class HandoffPending extends Error {
 const ledger: UsageEntry[] = []
 export const usage = (): UsageEntry[] => ledger.map(e => ({ ...e }))
 export const resetUsage = (): void => { ledger.length = 0 }
+// One line per live call, so a run's cost can be read per stage afterwards: PITCH_USAGE_LOG=<file.jsonl>.
+export function recordUsage(entry: UsageEntry): void {
+  ledger.push(entry)
+  const file = process.env.PITCH_USAGE_LOG
+  if (!file || entry.cached) return
+  const line = { at: new Date().toISOString(), ...entry, usd: Number(costOf(entry).toFixed(4)) }
+  fs.appendFileSync(file, JSON.stringify(line) + '\n')
+}
+export const ledgerEntries = (): readonly UsageEntry[] => ledger
 const hit = (stage: string, model: string, t0: number) =>
   ledger.push({ stage, model, inputTokens: 0, outputTokens: 0, ms: Date.now() - t0, cached: model === 'replay-cache' })
 
@@ -128,7 +137,7 @@ async function callOnce<T>(a: Ask<T>, transport: Transport, messages: Msg[], mod
   assertUnderCap(ledger)
   try {
     const r = await transport(req)
-    ledger.push({ stage: a.stage, model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, ms: Date.now() - t0, cached: false })
+    recordUsage({ stage: a.stage, model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, ms: Date.now() - t0, cached: false })
     if (r.stopReason === 'max_tokens') throw new PitchApiError(a.stage, 200, `output cut off at max_tokens (${req.maxTokens}); raise PITCH_MAXTOKENS_${a.stage.toUpperCase()}`)
     return r
   } catch (e) {

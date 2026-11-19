@@ -4,7 +4,10 @@ import { HandoffPending } from '../ai/pitchJson'
 import type { JsonOptions } from '../ai/pitchJson'
 import type { DesignBrief, EvalFailure, Facts, Teardown, Tier, TrailEntry } from '../pitch/types'
 import { direct, libraryInteractions } from '../pitch/designDirector'
-import { loadConceptRoute } from '../pitch/concept/load'
+import { captureId, loadConceptRoute } from '../pitch/concept/load'
+import { judgePage } from '../pitch/judge'
+import { reviseByJudge } from '../pitch/judge/revise'
+import type { JudgeResult } from '../pitch/judge'
 import { loadReferences } from '../pitch/director/library'
 import { loadLibrary } from '../pitch/autoRefs/load'
 import { layoutSignature } from '../pitch/director/layouts'
@@ -38,6 +41,8 @@ const AT = '2026-11-14T00:00:00.000Z'
 const AUTO = process.env.PITCH_AUTO_SELECT === '1'
 // PITCH_CONCEPT=1: the brief comes from the saved concept brief (scripts/runConcept.ts), the system from the client's own brand.
 const CONCEPT = process.env.PITCH_CONCEPT === '1'
+// PITCH_JUDGE=1 (with PITCH_CONCEPT=1): the shipped AI page is judged against the client homepage and revised once from the judge's findings.
+const JUDGE = process.env.PITCH_JUDGE === '1' && CONCEPT
 const out = (s: string): void => { process.stdout.write(`${s}\n`) }
 const arg = (name: string): string | null => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] ?? null : null }
 
@@ -72,7 +77,7 @@ async function inputs(site: Site, renderer: CachingRenderer): Promise<Inputs> {
   // PITCH_AI_MODE=live asks the Anthropic API directly (PITCH_MAX_USD caps the spend); otherwise answers come through handoff files.
   const mode = process.env.PITCH_AI_MODE === 'live' ? 'live' : 'handoff'
   const directorJson: JsonOptions = { mode, handoffDir: path.join(ROOT, 'handoff', 'r2-director') }
-  const route = CONCEPT ? loadConceptRoute(site.host, input.facts, input.ledger, libraryInteractions().map(x => ({ id: x.id, suits: x.suits }))) : null
+  const route = CONCEPT ? loadConceptRoute(site.host, input.facts, input.ledger, libraryInteractions().map(x => ({ id: x.id, suits: x.suits })), { lockedType: ['locked', 'designer'].includes(process.env.PITCH_CONCEPT_VARIANT ?? '') }) : null
   const brief = route ? route.brief : (await direct({ facts: input.facts, ledger: input.ledger, protect: input.protect }, { trade: site.trade, city: site.city, tier: site.tier, domain: site.host }, { json: directorJson, ...(AUTO ? { autoSelect: true, library: loadLibrary() } : {}) })).brief
   fs.writeFileSync(path.join(STATE, `${site.host}.brief.json`), JSON.stringify(brief, null, 2))
   const json: JsonOptions = { mode, ...dirs(site.host) }
@@ -100,7 +105,7 @@ async function build(site: Site, i: Inputs, checker: FoldChecker): Promise<{ htm
   const measure = (html: string): Promise<EvalFailure[]> => runChecks(html, { ...i.ctx, checkCopy: false, vision: undefined })
   const photoLed = i.brief.tier === 'A' && !!i.facts.photos.hero
   const probe = cachedProbe(checker, path.join(STATE, 'probes'), `${slug(site.host)}-probe`, photoLed)
-  const result = await buildPage({ facts: i.facts, brief: i.brief, ledger: i.ledger, teardowns, measure, probe, json: i.json, at: AT })
+  const result = await buildPage({ facts: i.facts, brief: i.brief, ledger: i.ledger, teardowns, measure, probe, json: i.json, at: AT, lockScheme: !!i.teardown })
   fs.writeFileSync(path.join(STATE, `${site.host}.build0.html`), result.html)
   fs.writeFileSync(path.join(STATE, `${site.host}.build0.trail.json`), JSON.stringify(result.trail, null, 2))
   return { html: result.html, result }
@@ -113,7 +118,32 @@ async function floorFor(i: Inputs, host: string): Promise<Record<string, unknown
   return { file: `${host}.floor.html`, checks: finalChecks(floor.html, i.facts, failures), rubric: rubric(floor.html, i.facts, i.brief, failures) }
 }
 
+const judgeBrief = (r: JudgeResult | null): Record<string, unknown> | null => r && { checklist: `${r.passed}/${r.total}`, creative: `${r.creative.passed}/${r.creative.total}`, winner: r.winner, beats: r.beats, failed: r.failed.map(x => x.id), creativeFailed: r.creative.failed.map(x => x.id), ...(r.gate ? { gate: `${r.gate.passed}/${r.gate.total}`, gateFailed: r.gate.failed.map(x => x.id) } : {}) }
+
+async function judgeStage(site: Site, i: Inputs, html: string, repair: Repair, renderer: CachingRenderer): Promise<{ html: string; summary: Record<string, unknown> }> {
+  const theirs = fs.readFileSync(path.join(ROOT, 'brand', `${captureId(site.host)}.png`))
+  const meta = { business: i.facts.business.name.value, trade: i.facts.business.trade }
+  const judge = (h: string): Promise<JudgeResult> => judgePage(h, renderer, theirs, meta, i.json, process.env.PITCH_JUDGE_GATE === '1')
+  const blocks = async (h: string): Promise<number> => (await runChecks(h, { ...i.ctx, vision: undefined })).filter(f => f.severity === 'block').length
+  const before = await judge(html)
+  // PITCH_JUDGE_REVISE=0 judges only (experiments compare the raw output of a concept variant).
+  const r = process.env.PITCH_JUDGE_REVISE === '0'
+    ? { html, before, after: null, kept: 'original' as const, note: 'judged only; no revision' }
+    : await reviseByJudge(html, before, { repair, judge, blocks })
+  return { html: r.html, summary: { before: judgeBrief(r.before), after: judgeBrief(r.after), kept: r.kept, note: r.note, fixes: r.before.fixes } }
+}
+
+// PITCH_REVISE_FROM=<page.html>: judge a saved page, run the one judge-driven revision and judge again; no rebuild.
+async function reviseSaved(site: Site, renderer: CachingRenderer, from: string): Promise<Record<string, unknown>> {
+  const i = await inputs(site, renderer)
+  const r = pendingAware(makeRepair({ facts: i.facts, brief: i.brief, ledger: i.ledger, json: i.json, onTrail: () => undefined }))
+  const judged = await judgeStage(site, i, fs.readFileSync(from, 'utf8'), r.repair, renderer)
+  fs.writeFileSync(process.env.PITCH_REVISE_OUT ?? path.join(TRIAL, `${site.host}.revised.html`), judged.html)
+  return { host: site.host, shipped: 'revised from a saved page', loop: { passed: true }, judge: judged.summary }
+}
+
 async function runSite(site: Site, renderer: CachingRenderer, checker: FoldChecker): Promise<Record<string, unknown>> {
+  if (process.env.PITCH_REVISE_FROM) return reviseSaved(site, renderer, process.env.PITCH_REVISE_FROM)
   const i = await inputs(site, renderer)
   const built = await build(site, i, checker)
   const repairTrail: TrailEntry[] = []
@@ -124,8 +154,11 @@ async function runSite(site: Site, renderer: CachingRenderer, checker: FoldCheck
   fs.writeFileSync(path.join(TRIAL, `${site.host}.ai.html`), res.html)
   // A page that fails only the AI vision review still ships: the best AI round beats the generic floor page.
   const ship = res.passed || res.visionOnly
+  const judged = JUDGE && ship ? await judgeStage(site, i, res.html, r.repair, renderer) : null
+  const shippedHtml = judged ? judged.html : res.html
+  if (judged) fs.writeFileSync(path.join(TRIAL, `${site.host}.ai.html`), shippedHtml)
   const floor = ship ? null : await floorFor(i, site.host)
-  const html = ship ? res.html : fs.readFileSync(path.join(TRIAL, `${site.host}.floor.html`), 'utf8')
+  const html = ship ? shippedHtml : fs.readFileSync(path.join(TRIAL, `${site.host}.floor.html`), 'utf8')
   // The shipped page always comes as a pair: preview (noindex) and launch (indexable); both go through the SEO gate.
   fs.writeFileSync(path.join(TRIAL, `${site.host}.html`), html)
   fs.writeFileSync(path.join(TRIAL, `${site.host}.launch.html`), launchVariant(html, i.facts))
@@ -137,6 +170,7 @@ async function runSite(site: Site, renderer: CachingRenderer, checker: FoldCheck
     shipped: res.passed ? 'ai-build' : res.visionOnly ? 'ai-build (vision-only blocks)' : 'floor', seo, loop: { passed: res.passed, visionOnly: res.visionOnly, repairRounds: res.repairRounds, bestRound: res.bestRound, rounds: loopTrail(res.rounds) },
     repairs: repairTrail.map(e => ({ message: e.message, ...e.data })), builder: buildTrail(built.result.trail),
     finalChecks: finalChecks(res.html, i.facts, res.failures), rubric: rubric(res.html, i.facts, i.brief, res.failures),
+    judge: judged ? judged.summary : null,
     floor, calls: callSizes(dirs(site.host).cacheDir, dirs(site.host).handoffDir),
   }
 }

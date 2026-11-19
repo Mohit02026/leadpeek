@@ -20,6 +20,8 @@ export interface BuildInput {
   // injected by checks and the orchestrator; returns problems as plain sentences.
   probe?: (html: string) => Promise<string[]>
   json?: JsonOptions
+  // Keep one colour scheme (the concept route); omitted means light and dark switch with the visitor setting.
+  lockScheme?: boolean
   // Fixed timestamp for trail entries (golden runs); default now.
   at?: string
 }

@@ -3,7 +3,8 @@ import { z } from 'zod'
 // The judge: does our page beat the client's own homepage? A binary checklist on our page (yes/no with a reason,
 // never a 1-10 score) and a pairwise verdict between the two first screens. Pairwise runs in both orders.
 
-export const CHECKLIST: ReadonlyArray<{ id: string; ask: string }> = [
+// group 'creative' items measure distinctiveness; they are reported apart from the 16 core items so scores stay comparable.
+export const CHECKLIST: ReadonlyArray<{ id: string; ask: string; group?: 'creative' }> = [
   { id: 'name-first-screen', ask: 'The business name or logo is clear on the first screen at 1440.' },
   { id: 'phone-first-screen', ask: 'The phone number is visible on the first screen at 1440 without scrolling.' },
   { id: 'phone-mobile', ask: 'The phone number is visible on the first screen at 390.' },
@@ -20,6 +21,18 @@ export const CHECKLIST: ReadonlyArray<{ id: string; ask: string }> = [
   { id: 'premium', ask: 'It looks crafted and premium for this trade, not like a template.' },
   { id: 'no-repeats', ask: 'No fact or stat is shown twice, and no two sections say the same thing.' },
   { id: 'close', ask: 'The closing section makes calling easy: the number is large and address and hours are clear.' },
+  { id: 'distinct', ask: 'It is specific to this business: its photographs, people, credentials and wording could not be dropped into another business\'s page.', group: 'creative' },
+  { id: 'memorable', ask: 'One moment is memorable: you could describe it to someone else in one sentence (a crop, a type scale, a number, a layout).', group: 'creative' },
+  { id: 'unlike-category', ask: 'It does not look like the typical page of this trade: the usual template, palette and stock moves are absent.', group: 'creative' },
+]
+
+// First-pass gate items from the designer's second skill. Asked only when the gate is on (PITCH_JUDGE_GATE=1), and reported
+// apart from the 16 core and 3 creative items, so earlier scores stay comparable.
+export const GATE_CHECKS: ReadonlyArray<{ id: string; ask: string }> = [
+  { id: 'face-clear', ask: "No text sits across a person's face or the main subject of a photograph." },
+  { id: 'logo-legible', ask: 'The logo or business name is clearly legible against the background it sits on, in the header and in the footer.' },
+  { id: 'photos-render', ask: 'Every photograph shows: none is a blank box, a broken image or a flat colour panel standing in for a photo.' },
+  { id: 'flat-colour', ask: 'There are no gradients, glows or gradient scrims anywhere; colour is flat.' },
 ]
 
 export const Item = z.object({ id: z.string(), pass: z.boolean(), why: z.string().min(3).max(200) }).strict()
@@ -36,6 +49,8 @@ export interface JudgeResult {
   passed: number
   total: number
   failed: Array<{ id: string; why: string }>
+  creative: { passed: number; total: number; failed: Array<{ id: string; why: string }> }
+  gate?: { passed: number; total: number; failed: Array<{ id: string; why: string }> }
   pairwise: Array<{ order: 'ours-first' | 'theirs-first'; winner: 'ours' | 'theirs' | 'tie'; reasons: string[] }>
   winner: 'ours' | 'theirs' | 'tie'
   fixes: Array<{ region: string; change: string }>

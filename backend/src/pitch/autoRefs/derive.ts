@@ -118,7 +118,8 @@ function bodySize(m: Measure): number {
 
 function radius(m: Measure): Record<string, number> {
   const r = (rows: Row[]): number => top(rows, 0, 0, 999)
-  const pill = num(m.radius.button).includes(999)
+  // Pills count only when they are the usual button shape: a pair of round social icons among square buttons is not the brand's button.
+  const pill = r(m.radius.button) === 999
   return { button: pill ? 0 : r(m.radius.button), ...(pill ? { buttonPill: 999 } : {}), input: r(m.radius.input), image: r(m.radius.image), card: r(m.radius.card) }
 }
 

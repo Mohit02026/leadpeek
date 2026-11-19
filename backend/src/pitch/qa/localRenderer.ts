@@ -197,6 +197,47 @@ export class LocalRenderer implements Renderer {
     return { mediaType: 'image/png', base64: String(r.data) }
   }
 
+  // Runs one in-page script on the loaded page at a given width and returns its JSON result.
+  // Reduced motion is emulated so entrance animations are at rest; images are awaited before measuring.
+  async probe<T>(html: string, width: number, js: string, scheme: Scheme = 'light', reducedMotion = true): Promise<T> {
+    const page = await this.ensure()
+    const path = `/q${++this.seq}.html`
+    this.pages.set(path, html)
+    await configure(page, width, scheme, reducedMotion, HEIGHT)
+    await load(page, this.origin + path)
+    await waitImages(page)
+    const out = await evalIn<T>(page, js)
+    this.pages.delete(path)
+    return out
+  }
+
+  // Same as probe(), but loads a live URL directly instead of serving a saved page (JS-rendered sites need this).
+  async probeUrl<T>(url: string, width: number, js: string, scheme: Scheme = 'light', reducedMotion = false): Promise<T> {
+    const page = await this.ensure()
+    await configure(page, width, scheme, reducedMotion, HEIGHT)
+    await load(page, url)
+    await waitImages(page)
+    return evalIn<T>(page, js)
+  }
+
+  // Screenshots of a live page at several scroll offsets in one visit. The page is scrolled down in steps so scroll-triggered
+  // reveals have fired, and each shot waits for entrance animations to settle.
+  async screenshotsUrl(url: string, width: number, height: number, offsets: number[]): Promise<Shot[]> {
+    const page = await this.ensure()
+    await configure(page, width, 'light', false, height)
+    await load(page, url)
+    await waitImages(page)
+    const shots: Shot[] = []
+    let at = 0
+    for (const y of [...offsets].sort((a, b) => a - b)) {
+      await evalIn(page, `(async () => { for (let p = ${at}; p <= ${y}; p += 400) { scrollTo(0, p); await new Promise(r => setTimeout(r, 220)); } scrollTo(0, ${y}); await new Promise(r => setTimeout(r, 1500)); })()`)
+      at = y
+      const r = await page.send('Page.captureScreenshot', { format: 'png' })
+      shots.push({ mediaType: 'image/png', base64: String(r.data) })
+    }
+    return shots
+  }
+
   private interactionItems(): Interaction[] {
     this.items ??= loadInteractions()
     return this.items

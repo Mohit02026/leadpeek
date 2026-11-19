@@ -9,7 +9,7 @@ import { bandVars, pickBands } from './bands'
 // Step 1 of the builder: CODE builds the design system from the first
 // reference's teardown and the client's brand, then emits tokens and fonts.
 
-export interface SystemBuild { system: DesignSystem; bands: Band[]; tokensCss: string; fontsHref: string; weights: number[]; trail: TrailEntry[] }
+export interface SystemBuild { system: DesignSystem; bands: Band[]; tokensCss: string; fontsHref: string; weights: number[]; trail: TrailEntry[]; locked: boolean }
 
 const ACCENT_ROLE = /accent|button|cta|link|chip/i
 
@@ -66,7 +66,13 @@ function systemFrom(refs: Teardown[], accent: string, facts: Facts): { base: Ret
   throw last
 }
 
-export function makeSystem(facts: Facts, brief: DesignBrief, teardowns: Teardown[], at: string): SystemBuild {
+// A pitch is shown as its concept designed it: with lock, the page keeps the one colour scheme the concept chose and ignores the
+// visitor's dark-mode setting (a clinical white brand flipping to a murky dark page is not the brand). Without it, light and dark switch.
+export function lockToOneScheme(css: string): string {
+  return css.replace('color-scheme: light dark;', 'color-scheme: light;').replace(/\n@media \(prefers-color-scheme: dark\) \{[\s\S]*$/, '\n')
+}
+
+export function makeSystem(facts: Facts, brief: DesignBrief, teardowns: Teardown[], at: string, opts: { lock?: boolean } = {}): SystemBuild {
   const ordered = brief.references.map(r => teardowns.find(t => t.id === r.id)).filter((t): t is Teardown => !!t)
   const first = ordered[0] ?? teardowns[0]
   const accent = pickAccent(facts, brief, first)
@@ -85,7 +91,9 @@ export function makeSystem(facts: Facts, brief: DesignBrief, teardowns: Teardown
     entry(`sizes ${system.sizes.join('/')}px, section paddings ${system.sectionPadding.join('/')}px, edge ${system.textEdge}px`),
     entry(`bands: ${bands.map(b => `${b.hex} (${b.refId} "${b.role}")`).join(', ') || 'none'}`),
   ]
-  return { system, bands, tokensCss: tokensCss(system, bands), fontsHref: fontsHref(system, weights), weights, trail }
+  const css = tokensCss(system, bands)
+  if (opts.lock) trail.push(entry('the page keeps its one concept colour scheme and ignores the visitor dark-mode setting'))
+  return { system, bands, tokensCss: opts.lock ? lockToOneScheme(css) : css, fontsHref: fontsHref(system, weights), weights, trail, locked: !!opts.lock }
 }
 
 // renderTokensCss plus the band tokens inside the same light and dark blocks,
@@ -116,7 +124,7 @@ export function tokenTable(s: SystemBuild): string {
     'Section padding (the only three: --pad-1 airy, --pad-2 normal, --pad-3 tight):', ...pads.map(x => `  ${x}`),
     `Text edge: --edge (${sys.textEdge}px desktop, ${phoneEdge(sys.textEdge)}px phone); content width --max (${sys.maxWidth}px)`,
     `Radius by role: ${Object.entries(sys.radius).map(([k, v]) => `--radius-${k} ${v}px`).join(', ')}`,
-    `Colours (light and dark switch automatically): ${colours.join(', ')}`,
+    `Colours (${s.locked ? 'one fixed scheme, no dark mode' : 'light and dark switch automatically'}): ${colours.join(', ')}`,
     ...(bands.length ? [`Bands (flat fields from the references): ${bands.join(', ')}`] : []),
   ].join('\n')
 }

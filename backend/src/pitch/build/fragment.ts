@@ -90,7 +90,8 @@ export function normalise(html: string, row: Row, r: FragmentRules): Normalised 
   out = out.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, () => { dropped.push('inline event handler'); return '' })
   out = root(out, row, dropped)
   out = links(out, r, dropped)
-  out = images(out, r, row.kind === 'hero', dropped)
+  // The header logo is the first image on the page, so it loads eagerly like the hero image.
+  out = images(out, r, row.kind === 'hero' || row.kind === 'header', dropped)
   out = headings(out, row.kind === 'hero', issues)
   return { html: out, dropped, issues }
 }

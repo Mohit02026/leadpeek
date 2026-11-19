@@ -1,6 +1,7 @@
 import type { JsonOptions } from '../../ai/pitchJson'
 import type { DesignBrief, EvalFailure, Facts, Teardown, TrailEntry } from '../types'
 import { clientUrls, digits, normaliseUrl, photos } from './facts'
+import type { PhotoRef } from './facts'
 import type { FragmentRules } from './fragment'
 import { normalise } from './fragment'
 import { askText } from './llm'
@@ -35,13 +36,19 @@ export interface Env {
 
 export interface EnvInput { facts: Facts; brief: DesignBrief; ledger: LedgerRow[]; teardowns: Teardown[]; json?: JsonOptions; measure?: (html: string) => Promise<EvalFailure[]>; probe?: (html: string) => Promise<string[]> }
 
+function logoRefs(brief: DesignBrief, facts: Facts): PhotoRef[] {
+  return brief.sections.filter(s => s.kind === 'header').flatMap(s => s.photoUrls ?? [])
+    .map(url => ({ url, alt: facts.business.name.value, width: null, height: null, focal: '50 50', role: 'supporting' as const }))
+}
+
 export function makeEnv(input: EnvInput, sys: SystemBuild, at: string): Env {
   const { facts, brief, ledger } = input
   const phoneDigits = [facts.phone, ...facts.otherPhones].map(p => digits(p?.value ?? '').slice(-10)).filter(Boolean)
   const rules: FragmentRules = {
     allowed: new Set(clientUrls(facts, ledger).map(normaliseUrl)),
     phoneDigits,
-    photos: new Map(photos(facts).map(p => [p.url, p])),
+    // The brief may hand the header the client's logo file; it is the one image that is not a verified photo.
+    photos: new Map([...photos(facts), ...logoRefs(brief, facts)].map(p => [p.url, p])),
     socials: facts.socials.map(s => s.value),
   }
   const ctx: PromptCtx = { facts, brief, ledger, teardowns: input.teardowns, tokens: tokenTable(sys), base: baseCss(bodyIndex(sys.system)) }
@@ -79,5 +86,6 @@ export function page(env: Env, text: PageText, parts: Part[], callBar: string | 
   return assemble({
     facts: env.facts, title: text.title, meta: text.meta, tokensCss: env.sys.tokensCss, fontsHref: env.sys.fontsHref,
     bodySize: bodyIndex(env.sys.system), sharedCss: text.sharedCss, sizeSteps: env.sys.system.sizes.length, parts, callBar,
+    ...(process.env.PITCH_MOTION === '1' ? { motion: true } : {}),
   })
 }

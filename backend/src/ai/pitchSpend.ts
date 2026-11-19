@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import type { UsageEntry } from './pitchJson'
 
 // A hard spend limit for live model calls: PITCH_MAX_USD=<dollars>. Without it nothing changes.
@@ -24,7 +25,18 @@ export const costOf = (e: Pick<UsageEntry, 'model' | 'inputTokens' | 'outputToke
   return (e.inputTokens * i + e.outputTokens * o) / 1_000_000
 }
 
-export const spentUsd = (entries: readonly UsageEntry[]): number => entries.filter(e => !e.cached).reduce((s, e) => s + costOf(e), 0)
+// A run is several processes (concept, build, judge). When PITCH_USAGE_LOG is set, what earlier processes already wrote
+// there counts toward the cap too, so one log file means one budget.
+let prior: number | null = null
+function priorUsd(): number {
+  if (prior !== null) return prior
+  const file = process.env.PITCH_USAGE_LOG
+  if (!file || !fs.existsSync(file)) return (prior = 0)
+  const sum = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).reduce((s, l) => s + Number((JSON.parse(l) as { usd?: number }).usd ?? 0), 0)
+  return (prior = sum)
+}
+
+export const spentUsd = (entries: readonly UsageEntry[]): number => priorUsd() + entries.filter(e => !e.cached).reduce((s, e) => s + costOf(e), 0)
 
 export const capUsd = (): number | null => {
   const n = Number(process.env.PITCH_MAX_USD)
