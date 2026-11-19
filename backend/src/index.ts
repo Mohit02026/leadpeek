@@ -11,6 +11,8 @@ import pagesRoutes from './routes/pages'
 import enrichRoutes from './routes/enrich'
 import { seoRouter, publicSeoRouter } from './routes/seo'
 import { pitchRouter } from './routes/pitch'
+import { pitchOneShotRouter, pitchPreviewRouter } from './routes/pitchOneShot'
+import { startSweeper } from './services/pitchOneShot'
 import { htmlTemplatesRouter, htmlTemplateFilesRouter } from './routes/htmlTemplates'
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') })
@@ -35,6 +37,8 @@ app.use('/api/enrich', enrichRoutes)
 app.use('/api/seo', seoRouter)
 app.use('/api/seo-reports', publicSeoRouter)
 app.use('/api/pitch', pitchRouter)
+app.use('/api/pitch-one-shot', pitchOneShotRouter)
+app.use('/api/pitch-preview', pitchPreviewRouter)
 app.use('/api/html-templates', htmlTemplatesRouter)
 app.use('/api/html-template-files', htmlTemplateFilesRouter)
 
@@ -49,3 +53,4 @@ if (process.env.SERVE_FRONTEND === 'true') {
 }
 
 app.listen(PORT)
+startSweeper()

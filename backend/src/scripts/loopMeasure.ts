@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { faceCover } from '../pitch/qa/faceCover'
 import path from 'node:path'
 import { jsonLdScript } from '../pitch/build/jsonld'
 import { DESIGN_JS } from '../pitch/qa/probeDesign'
@@ -12,9 +12,6 @@ import type { Facts } from '../pitch/types'
 // Code-only measurement of a one-shot page: locked-rule checks, SEO gate, render probes, face and subject coverage in slices.
 // Nothing here calls a model.
 
-const ROOT = path.resolve(__dirname, '../../..')
-const FACE_PY = path.join(ROOT, 'tools/face/.venv/Scripts/python.exe')
-const FACE_SCRIPT = path.join(ROOT, 'tools/face/faceCover.py')
 // What is specific to one client: its logo file, phone digits, brand accent and the one embed it may use (if any).
 export interface LoopCtx { logo: string | null; telDigits: string; accentHex: string | null; allowedIframe: string | null }
 
@@ -99,7 +96,7 @@ export async function measurePage(html: string, facts: Facts, r: LocalRenderer, 
     const b = await r.screenshot(shifted(page, y, IMAGES_ONLY), { width: 1440, height: 900, scheme: 'light' })
     const fa = path.join(work, `s${y}-n.png`), fb = path.join(work, `s${y}-i.png`)
     fs.writeFileSync(fa, Buffer.from(a.base64, 'base64')); fs.writeFileSync(fb, Buffer.from(b.base64, 'base64'))
-    const o = JSON.parse(execFileSync(FACE_PY, [FACE_SCRIPT, fa, fb], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) as FaceOut
+    const o = (await faceCover(Buffer.from(a.base64, 'base64'), Buffer.from(b.base64, 'base64'))) as FaceOut
     let flagged = false
     const sec = probe.sections.findIndex(s => y + 450 >= s.top && y + 450 < s.top + s.h) + 1
     if ((o.maxFaceCoveredPadded ?? 0) >= 0.1) { flagged = true; defects.push({ code: 'face-covered', where: `y ${y} (section ${sec})`, detail: `text or a panel covers ${Math.round((o.maxFaceCoveredPadded ?? 0) * 100)}% of a face with margin` }) }

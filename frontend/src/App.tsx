@@ -8,6 +8,7 @@ import GeneratedPage from './pages/GeneratedPage'
 import TemplateEditor from './pages/TemplateEditor'
 import TemplateFrame from './pages/TemplateFrame'
 import SeoReports from './pages/SeoReports'
+import PitchRuns from './pages/PitchRuns'
 import SeoReportPage from './pages/SeoReportPage'
 import Layout from './components/Layout'
 import { getUser } from './lib/auth'
@@ -48,6 +49,7 @@ export default function App() {
             <Route path="/leads/:id" element={<LeadDetail />} />
             <Route path="/campaigns" element={<Campaigns />} />
             <Route path="/seo" element={<SeoReports />} />
+            <Route path="/page-runs" element={<PitchRuns />} />
             <Route path="/*" element={<Dashboard />} />
           </Route>
         </Routes>
