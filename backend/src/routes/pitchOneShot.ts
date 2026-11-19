@@ -2,23 +2,32 @@ import { Router } from 'express'
 import type { Response } from 'express'
 import rateLimit from 'express-rate-limit'
 import { z } from 'zod'
+import pool from '../db/client'
 import { requireAdmin, requireAuth } from '../middleware/auth'
 import type { AuthRequest } from '../middleware/auth'
 import { storeConfigured } from '../lib/pitchStore'
-import { finalPage, getRun, HOST_RE, previewToken, previewValid, saveInputs, startRun } from '../services/pitchOneShot'
+import { finalPage, getRun, HOST_RE, leadState, saveInputs, startRun } from '../services/pitchOneShot'
+import { createLink, isId, listLinks, resolveLink, revokeLink } from '../services/pitchShare'
 
-// Admin-only one-shot page job. POST starts a run (returns at once; a run takes a few minutes), GET reports progress and,
-// when done, a signed preview link. The preview is served in a sandbox so the generated page cannot touch this origin.
+// Admin-only one-shot page job. A run starts from a lead (POST /lead/:leadId/run) and returns at once; GET reports its steps and the
+// versions made so far. Each finished version has a permanent copy and any number of expiring share links, which the admin creates
+// with an expiry of their choice. The public link serves the page in a sandbox so it cannot touch this origin.
 
 export const pitchOneShotRouter = Router()
 export const pitchPreviewRouter = Router()
 
 const startSchema = z.object({ host: z.string().min(3).max(120) }).strict()
+const leadRunSchema = z.object({ refresh: z.boolean().optional() }).strict()
 const inputsSchema = z.object({ facts: z.unknown(), anchors: z.unknown() }).strict()
+const linkSchema = z.object({ minutes: z.number().int().min(1).max(525_600) }).strict()
 const limiter = rateLimit({ windowMs: 10 * 60_000, limit: 6, standardHeaders: true, legacyHeaders: false, keyGenerator: req => (req as AuthRequest).user?.username ?? 'anonymous', message: { error: 'Too many requests, try again in a few minutes' } })
 
 pitchOneShotRouter.use(requireAuth, requireAdmin)
 pitchOneShotRouter.use((_req, res, next) => (storeConfigured() ? next() : void res.status(503).json({ error: 'pitch storage is not configured' })))
+
+const sendPage = (res: Response, page: Buffer): void => {
+  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': 'sandbox allow-scripts', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).send(page)
+}
 
 pitchOneShotRouter.put('/inputs/:host', limiter, async (req: AuthRequest, res) => {
   const host = String(req.params.host).toLowerCase()
@@ -30,44 +39,80 @@ pitchOneShotRouter.put('/inputs/:host', limiter, async (req: AuthRequest, res) =
 pitchOneShotRouter.post('/', limiter, async (req: AuthRequest, res) => {
   const body = startSchema.safeParse(req.body)
   if (!body.success) { res.status(400).json({ error: 'host is required' }); return }
-  const r = await startRun(body.data.host.toLowerCase(), req.user?.username ?? 'admin')
+  const r = await startRun({ host: body.data.host.toLowerCase(), by: req.user?.username ?? 'admin' })
   if (!r.ok) { res.status(r.code).json({ error: r.error }); return }
   res.status(202).json({ runId: r.id })
 })
 
-pitchOneShotRouter.get('/:runId', async (req, res) => {
-  const id = String(req.params.runId)
-  if (!/^[0-9a-f-]{36}$/.test(id)) { res.status(400).json({ error: 'bad run id' }); return }
-  const rec = await getRun(id)
-  if (!rec) { res.status(404).json({ error: 'run not found (runs are removed after the retention period)' }); return }
-  res.json({ ...rec, pageUrl: rec.status === 'done' ? `/api/pitch-one-shot/${id}/page` : null })
+interface LeadRow { id: string; business_name: string; city: string | null; category: string | null; subcategory: string | null; phone: string | null; address: string | null; rating: string | null; review_count: number | null; website_url: string | null }
+
+// Start (or update) the page for a lead. refresh: true reads the site's facts again instead of reusing the last ones.
+pitchOneShotRouter.post('/lead/:leadId/run', limiter, async (req: AuthRequest, res) => {
+  const leadId = String(req.params.leadId)
+  const body = leadRunSchema.safeParse(req.body ?? {})
+  if (!isId(leadId) || !body.success) { res.status(400).json({ error: 'a lead id is required' }); return }
+  let lead: LeadRow | undefined
+  try { lead = (await pool.query('SELECT id, business_name, city, category, subcategory, phone, address, rating, review_count, website_url FROM leads WHERE id = $1', [leadId])).rows[0] as LeadRow | undefined } catch { res.status(500).json({ error: 'Database error' }); return }
+  if (!lead) { res.status(404).json({ error: 'Lead not found' }); return }
+  let url: URL
+  try { url = new URL(lead.website_url ?? '') } catch { res.status(400).json({ error: 'this lead has no website to read' }); return }
+  if (!/^https?:$/.test(url.protocol)) { res.status(400).json({ error: 'this lead has no website to read' }); return }
+  const rating = Number(lead.rating)
+  const r = await startRun({
+    host: url.hostname.toLowerCase().replace(/^www\./, ''), by: req.user?.username ?? 'admin', refresh: body.data.refresh,
+    lead: { id: lead.id, name: lead.business_name, trade: lead.category || lead.subcategory || 'local business', city: lead.city ?? '', url: url.toString(), google: { phone: lead.phone, address: lead.address, rating: Number.isFinite(rating) && rating > 0 ? rating : null, reviews: lead.review_count } },
+  })
+  if (!r.ok) { res.status(r.code).json({ error: r.error }); return }
+  res.status(202).json({ runId: r.id })
 })
 
-const sendPage = (res: Response, page: Buffer): void => {
-  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': 'sandbox allow-scripts', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).send(page)
-}
+pitchOneShotRouter.get('/lead/:leadId', async (req, res) => {
+  const leadId = String(req.params.leadId)
+  if (!isId(leadId)) { res.status(400).json({ error: 'bad lead id' }); return }
+  res.json(await leadState(leadId))
+})
+
+pitchOneShotRouter.get('/:runId', async (req, res) => {
+  const id = String(req.params.runId)
+  if (!isId(id)) { res.status(400).json({ error: 'bad run id' }); return }
+  const rec = await getRun(id)
+  if (!rec) { res.status(404).json({ error: 'run not found (drafts are removed after the retention period)' }); return }
+  res.json({ ...rec, pageUrl: rec.status === 'done' ? `/api/pitch-one-shot/${id}/page` : null })
+})
 
 // The permanent copy of the finished page (admin only; it is never swept).
 pitchOneShotRouter.get('/:runId/page', async (req, res) => {
   const id = String(req.params.runId)
-  const page = /^[0-9a-f-]{36}$/.test(id) ? await finalPage(id) : null
+  const page = isId(id) ? await finalPage(id) : null
   if (!page) { res.status(404).json({ error: 'page not found' }); return }
   sendPage(res, page)
 })
 
-// The share button: an expiring link to the page, for presenting it or handing it over. Each call makes a new link.
-const shareSchema = z.object({ minutes: z.number().int().min(1).max(525_600) }).strict()
-pitchOneShotRouter.post('/:runId/share', async (req, res) => {
+// Share links: created on demand with the expiry the admin picks; listed with their expiry; revoked at any time.
+pitchOneShotRouter.get('/:runId/links', async (req, res) => {
   const id = String(req.params.runId)
-  const body = shareSchema.safeParse(req.body ?? {})
-  if (!body.success || !/^[0-9a-f-]{36}$/.test(id) || !(await finalPage(id))) { res.status(400).json({ error: 'a finished run and an expiry of 1 minute to 1 year are required' }); return }
-  res.json({ url: `/api/pitch-preview/${id}?t=${previewToken(id, body.data.minutes)}`, expiresAt: new Date(Date.now() + body.data.minutes * 60_000).toISOString() })
+  if (!isId(id)) { res.status(400).json({ error: 'bad run id' }); return }
+  res.json({ links: (await listLinks(id)).map(l => ({ ...l, url: `/api/pitch-preview/${l.id}` })) })
 })
 
-pitchPreviewRouter.get('/:runId', async (req, res) => {
+pitchOneShotRouter.post('/:runId/links', async (req: AuthRequest, res) => {
   const id = String(req.params.runId)
-  if (!/^[0-9a-f-]{36}$/.test(id) || !storeConfigured() || !previewValid(id, String(req.query.t ?? ''))) { res.status(404).send('Not found'); return }
-  const page = await finalPage(id)
-  if (!page) { res.status(404).send('Not found'); return }
+  const body = linkSchema.safeParse(req.body ?? {})
+  if (!body.success || !isId(id) || !(await finalPage(id))) { res.status(400).json({ error: 'a finished run and an expiry of 1 minute to 1 year are required' }); return }
+  const l = await createLink(id, body.data.minutes, req.user?.username ?? 'admin')
+  res.status(201).json({ ...l, url: `/api/pitch-preview/${l.id}` })
+})
+
+pitchOneShotRouter.delete('/:runId/links/:linkId', async (req, res) => {
+  const id = String(req.params.runId)
+  if (!isId(id) || !(await revokeLink(id, String(req.params.linkId)))) { res.status(404).json({ error: 'link not found' }); return }
+  res.json({ ok: true })
+})
+
+// Public: the page behind a share link, only while the link is valid.
+pitchPreviewRouter.get('/:linkId', async (req, res) => {
+  const runId = storeConfigured() ? await resolveLink(String(req.params.linkId)) : null
+  const page = runId ? await finalPage(runId) : null
+  if (!page) { res.status(404).send('This link has expired or does not exist.'); return }
   sendPage(res, page)
 })

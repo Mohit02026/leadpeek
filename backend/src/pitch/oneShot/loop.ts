@@ -173,12 +173,17 @@ export async function callModel(label: string, system: string, content: Block[],
 export const strip = (t: string): string => t.replace(/^```(?:html)?\s*/i, '').replace(/\s*```\s*$/, '').trim()
 export const report = (m: Measured): string => (m.defects.length ? m.defects.map(d => `- [${d.code}] ${d.where}: ${d.detail}`).join('\n') : '(no defects measured)')
 
-export interface LoopInput { client: LoopClient; dna: string; targetShots: Array<{ y: number; jpg: Buffer }>; video?: string | null; renderer: LocalRenderer; workDir: string; budget: Budget; log?: (s: string) => void }
+// Steps the caller can show: 'write', 'check', 'repair', 'recheck'. onStep(key, detailOfPrevious) is called as each begins
+// ('end' closes the last one), so a screen can show where the run is and how long each step took.
+export type LoopStep = 'write' | 'check' | 'repair' | 'recheck' | 'end'
+export interface LoopInput { client: LoopClient; dna: string; targetShots: Array<{ y: number; jpg: Buffer }>; video?: string | null; renderer: LocalRenderer; workDir: string; budget: Budget; log?: (s: string) => void; onStep?: (step: LoopStep, detailOfPrevious?: string) => Promise<void> }
 
 export async function runLoop(i: LoopInput): Promise<LoopResult> {
   const log = i.log ?? (() => undefined)
+  const step = async (s: LoopStep, prev?: string): Promise<void> => { await i.onStep?.(s, prev) }
   const budget = { ...i.budget }
   const calls: CallStat[] = []
+  const callNote = (): string => { const c = calls[calls.length - 1]; return `${c.outTok.toLocaleString('en-US')} tokens · $${c.usd.toFixed(2)}` }
   const call = async (label: string, content: Block[]): Promise<string> => {
     const c = await callModel(label, SYSTEM, content, budget, log)
     budget.spentUsd += c.usd
@@ -187,11 +192,15 @@ export async function runLoop(i: LoopInput): Promise<LoopResult> {
     return strip(c.text)
   }
   const first: Block[] = [{ type: 'text', text: prompt3(i.client, i.dna, i.video ?? null) }, ...i.targetShots.flatMap((s, n) => [{ type: 'text', text: `Screenshot ${n + 1} of the page to beat (offset ${s.y}px):` } as Block, img(s.jpg, 'image/jpeg')])]
+  await step('write')
   const page1 = await call('loop-write', first)
+  await step('check', callNote())
   const m1 = await measurePage(page1, i.client.facts, i.renderer, `${i.workDir}/work1`, i.client.ctx)
   log(`measured page 1: ${m1.defects.length} defects`)
   const usd = (): number => calls.reduce((s, c) => s + c.usd, 0)
-  if (!m1.defects.length) return { html: m1.finalHtml, measured: m1, first: m1, calls, usd: usd(), page1, page2: null }
+  const found = (n: number): string => (n ? `${n} defect${n === 1 ? '' : 's'} found` : 'no defects found')
+  if (!m1.defects.length) { await step('end', found(0)); return { html: m1.finalHtml, measured: m1, first: m1, calls, usd: usd(), page1, page2: null } }
+  await step('repair', found(m1.defects.length))
   const flaggedY = new Set(m1.slices.filter(s => s.flagged).map(s => s.y))
   const chosen = m1.slices.filter((s, n) => flaggedY.has(s.y) || n === 0 || n % Math.max(1, Math.floor(m1.slices.length / 4)) === 0).slice(0, 7)
   const repair: Block[] = [
@@ -199,7 +208,9 @@ export async function runLoop(i: LoopInput): Promise<LoopResult> {
     ...chosen.flatMap(s => [{ type: 'text', text: `Screenshot at offset ${s.y}px${s.flagged ? ' (a defect was measured here)' : ''}:` } as Block, img(s.png)]),
   ]
   const page2 = await call('loop-repair', repair)
+  await step('recheck', callNote())
   const m2 = await measurePage(page2, i.client.facts, i.renderer, `${i.workDir}/work2`, i.client.ctx)
   log(`measured page 2: ${m2.defects.length} defects`)
+  await step('end', m2.defects.length ? `${m2.defects.length} defect${m2.defects.length === 1 ? '' : 's'} left` : 'no defects left')
   return { html: m2.finalHtml, measured: m2, first: m1, calls, usd: usd(), page1, page2 }
 }

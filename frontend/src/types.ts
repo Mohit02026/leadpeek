@@ -27,6 +27,7 @@ export interface Lead {
   contact_tier: number | null
   sources: string[] | null
   website_status: string | null
+  website_url?: string | null
   template_slug: string | null
   preview_url: string | null
   published: boolean

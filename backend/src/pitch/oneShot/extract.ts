@@ -2,6 +2,7 @@ import { DEMB_LITE_JS } from '../qa/dembLiteBundle'
 import type { MotionLibsProbe } from '../qa/probeMotionLibs'
 import { MOTION_LIBS_JS } from '../qa/probeMotionLibs'
 import { DNA_JS } from '../../scripts/extractSiteDna'
+import { runPlaywright } from './apify'
 import { mergeDna } from './mergeDna'
 import type { Coverage } from './mergeDna'
 
@@ -10,9 +11,6 @@ import type { Coverage } from './mergeDna'
 // and motion probes) and five screenshots at fixed depths. A challenge page is reported, never worked around.
 
 type Any = Record<string, any>
-const API = 'https://api.apify.com/v2'
-const ACTOR = 'apify~playwright-scraper'
-const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
 // Our probes run first: the Dembrandt bundle freezes animations at the end, which would erase the motion they measure.
 // The bundle is joined by concatenation, not a template literal, because its source contains backticks.
@@ -44,29 +42,15 @@ export interface Extraction {
   http: number | null; bodyChars: number; apifyRunId: string; raw: { tokens: Any | null; ours: Any | null; motion: Any | null }
 }
 
-async function api(token: string, p: string, init: RequestInit = {}): Promise<Any> {
-  const res = await fetch(`${API}${p}`, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } })
-  if (!res.ok) throw new Error(`apify ${p.split('?')[0]} -> HTTP ${res.status}`)
-  return (await res.json()) as Any
-}
-
 export async function extractSite(token: string, url: string, log: (s: string) => void = () => undefined): Promise<Extraction> {
-  const input = {
-    startUrls: [{ url }], pageFunction: PAGE_FUNCTION, launcher: 'chromium', waitUntil: 'load', headless: true,
-    maxRequestRetries: 1, maxPagesPerCrawl: 1, maxConcurrency: 1, pageLoadTimeoutSecs: 60, pageFunctionTimeoutSecs: 170,
-    proxyConfiguration: { useApifyProxy: true, apifyProxyGroups: ['RESIDENTIAL'], apifyProxyCountry: 'US' }, closeCookieModals: false,
-  }
-  const started = (await api(token, `/acts/${ACTOR}/runs?memory=4096&timeout=420`, { method: 'POST', body: JSON.stringify(input) })).data
-  log(`apify run ${started.id} started`)
-  let run: Any = started
-  for (let i = 0; i < 90 && !['SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED-OUT'].includes(run.status); i++) { await sleep(5000); run = (await api(token, `/actor-runs/${started.id}`)).data }
-  const items = (await api(token, `/datasets/${run.defaultDatasetId}/items?clean=true`)) as unknown as Any[]
+  const r = await runPlaywright(token, PAGE_FUNCTION, [url], { memoryMb: 4096, timeoutSecs: 420, pageFunctionSecs: 170 })
+  log(`apify run ${r.runId} ${r.status}`)
+  const { items, usd, runId } = r
   const it = items[0]
-  const usd = Number(run.usageTotalUsd ?? 0)
-  if (!it) throw new Error(`apify run ${run.status} returned no page (usage $${usd.toFixed(3)}): the site may have refused the visit`)
+  if (!it) throw new Error(`apify run ${r.status} returned no page (usage $${usd.toFixed(3)}): the site may have refused the visit`)
   if (it.status && it.status >= 400) throw new Error(`the site answered HTTP ${it.status} to the Apify visit (usage $${usd.toFixed(3)})`)
   const ok = (x: Any | undefined): Any | null => (x && !x.error ? x : null)
   const { md, cov } = mergeDna(url, ok(it.tokens), ok(it.dna), ok(it.motion) as MotionLibsProbe | null)
   const shots = ((it.shots ?? []) as Array<{ y: number; b64: string }>).map(s => ({ y: s.y, jpg: Buffer.from(s.b64, 'base64') }))
-  return { dna: md, cov, shots, usd, http: it.status ?? null, bodyChars: it.bodyChars ?? 0, apifyRunId: run.id, raw: { tokens: ok(it.tokens), ours: ok(it.dna), motion: ok(it.motion) } }
+  return { dna: md, cov, shots, usd, http: it.status ?? null, bodyChars: it.bodyChars ?? 0, apifyRunId: runId, raw: { tokens: ok(it.tokens), ours: ok(it.dna), motion: ok(it.motion) } }
 }

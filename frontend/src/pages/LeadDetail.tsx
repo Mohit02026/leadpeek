@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { Lead, LeadStatus } from '../types'
 import { getUser } from '../lib/auth'
+import LeadPitchPanel from '../components/LeadPitchPanel'
 
 const STATUS_OPTIONS: { value: LeadStatus; label: string; color: string }[] = [
   { value: 'new',           label: 'New',           color: 'text-sky-600 bg-sky-50 border-sky-200' },
@@ -103,6 +104,8 @@ export default function LeadDetail() {
 
         {/* Left col */}
         <div className="col-span-2 space-y-4">
+
+          {isAdmin && id && <LeadPitchPanel leadId={id} hasWebsite={!!lead.website_url} />}
 
           {/* Business info card */}
           <div className="bg-white rounded-2xl shadow-card p-6">
