@@ -9,6 +9,7 @@ import type { Anchors } from '../pitch/oneShot/anchors'
 import { extractSite } from '../pitch/oneShot/extract'
 import { ingestSite } from '../pitch/oneShot/ingest'
 import { clientFrom, runLoop } from '../pitch/oneShot/loop'
+import type { ReportNotes } from '../pitch/oneShot/loop'
 import { LocalRenderer } from '../pitch/qa/localRenderer'
 import type { GoogleProfile } from '../pitch/ingest/compose'
 import { Facts } from '../pitch/types'
@@ -32,7 +33,7 @@ export interface RunRecord {
   calls?: Array<{ label: string; inTok: number; outTok: number; stop: string; usd: number }>; defectsFirst?: string[]; defectsFinal?: string[]; seoFailures?: number; notes?: string[]
 }
 
-export interface LeadInfo { id: string; name: string; trade: string; city: string; url: string; google: GoogleProfile }
+export interface LeadInfo { id: string; name: string; trade: string; city: string; url: string; google: GoogleProfile; report?: ReportNotes | null }
 export interface StartIn { host: string; by: string; lead?: LeadInfo; refresh?: boolean }
 
 const num = (k: string, d: number): number => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : d }
@@ -135,7 +136,7 @@ async function execute(rec: RunRecord, i: StartIn): Promise<void> {
       if (!started) { started = true; await mark(rec, 'write', siteNote); return }
       await mark(rec, step === 'end' ? null : step, note)
     }
-    const r = await runLoop({ client: clientFrom(facts, anchors as unknown as Record<string, any>), dna: x.dna, targetShots: shots, renderer, workDir: work, budget: { capUsd: rec.capUsd, spentUsd: ingestModelUsd }, onStep })
+    const r = await runLoop({ client: clientFrom(facts, anchors as unknown as Record<string, any>, null, i.lead?.report ?? null), dna: x.dna, targetShots: shots, renderer, workDir: work, budget: { capUsd: rec.capUsd, spentUsd: ingestModelUsd }, onStep })
     await mark(rec, 'save')
     await putObject(runKey(rec.id, 'page-1.html'), r.page1, 'text/html')
     if (r.page2) await putObject(runKey(rec.id, 'page-2.html'), r.page2, 'text/html')

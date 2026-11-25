@@ -6,7 +6,11 @@ import pool from '../db/client'
 import { requireAdmin, requireAuth } from '../middleware/auth'
 import type { AuthRequest } from '../middleware/auth'
 import { storeConfigured } from '../lib/pitchStore'
-import { finalPage, getRun, HOST_RE, leadState, saveInputs, startRun } from '../services/pitchOneShot'
+import { factsOf } from '../lib/seoFactsOf'
+import type { ReportRow } from '../lib/seoFactsOf'
+import type { GoogleProfile } from '../pitch/ingest/compose'
+import type { ReportNotes } from '../pitch/oneShot/loop'
+import { finalPage, getRun, leadState, startRun } from '../services/pitchOneShot'
 import { createLink, isId, listLinks, resolveLink, revokeLink } from '../services/pitchShare'
 
 // Admin-only one-shot page job. A run starts from a lead (POST /lead/:leadId/run) and returns at once; GET reports its steps and the
@@ -16,9 +20,7 @@ import { createLink, isId, listLinks, resolveLink, revokeLink } from '../service
 export const pitchOneShotRouter = Router()
 export const pitchPreviewRouter = Router()
 
-const startSchema = z.object({ host: z.string().min(3).max(120) }).strict()
 const leadRunSchema = z.object({ refresh: z.boolean().optional() }).strict()
-const inputsSchema = z.object({ facts: z.unknown(), anchors: z.unknown() }).strict()
 const linkSchema = z.object({ minutes: z.number().int().min(1).max(525_600) }).strict()
 const limiter = rateLimit({ windowMs: 10 * 60_000, limit: 6, standardHeaders: true, legacyHeaders: false, keyGenerator: req => (req as AuthRequest).user?.username ?? 'anonymous', message: { error: 'Too many requests, try again in a few minutes' } })
 
@@ -28,21 +30,6 @@ pitchOneShotRouter.use((_req, res, next) => (storeConfigured() ? next() : void r
 const sendPage = (res: Response, page: Buffer): void => {
   res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': 'sandbox allow-scripts', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).send(page)
 }
-
-pitchOneShotRouter.put('/inputs/:host', limiter, async (req: AuthRequest, res) => {
-  const host = String(req.params.host).toLowerCase()
-  const body = inputsSchema.safeParse(req.body)
-  if (!HOST_RE.test(host) || !body.success) { res.status(400).json({ error: 'host and a body of { facts, anchors } are required' }); return }
-  try { await saveInputs(host, body.data.facts, body.data.anchors); res.json({ ok: true, host }) } catch { res.status(400).json({ error: 'facts or anchors failed validation' }) }
-})
-
-pitchOneShotRouter.post('/', limiter, async (req: AuthRequest, res) => {
-  const body = startSchema.safeParse(req.body)
-  if (!body.success) { res.status(400).json({ error: 'host is required' }); return }
-  const r = await startRun({ host: body.data.host.toLowerCase(), by: req.user?.username ?? 'admin' })
-  if (!r.ok) { res.status(r.code).json({ error: r.error }); return }
-  res.status(202).json({ runId: r.id })
-})
 
 interface LeadRow { id: string; business_name: string; city: string | null; category: string | null; subcategory: string | null; phone: string | null; address: string | null; rating: string | null; review_count: number | null; website_url: string | null }
 
@@ -58,9 +45,21 @@ pitchOneShotRouter.post('/lead/:leadId/run', limiter, async (req: AuthRequest, r
   try { url = new URL(lead.website_url ?? '') } catch { res.status(400).json({ error: 'this lead has no website to read' }); return }
   if (!/^https?:$/.test(url.protocol)) { res.status(400).json({ error: 'this lead has no website to read' }); return }
   const rating = Number(lead.rating)
+  // The lead's latest SEO report, when it came from one: its Google profile, on-page fixes and what already works.
+  let google: GoogleProfile = { phone: lead.phone, address: lead.address, rating: Number.isFinite(rating) && rating > 0 ? rating : null, reviews: lead.review_count }
+  let report: ReportNotes | null = null
+  try {
+    const row = (await pool.query('SELECT report, report_json, report_version, business_type FROM seo_reports WHERE lead_id = $1 AND status IN (\'complete\', \'partial\') ORDER BY created_at DESC LIMIT 1', [leadId])).rows[0] as ReportRow | undefined
+    const found = factsOf(row)
+    if (found) {
+      const nap = found.facts.nap
+      if (nap) google = { phone: nap.phone || google.phone, address: nap.address || google.address, rating: nap.rating ?? google.rating, reviews: nap.reviews ?? google.reviews }
+      report = { fixes: found.facts.ledger.filter(l => l.scope === 'On-page').map(l => ({ finding: l.finding, fix: l.fix })), keep: found.facts.protect }
+    }
+  } catch { /* no usable report: the lead's own fields are enough */ }
   const r = await startRun({
     host: url.hostname.toLowerCase().replace(/^www\./, ''), by: req.user?.username ?? 'admin', refresh: body.data.refresh,
-    lead: { id: lead.id, name: lead.business_name, trade: lead.category || lead.subcategory || 'local business', city: lead.city ?? '', url: url.toString(), google: { phone: lead.phone, address: lead.address, rating: Number.isFinite(rating) && rating > 0 ? rating : null, reviews: lead.review_count } },
+    lead: { id: lead.id, name: lead.business_name, trade: lead.category || lead.subcategory || 'local business', city: lead.city ?? '', url: url.toString(), google, report },
   })
   if (!r.ok) { res.status(r.code).json({ error: r.error }); return }
   res.status(202).json({ runId: r.id })

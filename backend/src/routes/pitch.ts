@@ -5,24 +5,10 @@ import pool from '../db/client'
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth'
 import { getProvider } from '../ai/provider'
 import { runPitch } from '../services/pitchPage'
-import type { SeoReportData } from '../lib/seoReport'
-import { buildFacts } from '../lib/seoFacts'
-import type { SeoFacts } from '../lib/seoFacts'
-import { buildFactsFromRun, parseRunData } from '../lib/seoFactsRun'
+import { factsOf } from '../lib/seoFactsOf'
+import type { ReportRow } from '../lib/seoFactsOf'
 
 const DAILY_CAP = Number(process.env.PITCH_DAILY_CAP ?? 5)
-
-interface ReportRow { report: SeoReportData | null; report_json: unknown; report_version: number; business_type: string }
-
-// A 13-page report (version 2) gets its gap ledger from its own findings; old reports keep the v0 builder.
-function factsOf(row: ReportRow | undefined): { facts: SeoFacts; businessType: string } | null {
-  if (!row) return null
-  if (row.report_version === 2) {
-    const data = parseRunData(row.report_json)
-    return data ? { facts: buildFactsFromRun(data, row.business_type), businessType: row.business_type } : null
-  }
-  return row.report ? { facts: buildFacts(row.report), businessType: row.report.businessType } : null
-}
 
 const startSchema = z.object({ reportId: z.string().uuid() }).strict()
 

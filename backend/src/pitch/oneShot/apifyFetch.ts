@@ -15,11 +15,11 @@ const PAGE_FUNCTION = `async function pageFunction(context) {
 }`
 
 // Returns pages in the order requested. A page the site refused comes back with its HTTP status and no HTML.
-export async function fetchPages(token: string, urls: string[]): Promise<{ pages: FetchedPage[]; usd: number }> {
+export async function fetchPages(token: string, urls: string[]): Promise<{ pages: FetchedPage[]; usd: number; failure: string | null }> {
   const r = await runPlaywright(token, PAGE_FUNCTION, urls, { memoryMb: 2048, timeoutSecs: 300, pageFunctionSecs: 60, concurrency: 2 })
   const byRequested = new Map(r.items.map(i => [String(i.requested), i]))
   return {
-    usd: r.usd,
+    usd: r.usd, failure: r.failure,
     pages: urls.map(u => {
       const it = byRequested.get(u)
       return { url: String(it?.url ?? u), httpStatus: typeof it?.status === 'number' ? it.status : null, html: typeof it?.html === 'string' ? it.html : '' }

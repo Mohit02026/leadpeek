@@ -24,7 +24,9 @@ type Mime = 'image/png' | 'image/jpeg'
 export type Block = { type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: Mime; data: string } }
 export const img = (b: Buffer, mime: Mime = 'image/png'): Block => ({ type: 'image', source: { type: 'base64', media_type: mime, data: b.toString('base64') } })
 
-export interface LoopClient { facts: Facts; anchors: Record<string, any>; tel: string; name: string; trade: string; logo: string | null; ctx: LoopCtx }
+// From the client's SEO report: on-page problems to fix on the new page, and what already works and must not be lost.
+export interface ReportNotes { fixes: Array<{ finding: string; fix: string }>; keep: string[] }
+export interface LoopClient { facts: Facts; anchors: Record<string, any>; tel: string; name: string; trade: string; logo: string | null; ctx: LoopCtx; report: ReportNotes | null }
 export interface CallStat { label: string; inTok: number; outTok: number; stop: string; usd: number }
 export interface LoopResult { html: string; measured: Measured; first: Measured; calls: CallStat[]; usd: number; page1: string; page2: string | null }
 
@@ -46,13 +48,21 @@ const referencesBlock = (): string => REFERENCES.map(j => {
 
 export const SYSTEM = `You are a senior art director and front-end designer. You write one complete, self-contained HTML page. Your reply is only the HTML document, starting with <!doctype html>, with no markdown fences and no commentary before or after it.`
 
-export function clientFrom(facts: Facts, anchors: Record<string, any>, video: string | null = null): LoopClient {
+export function clientFrom(facts: Facts, anchors: Record<string, any>, video: string | null = null, report: ReportNotes | null = null): LoopClient {
   const digits = String((plain(facts) as Record<string, any>).phone).replace(/\D/g, '')
   const tel = '+' + (digits.length === 10 ? '1' + digits : digits)
   const url: string | null = anchors.wordmark?.imageUrl ?? null
   // a logo file has "logo" in its name; a photo thumbnail picked up as a wordmark does not count
   const logo = url && /logo|wordmark|brand/i.test(url.split('/').pop() ?? '') ? url : null
-  return { facts, anchors, tel, name: facts.business.name.value, trade: facts.business.trade, logo, ctx: { logo, telDigits: digits.slice(-10), accentHex: anchors.accentHex ?? null, allowedIframe: video ? video.split('?')[0] : null } }
+  return { facts, anchors, tel, name: facts.business.name.value, trade: facts.business.trade, logo, report, ctx: { logo, telDigits: digits.slice(-10), accentHex: anchors.accentHex ?? null, allowedIframe: video ? video.split('?')[0] : null } }
+}
+
+// The report's findings as a prompt block. Locked rules and the head tags code adds always win over a fix.
+function reportBlock(r: ReportNotes | null): string {
+  if (!r || (!r.fixes.length && !r.keep.length)) return ''
+  const fixes = r.fixes.slice(0, 10).map(f => `- ${clip(f.finding, 160)}: ${clip(f.fix, 240)}`).join('\n')
+  const keep = r.keep.slice(0, 8).map(k => `- ${clip(k, 160)}`).join('\n')
+  return `\nFIXES FROM THE CLIENT'S SEO REPORT. These problems were measured on the client's current site. Make the new page solve each one where a single page can. The LOCKED rules above, the SEO rules and the head tags that code adds (robots, canonical, social tags, JSON-LD) win over any fix below, so skip a fix that would break them.\n${fixes || '- none'}\n${keep ? `Already working on the current site, keep it:\n${keep}\n` : ''}`
 }
 
 export function prompt1(c: LoopClient): string {
@@ -93,7 +103,7 @@ SEO RULES for the body. Follow strictly; code checks them.
 - The business name, address and phone appear as real text exactly as in the facts.
 - The first image has loading="eager" fetchpriority="high"; every later image has loading="lazy".
 - Label the page near the end: "Redesign concept for ${name}. Not the live site."
-
+${reportBlock(c.report)}
 CRAFT. Outcomes we measure after you write.
 - Text never covers a person's face or the treated area of a photo. Where type meets a photo, use a plain area or a solid panel, and set object-position so faces stay clear.
 - Side-by-side columns end at similar heights, or the shorter one is sticky on purpose. Avoid large empty areas (over about 160px) unless they are intended.

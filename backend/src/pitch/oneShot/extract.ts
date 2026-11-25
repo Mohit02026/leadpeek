@@ -47,7 +47,7 @@ export async function extractSite(token: string, url: string, log: (s: string) =
   log(`apify run ${r.runId} ${r.status}`)
   const { items, usd, runId } = r
   const it = items[0]
-  if (!it) throw new Error(`apify run ${r.status} returned no page (usage $${usd.toFixed(3)}): the site may have refused the visit`)
+  if (!it) throw new Error(`apify run ${r.status} returned no page (usage $${usd.toFixed(3)}): ${r.failure ?? 'the site may have refused the visit'}`)
   if (it.status && it.status >= 400) throw new Error(`the site answered HTTP ${it.status} to the Apify visit (usage $${usd.toFixed(3)})`)
   const ok = (x: Any | undefined): Any | null => (x && !x.error ? x : null)
   const { md, cov } = mergeDna(url, ok(it.tokens), ok(it.dna), ok(it.motion) as MotionLibsProbe | null)

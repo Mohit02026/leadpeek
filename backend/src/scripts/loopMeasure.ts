@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { faceCover } from '../pitch/qa/faceCover'
+import { normaliseImageLoading } from '../pitch/oneShot/imgLoading'
 import path from 'node:path'
 import { jsonLdScript } from '../pitch/build/jsonld'
 import { DESIGN_JS } from '../pitch/qa/probeDesign'
@@ -24,7 +25,7 @@ const IMAGES_ONLY = '<style id="__io">html,body{background:#fff!important}body *
 const shifted = (html: string, y: number, extra = ''): string => html.replace('</head>', `<style>html{transform:translateY(-${y}px)!important}</style>${extra}</head>`)
 
 export function finalise(html: string, facts: Facts): { preview: string; launch: string } {
-  const noLd = html.replace(/<script[^>]*application\/ld\+json[\s\S]*?<\/script>\s*/gi, '')
+  const noLd = normaliseImageLoading(html.replace(/<script[^>]*application\/ld\+json[\s\S]*?<\/script>\s*/gi, ''))
   // The page has no social links by design (phone is the only action), so the schema must not list them either.
   const ld = jsonLdScript(facts).replace(/,?"sameAs":\[[^\]]*\]/, '')
   const preview = withSeoBlock(noLd, facts).replace('</head>', `${ld}\n</head>`)
@@ -79,7 +80,8 @@ export async function measurePage(html: string, facts: Facts, r: LocalRenderer, 
   const page = eager(html)
   let probe: DesignProbe | null = null
   for (const w of [1440, 390]) {
-    const m = await r.probe<{ sw: number; vw: number; broken: number }>(page, w, `(() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth, broken: [...document.images].filter(i => !i.complete || i.naturalWidth === 0).length }))()`)
+    // Lazy images below the fold have not started loading, so every image is made eager and awaited (5 s each) before judging it.
+    const m = await r.probe<{ sw: number; vw: number; broken: number }>(page, w, `(async () => { const imgs = [...document.images]; imgs.forEach(i => { i.loading = 'eager' }); await Promise.all(imgs.map(i => i.complete ? 1 : new Promise(res => { i.addEventListener('load', res, { once: true }); i.addEventListener('error', res, { once: true }); setTimeout(res, 5000) }))); return { sw: document.documentElement.scrollWidth, vw: innerWidth, broken: imgs.filter(i => !i.complete || i.naturalWidth === 0).length } })()`)
     if (m.sw > m.vw + 1) defects.push({ code: 'overflow-x', where: `${w}px`, detail: `page is ${m.sw}px wide in a ${m.vw}px window` })
     if (m.broken) defects.push({ code: 'broken-images', where: `${w}px`, detail: `${m.broken} images did not load` })
   }

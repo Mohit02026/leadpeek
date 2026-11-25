@@ -13,7 +13,16 @@ export async function apiCall(token: string, p: string, init: RequestInit = {}):
   return (await res.json()) as Any
 }
 
-export interface ScrapeResult { items: Any[]; usd: number; runId: string; status: string }
+// failure: why the visit produced nothing (for example net::ERR_CERT_COMMON_NAME_INVALID), read from the actor's own log.
+export interface ScrapeResult { items: Any[]; usd: number; runId: string; status: string; failure: string | null }
+
+async function failureOf(token: string, runId: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${API}/actor-runs/${runId}/log`, { headers: { Authorization: `Bearer ${token}` } })
+    const m = (await res.text()).match(/Last Error Message: ([^\n]+)/)
+    return m ? m[1].replace(/\s+/g, ' ').slice(0, 200) : null
+  } catch { return null }
+}
 
 export async function runPlaywright(token: string, pageFunction: string, urls: string[], opts: { memoryMb?: number; timeoutSecs?: number; pageFunctionSecs?: number; concurrency?: number } = {}): Promise<ScrapeResult> {
   const input = {
@@ -25,5 +34,5 @@ export async function runPlaywright(token: string, pageFunction: string, urls: s
   let run: Any = started
   for (let i = 0; i < 120 && !['SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED-OUT'].includes(run.status); i++) { await sleep(5000); run = (await apiCall(token, `/actor-runs/${started.id}`)).data }
   const items = (await apiCall(token, `/datasets/${run.defaultDatasetId}/items?clean=true`)) as unknown as Any[]
-  return { items, usd: Number(run.usageTotalUsd ?? 0), runId: String(run.id), status: String(run.status) }
+  return { items, usd: Number(run.usageTotalUsd ?? 0), runId: String(run.id), status: String(run.status), failure: items.length ? null : await failureOf(token, String(run.id)) }
 }
