@@ -198,7 +198,9 @@ async function lookup(run: Run, li: LocationInput): Promise<Draft> {
     const loc = li.city ? await serpLocation(run, li.city, li.region ?? null, run.cc) : null
     args = { businessName: named, ...(loc ? { locationCode: loc.code } : {}) }
   }
-  const got = await attempt(() => fetchProfile(run, args))
+  // The data provider sometimes answers a temporary 500; one more try costs one call and saves a run that would fail at its first step.
+  let got = await attempt(() => fetchProfile(run, args))
+  if (!got.ok) got = await attempt(() => fetchProfile(run, args))
   if (!got.ok) return { ...base, profile: null, reason: `profile lookup failed: ${got.error}` }
   if (!got.value) return { ...base, profile: null, reason: 'no Google Business Profile matched' }
   const why = cid ? null : judgeMatch(li, wanted, got.value, host(run.input.company.url))

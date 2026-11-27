@@ -146,6 +146,15 @@ async function edgeScenarios(): Promise<void> {
   out('\nScenario G: profile lookup fails')
   const g = await run(GLOW_COMPANY, GLOW_LOCATIONS, ['get_business_profile'])
   check(g.resolved.length === 0 && g.items.every(i => i.state !== 'resolved' && i.reason.includes('failed')), 'nothing resolved, every reason names the failure (no city and no profile: unresolvable)')
+  out('\nScenario G2: the profile lookup fails once with a provider error, then answers')
+  const flaky = makeStub()
+  let profileCalls = 0
+  const session: ToolSession = { async callStructured(name, args) {
+    if (name === 'get_business_profile' && ++profileCalls === 1) throw new Error('Internal SE Server Error. The data provider is temporarily unavailable')
+    return flaky.session.callStructured(name, args)
+  } }
+  const g2 = await resolveLocations({ session, now: () => NOW }, { company: GLOW_COMPANY, locations: [GLOW_LOCATIONS[0]] })
+  check(g2.resolved.length === 1 && profileCalls === 2, `one retry resolves the location (profile calls ${profileCalls})`)
   out('\nScenario H: search_serp_locations fails (no guessed Google location name)')
   const h = await run(GLOW_COMPANY, GLOW_LOCATIONS, ['search_serp_locations'])
   check(h.resolved.length === 3 && h.resolved.every(l => l.serpLocationName === ''), 'still resolved from the profile; serpLocationName is the empty sentinel')

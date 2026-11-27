@@ -56,6 +56,7 @@ const cityOnly = (location: Location, serpLocationName: string, company: string)
   ({ ...location, latitude: 0, longitude: 0, cid: '', profileTitle: company, serpLocationName })
 
 export const NO_PROFILE = 'No Google Business Profile was found for this business, so the report cannot be made yet.'
+const NO_PROFILE_NO_CITY = 'No Google Business Profile was found for this name. Add the city next to the business name and try again.'
 const NO_MATCH = 'No Google Business Profile matched. Enter the business name exactly as it appears on Google, and the city.'
 const NO_NAME = 'Add the business name and city so the Google profile can be found.'
 
@@ -147,7 +148,7 @@ export async function locate(input: RunConfig, session: RunSession, opts: Locate
       forCity.push(loc)
     } else if (item.serpLocationName) forCity.push(cityOnly(item.location, item.serpLocationName, config.company.name))
   }
-  if (!resolved.length && !config.allowNoProfile) throw new Error(NO_PROFILE)
+  if (!resolved.length && !config.allowNoProfile) throw new Error(config.locations.some(l => l.city) ? NO_PROFILE : NO_PROFILE_NO_CITY)
   if (!meta.length) throw new Error(NO_MATCH)
   const contactUrl = resolved.map(l => links.get(l.cid)?.contact).find((c): c is string => !!c)
   const locationUrls = Object.fromEntries(resolved.flatMap(l => (l.websiteUrl ? [[l.id, l.websiteUrl] as const] : [])))
