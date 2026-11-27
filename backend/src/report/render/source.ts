@@ -26,7 +26,7 @@ function siteSentence(c: Ctx): string {
   const w = c.d.website
   if (!isOk(w)) return ''
   const { pagesFetched, urlsInSitemap } = w.sitemap
-  const which = pagesFetched === urlsInSitemap ? 'All sitemap pages' : `${pagesFetched} of ${urlsInSitemap} sitemap pages`
+  const which = pagesFetched === urlsInSitemap ? 'All sitemap pages' : `${pagesFetched} of ${urlsInSitemap} sitemap ${urlsInSitemap === 1 ? 'page' : 'pages'}`
   return `${which} of ${c.d.meta.company.domain} fetched ${c.date}.`
 }
 

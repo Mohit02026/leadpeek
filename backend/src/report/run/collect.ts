@@ -85,6 +85,7 @@ export async function website(e: Env, audit: AuditResult | null): Promise<Sectio
     contactUrl, locationUrls, ...(audit?.state === 'ok' ? { audit: audit.evidence } : {}),
     ...(e.o.get ? { get: e.o.get } : {}), ...(e.o.isPublic ? { isPublic: e.o.isPublic } : {}), ...(e.o.openLinks !== undefined ? { openLinks: e.o.openLinks } : {}),
     note: text => e.notes.add(9, text),
+    ...(e.o.apifyRun ? { apifyRun: e.o.apifyRun, apifyToken: 'test-token', fetcher: 'apify' as const } : {}),
     ...(e.o.apifyCache ? { wrapRun: run => cachedActorRunner(run, guarded(e.o.apifyCache as CallCache), keptHook(e.session)) } : {}),
   })
 }

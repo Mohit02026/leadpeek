@@ -105,7 +105,7 @@ function stopReason(crawl: CrawlResult, fetched: number, total: number): string 
 // A read that failed outright (nothing readable, or most pages lost to a wall) is a refusal, not a clean result.
 function crawlFailure(total: number, crawl: CrawlResult, readable: number): string | null {
   const stop = stopReason(crawl, readable, total)
-  if (readable === 0) return stop ?? `None of the ${total} sitemap pages could be fetched${crawl.failures[0] ? `: ${crawl.failures[0].reason}` : ''}.`
+  if (readable === 0) return stop ?? `${total === 1 ? 'The one sitemap page' : `None of the ${total} sitemap pages`} could not be fetched${crawl.failures[0] ? `: ${crawl.failures[0].reason}` : ''}.`
   return stop && readable < total * ENOUGH ? stop : null
 }
 

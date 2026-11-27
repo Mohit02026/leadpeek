@@ -41,6 +41,11 @@ function stateOf(query: QueryFn): State {
   return s
 }
 
+// The table can vanish after it was created (a restore, a failover to another database): forget that it exists so the next call creates it.
+function forgetIfMissing(query: QueryFn, e: unknown): void {
+  if ((e as { code?: string } | null)?.code === '42P01') stateOf(query).ready = null
+}
+
 // Only the error message, never a key, a response or a connection string.
 function warn(e: unknown): void {
   const msg = (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200)
@@ -103,6 +108,7 @@ export function pgCallCache(query: QueryFn = defaultQuery): CallCache {
         if (!(await ensureTable(query))) return null
         return await readEntry(query, key)
       } catch (e) {
+        forgetIfMissing(query, e)
         warn(e)
         return null
       }
@@ -115,6 +121,7 @@ export function pgCallCache(query: QueryFn = defaultQuery): CallCache {
         s.puts += 1
         if (s.puts % PRUNE_EVERY === 0) await prune(query)
       } catch (e) {
+        forgetIfMissing(query, e)
         warn(e)
       }
     },

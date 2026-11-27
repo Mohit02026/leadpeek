@@ -1,6 +1,7 @@
 import type { JsonOptions } from '../../ai/provider'
 import type { Getter } from '../collect/website/http'
 import type { LinkOpener } from '../collect/website/types'
+import type { ActorRunner } from '../collect/website/apify'
 import type { ReportData, Unavailable } from '../types'
 import type { CallCache } from './callCache'
 import type { RunSession } from './session'
@@ -30,6 +31,8 @@ export interface RunOptions {
   auditSleep?: (ms: number) => Promise<void>  // also the wait between rank grid polls
   // Answers kept from earlier runs for the paid Apify reads (website crawl, Maps search); same store as the OpenSEO call cache.
   apifyCache?: CallCache
+  // Tests: a fake hosted (Apify) site reader; the website stage then reads only through it.
+  apifyRun?: ActorRunner
   // Skip the HTML, PDF and PNG output (tests that only compare data).
   skipRender?: boolean
   // ISO date (YYYY-MM-DD) of the run; default: the date in run.json, else today.

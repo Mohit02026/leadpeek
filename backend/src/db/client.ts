@@ -9,6 +9,9 @@ function getPool(): Pool {
       connectionString: process.env.DATABASE_URL,
       ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
     })
+    // An idle connection that dies (the database restarts or fails over) is emitted as an 'error' event; with no listener Node treats it
+    // as an uncaught exception and ends the process. The pool drops that connection itself and opens a new one on the next query.
+    _pool.on('error', e => { process.stderr.write(`db pool: ${e.message.split('\n')[0].slice(0, 200)}\n`) })
   }
   return _pool
 }
