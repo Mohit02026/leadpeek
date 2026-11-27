@@ -12,7 +12,7 @@ type Defect = Ok<ReportData['website']>['defects'][DefectKey]
 // was found uses the narrative's text, because that text states the finding.
 const NAMES: Record<DefectKey, { subject: string; clear: string; title: string }> = {
   localPhone: { subject: 'Your location pages', clear: 'Local phone numbers match', title: 'Local phone numbers' },
-  duplicatePages: { subject: 'Your treatment pages', clear: 'No duplicate treatment pages', title: 'Duplicate pages' },
+  duplicatePages: { subject: 'Your service pages', clear: 'No duplicate service pages', title: 'Duplicate pages' },
   thinLocationPage: { subject: 'Your location pages', clear: 'Location pages have enough content', title: 'Location page depth' },
   missingSchema: { subject: 'Your pages', clear: 'Business schema is in place', title: 'Business schema' },
   testPages: { subject: 'Your sitemap', clear: 'No test pages in the sitemap', title: 'Test pages in the sitemap' },

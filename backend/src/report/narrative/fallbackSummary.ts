@@ -35,7 +35,7 @@ function doorsLine(r: ReportBody): string {
   if (!hasDoors(r)) return 'We did not search from your doors this run.'
   const t = r.standing.tallies, n = r.meta.locations.length
   const from = n === 1 ? 'your address' : `your ${n} addresses`
-  return `We searched ${t.doorSearches} ${plural(t.doorSearches, 'treatment')} from ${from}. You were #1 for ${t.doorNumberOne} and in the top 3 for ${t.doorTop3}.`
+  return `We searched ${t.doorSearches} ${plural(t.doorSearches, 'service')} from ${from}. You were #1 for ${t.doorNumberOne} and in the top 3 for ${t.doorTop3}.`
 }
 
 function cityLine(r: ReportBody): string {
@@ -126,11 +126,11 @@ function ownLine(key: string): string {
   const lines: Array<[RegExp, string]> = [
     [/^second-profile$/, 'Confirm the profile on your phone number is the one customers should see.'],
     [/^local-numbers-live-pages$/, 'Check each location page against its own profile before the next crawl.'],
-    [/^one-page-per-treatment-per-city$/, 'Merge the pages that cover the same treatment in the same city and fix the page problems the audit found.'],
+    [/^one-page-per-treatment-per-city$/, 'Merge the pages that cover the same service in the same city and fix the page problems the audit found.'],
     [/^one-name-everywhere$/, 'Work through each listing that shows another name and correct it.'],
     [/^profiles-and-schema$/, 'Fill in the profile categories, the schema and the thin location page.'],
     [/-authority$/, 'Earn local links for the main city and point them at its page.'],
-    [/^win-.+-ai-answers$/, 'Check how assistants answer the treatment questions after the pages change.'],
+    [/^win-.+-ai-answers$/, 'Check how assistants answer the service questions after the pages change.'],
     [/^measure-rankings$/, 'Check the map pack, the grids and the AI answers each month against today.'],
   ]
   return lines.find(([re]) => re.test(key))?.[1] ?? 'We check this step again at the next monthly run.'
@@ -213,6 +213,6 @@ export function nextStepText(r: ReportBody): Out<'nextStep'> {
   return {
     headline: fit(`Let's make ${focusOf(r).city}`, 50),
     accent: fit(`know ${r.meta.company.name}.`, 50),
-    body: fit(`We will walk you through the findings, show you where patients are choosing someone else, and answer anything. If it makes sense, we start the same week.${help}`, 380),
+    body: fit(`We will walk you through the findings, show you where customers are choosing someone else, and answer anything. If it makes sense, we start the same week.${help}`, 380),
   }
 }

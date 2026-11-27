@@ -22,9 +22,9 @@ export const FIX_ACTION: Readonly<Record<FindingKind, string>> = {
   'different-business-name': 'Make your name, address and phone the same on every listing so customers and AI find you.',
   'lookalike-domain-links': 'Check where the lookalike domain points before we link anything to it.',
   'city-map-pack-missing': 'Rebuild the profile and location page for each city search where you miss the map pack.',
-  'ai-not-naming': 'Write one clear page per treatment per city, so AI assistants have something to quote.',
+  'ai-not-naming': 'Write one clear page per service per city, so AI assistants have something to quote.',
   'grid-rival-leads': 'Close the gap to the rival that wins the most grid points: categories, reviews and photos.',
-  'profile-category-gap': 'Give every profile the full category set for the treatments it offers.',
+  'profile-category-gap': 'Give every profile the full category set for the services it offers.',
   'authority-wrong-city': 'Point new links at the page for your main city.',
   'site-wrong-phone': 'Show each location page its own profile phone number.',
   'site-duplicate-pages': 'Merge duplicate pages into one strong page each, with redirects.',
@@ -136,7 +136,7 @@ function aiNot(r: ReportBody, loc: Location): FindingText | null {
   const picked = [...new Set(r.aiCheck.answers.filter(a => a.questionId === qn.id).flatMap(a => a.pickedInstead))].slice(0, 3)
   return {
     title: `AI assistants do not name you in ${loc.city}.`,
-    body: pack(520, [{ text: t ? `For ${q(qn.text)}, ${t.named} of ${count(t.asked, 'answer')} named you.` : '', keep: true }, picked.length ? `They named ${list(picked)} instead.` : '', 'We would write one clear page per treatment in that city.']),
+    body: pack(520, [{ text: t ? `For ${q(qn.text)}, ${t.named} of ${count(t.asked, 'answer')} named you.` : '', keep: true }, picked.length ? `They named ${list(picked)} instead.` : '', 'We would write one clear page per service in that city.']),
   }
 }
 
@@ -154,7 +154,7 @@ function gridRival(r: ReportBody, loc: Location): FindingText | null {
 function categories(r: ReportBody): FindingText | null {
   if (!isOk(r.profiles)) return null
   const rows = r.profiles.rows.map(p => `${p.label}: ${p.categories.length ? p.categories.join(', ') : 'no categories'}.`)
-  return { title: 'Your profiles use different categories.', body: pack(520, [{ text: rows.join(' '), keep: true }, 'Give each profile the full category set for the treatments it offers.']) }
+  return { title: 'Your profiles use different categories.', body: pack(520, [{ text: rows.join(' '), keep: true }, 'Give each profile the full category set for the services it offers.']) }
 }
 
 function authority(r: ReportBody, loc: Location): FindingText | null {
@@ -182,7 +182,7 @@ function duplicatesText(r: ReportBody): FindingText | null {
   const e = found(r, 'duplicatePages')
   if (!e) return null
   const ex = e.example ? `, for example ${e.example.paths[0]} and ${e.example.paths[1]}${e.example.identicalText ? ', with identical text' : ''}` : ''
-  return { title: 'Duplicate pages split your treatments.', body: pack(320, [`${count(e.treatmentsWithDuplicates, 'treatment')} ${e.treatmentsWithDuplicates === 1 ? 'has' : 'have'} two or more pages${ex}.`, 'Google has to pick one.']) }
+  return { title: 'Duplicate pages split your services.', body: pack(320, [`${count(e.treatmentsWithDuplicates, 'service')} ${e.treatmentsWithDuplicates === 1 ? 'has' : 'have'} two or more pages${ex}.`, 'Google has to pick one.']) }
 }
 
 function thin(r: ReportBody): FindingText | null {

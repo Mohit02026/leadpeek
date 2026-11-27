@@ -12,8 +12,29 @@ type Reasons = string[]
 // A count of 1 followed by a plural noun ("1 reviews", "of the 1 city searches"). Only nouns the report counts, so a business name is never flagged.
 const ONE_PLURAL = /\b1 (?:[A-Za-z]+ )?(reviews|searches|grids|pages|links|answers|assistants|locations|profiles|treatments|words|points|listings|checks|websites|questions)\b/gi
 
+// Words that fit a clinic, spa or similar practice. A report may use them only when the client's own data shows that kind of business
+// (a name, a category, a search phrase), so a plumber's or a restaurant's report never talks about treatments or patients and a med
+// spa's still can. Identifier-style strings (plan keys such as "one-page-per-treatment-per-city") are our labels, not the client's words.
+const TRADE_WORDS = /\b(treatments?|patients?)\b/gi
+const PRACTICE = /\b(treatments?|patients?|spas?|clinics?|medical|medicine|aesthetics?|dental|dentists?|doctors?|physicians?|therapy|therapists?|skin|salons?|wellness|health|care)\b/
+const practiceCache = new WeakMap<Corpus, boolean>()
+function isPractice(c: Corpus): boolean {
+  let v = practiceCache.get(c)
+  if (v === undefined) {
+    v = PRACTICE.test(c.strings.filter(s => !/^[a-z0-9{}]+(?:-[a-z0-9{}]+)+$/.test(s)).join(' ').toLowerCase())
+    practiceCache.set(c, v)
+  }
+  return v
+}
+
+function tradeWordReasons(rest: string, c: Corpus): Reasons {
+  if (isPractice(c)) return []
+  return [...new Set([...rest.matchAll(TRADE_WORDS)].map(x => x[1].toLowerCase().replace(/s$/, '')))]
+    .map(w => `uses the word "${w}", but the data does not show a clinic, spa or similar practice; say "service" or the data's own word`)
+}
+
 export function wordingRules(text: string, rest: string, c: Corpus): Reasons {
-  const out: Reasons = []
+  const out: Reasons = tradeWordReasons(rest, c)
   for (const m of rest.matchAll(ONE_PLURAL)) out.push(`says "${m[0]}": use the singular after a count of 1`)
   for (const b of BANNED_PHRASES) if (b.re.test(text)) out.push(`banned wording: ${b.why}`)
   if (CONTRAST_FRAMES.some(re => re.test(text))) out.push('uses a "not X but Y" or "not just X" contrast; state only what is true')

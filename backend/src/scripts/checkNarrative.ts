@@ -98,6 +98,28 @@ function planFitChecks(g: Golden): void {
   record('p: every step has its own title from its findings', new Set(titles).size === titles.length && titles.every(t => t.length > 0), titles.join(' | '))
 }
 
+// The same report with every trade word taken out of the client's own data: what a plumber's or a restaurant's report would hold.
+const TRADE = /\b(med spas?|treatments?|patients?|spas?|clinics?|medical|medicine|aesthetics?|dental|dentists?|doctors?|physicians?|therapy|therapists?|skin|salons?|wellness|health|care)\b/gi
+const KEY_LIKE = /^[a-z0-9{}]+(?:-[a-z0-9{}]+)+$/
+function scrub(v: unknown): unknown {
+  if (typeof v === 'string') return KEY_LIKE.test(v) ? v : v.replace(TRADE, 'service')
+  if (Array.isArray(v)) return v.map(scrub)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrub(x)]))
+  return v
+}
+
+function tradeChecks(g: Golden): void {
+  const body = scrub(clone(g.body)) as ReportBody
+  const fb = fallbackNarrative(body)
+  const words = JSON.stringify(fb).replace(/"key":"[^"]*"/g, '').match(/\b(treatments?|patients?)\b/gi) ?? []
+  record('t: template text for a business with no trade words in its data uses none', words.length === 0, words.slice(0, 5).join(', '))
+  record('t: that template text passes the validator', validateNarrative(body, fb).length === 0, show(validateNarrative(body, fb)))
+  const bad = validateNarrative(body, withSlot(fb, 'summary.working', 'Your treatments are listed on 1 profile.'))
+  record('t: the validator rejects a clinic word when the data shows no clinic or spa', bad.some(i => i.slot === 'summary.working' && i.reason.includes('does not show a clinic')), show(bad))
+  const ok = validateNarrative(g.body, withSlot(g.narrative, 'summary.working', slotValue(g.narrative, 'summary.working')))
+  record('t: a clinic word is allowed when the data shows a clinic or spa (Spec text unchanged)', !ok.some(i => i.reason.includes('does not show a clinic')), show(ok))
+}
+
 function schemaFor(n: unknown): boolean { return Narrative.safeParse(n).success }
 
 function fallbackChecks(g: Golden): void {
@@ -201,6 +223,7 @@ async function main(): Promise<void> {
   specChecks(g)
   plantChecks(g)
   planFitChecks(g)
+  tradeChecks(g)
   fallbackChecks(g)
   configChecks(g)
   await stageChecks(g)

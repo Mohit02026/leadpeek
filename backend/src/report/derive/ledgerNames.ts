@@ -55,7 +55,7 @@ export function cityMapPack(m: Measured, f: Finding): Draft | null {
   const place = labelOf(m, f.locationId ?? '')
   const total = s.citySearches.filter(r => r.locationId === f.locationId).length
   const queries = indexes(f, 'standing.citySearches').flatMap(i => s.citySearches[i]?.query ?? [])
-  return OFF(`Not in the map pack for ${queries.length} of ${total} ${place} city searches`, queries.map(q => `"${q}"`).join(', '), 'Profile categories, reviews and one page per treatment per city decide the pack. Link the redesign to the right location page')
+  return OFF(`Not in the map pack for ${queries.length} of ${total} ${place} city searches`, queries.map(q => `"${q}"`).join(', '), 'Profile categories, reviews and one page per service per city decide the pack. Link the redesign to the right location page')
 }
 
 export function aiNotNaming(m: Measured, f: Finding): Draft | null {
@@ -64,7 +64,7 @@ export function aiNotNaming(m: Measured, f: Finding): Draft | null {
   const q = a.questions.find(x => x.locationId === f.locationId)
   const rows = indexes(f, 'aiCheck.answers').flatMap(i => a.answers[i] ?? [])
   const picked = [...new Set(rows.flatMap(r => r.pickedInstead))]
-  return OFF(`None of ${rows.length} AI assistants named ${m.meta.company.name}${q ? ` for "${q.text}"` : ''}`, picked.length ? `Named instead: ${picked.join(', ')}. AI answers are a sample, not a rate` : 'AI answers are a sample, not a rate', 'A clear page for one treatment in one city, and correct listings on the directories AI reads, get quoted')
+  return OFF(`None of ${rows.length} AI assistants named ${m.meta.company.name}${q ? ` for "${q.text}"` : ''}`, picked.length ? `Named instead: ${picked.join(', ')}. AI answers are a sample, not a rate` : 'AI answers are a sample, not a rate', 'A clear page for one service in one city, and correct listings on the directories AI reads, get quoted')
 }
 
 export function gridRival(m: Measured, f: Finding): Draft | null {
@@ -72,5 +72,5 @@ export function gridRival(m: Measured, f: Finding): Draft | null {
   if (!isOk(m.grids) || !g || !g.leaders[0]) return null
   const kept = g.offViewColumns.filter(off => !off).length * 5
   const lead = g.leaders[0]
-  return OFF(`${lead.name} wins ${lead.wins} of ${kept} map squares around ${labelOf(m, g.locationId)}; the client wins ${g.clientWins}`, `Top 3 at ${g.top3} of ${kept}; ${g.spacingKm} km grid for "${m.grids.search}"`, 'Reviews that name the treatment, matching categories and a strong page per treatment')
+  return OFF(`${lead.name} wins ${lead.wins} of ${kept} map squares around ${labelOf(m, g.locationId)}; the client wins ${g.clientWins}`, `Top 3 at ${g.top3} of ${kept}; ${g.spacingKm} km grid for "${m.grids.search}"`, 'Reviews that name the service, matching categories and a strong page per service')
 }

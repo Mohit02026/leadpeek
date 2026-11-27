@@ -23,14 +23,14 @@ export function siteDuplicates(m: Measured): Draft | null {
   if (!e) return null
   const where = e.locationId ? ` in ${labelOf(m, e.locationId)}` : ''
   const ex = e.example ? `e.g. ${e.example.paths.join(' and ')}${e.example.identicalText ? ', identical text' : ''}` : 'OpenSEO site crawl'
-  return { finding: `${e.treatmentsWithDuplicates} treatments${where} have two or more near-identical pages`, evidence: ex, scope: 'Site-level', fix: 'Merge into one page each with 301 redirects. Link the redesign to the surviving URL', where: 'Handoff note' }
+  return { finding: `${e.treatmentsWithDuplicates} ${e.treatmentsWithDuplicates === 1 ? 'service' : 'services'}${where} ${e.treatmentsWithDuplicates === 1 ? 'has' : 'have'} two or more near-identical pages`, evidence: ex, scope: 'Site-level', fix: 'Merge into one page each with 301 redirects. Link the redesign to the surviving URL', where: 'Handoff note' }
 }
 
 export function siteThin(m: Measured): Draft | null {
   const e = isOk(m.website) ? found(m.website.defects.thinLocationPage) : null
   if (!e) return null
   const above = e.othersAbove ? `; other location pages run past ${fmt(e.othersAbove.words)} words` : ''
-  return { finding: `The ${labelOf(m, e.locationId)} location page has ${fmt(e.words)} words`, evidence: `${e.onlyHeading ? `Only heading: "${e.onlyHeading}"` : 'Thin page'}${above}`, scope: 'On-page', fix: 'Expand with real content for the treatments served, using only facts the client confirms', where: 'Location page body' }
+  return { finding: `The ${labelOf(m, e.locationId)} location page has ${fmt(e.words)} words`, evidence: `${e.onlyHeading ? `Only heading: "${e.onlyHeading}"` : 'Thin page'}${above}`, scope: 'On-page', fix: 'Expand with real content for the services served, using only facts the client confirms', where: 'Location page body' }
 }
 
 export function siteSchema(m: Measured): Draft | null {
@@ -76,7 +76,7 @@ export function categoryGap(m: Measured, f: Finding): Draft | null {
   const rows = m.profiles.rows
   const most = Math.max(...rows.map(r => r.categories.length))
   const named = f.evidence.flatMap(e => { const i = Number(/\[(\d+)\]/.exec(e.path)?.[1]); return rows[i] ? [`${rows[i].label} lists ${rows[i].categories.length}`] : [] })
-  return { finding: 'Google profile categories differ between locations', evidence: `${named.join(', ')}; the fullest profile lists ${most}`, scope: 'Off-page', fix: 'Give each profile the full category set for the treatments it offers', where: 'Handoff note' }
+  return { finding: 'Google profile categories differ between locations', evidence: `${named.join(', ')}; the fullest profile lists ${most}`, scope: 'Off-page', fix: 'Give each profile the full category set for the services it offers', where: 'Handoff note' }
 }
 
 export function authority(m: Measured): Draft | null {

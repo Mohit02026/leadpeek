@@ -45,7 +45,7 @@ export function otherNamesText(r: ReportBody): Out<'otherNames'> {
   }
 }
 
-const WOULD_DO = 'Give every profile the full category set for the treatments it offers. Match each profile’s phone on its own location page. Add photos and posts every week. Ask for a review after each visit and reply to every one-star review. No bought reviews.'
+const WOULD_DO = 'Give every profile the full category set for the services it offers. Match each profile’s phone on its own location page. Add photos and posts every week. Ask for a review after each visit and reply to every one-star review. No bought reviews.'
 
 export function profilesText(r: ReportBody): Out<'profiles'> {
   const p = r.profiles
@@ -99,16 +99,16 @@ export function aiCheckText(r: ReportBody): Out<'aiCheck'> {
   const picked = [...new Set(a.answers.filter(x => x.questionId === qn.id).flatMap(x => x.pickedInstead))].slice(0, 3)
   return {
     headline: fit(`${a.tallies.named} of ${count(a.tallies.asked, 'answer')} ${a.tallies.asked === 1 ? 'names' : 'name'} you.`, 80),
-    intro: fit(`We asked ${list(a.assistants)} ${a.questions.length} ${plural(a.questions.length, 'question')} a patient would ask.`, 260),
+    intro: fit(`We asked ${list(a.assistants)} ${a.questions.length} ${plural(a.questions.length, 'question')} a customer would ask.`, 260),
     verdicts: a.answers.map(x => ({ questionId: x.questionId, assistant: x.assistant, text: verdict(x) })),
     focusSummary: pack(340, [{ text: t ? `For ${q(qn.text)}, ${t.named} of ${count(t.asked, 'answer')} named you.` : '', keep: true }, picked.length ? `They named ${list(picked)} instead.` : '']) || 'We have no answer to summarise for this city.',
     whyTitle: 'What the answers show',
-    whyBody: 'Assistants quote clear pages and trusted directories. A clear page for each treatment in each city gives them something to quote. These are a few answers, so read them as a sample.',
+    whyBody: 'Assistants quote clear pages and trusted directories. A clear page for each service in each city gives them something to quote. These are a few answers, so read them as a sample.',
   }
 }
 
 const EYEBROW: Readonly<Record<DefectKey, string>> = {
-  localPhone: 'Your location pages', duplicatePages: 'Your treatment pages', thinLocationPage: 'Your location pages',
+  localPhone: 'Your location pages', duplicatePages: 'Your service pages', thinLocationPage: 'Your location pages',
   missingSchema: 'Your location pages', testPages: 'Your sitemap', brokenBooking: 'Your booking links',
 }
 const CLEAR: Readonly<Record<DefectKey, string>> = {
@@ -135,7 +135,7 @@ export function websiteText(r: ReportBody): Out<'website'> {
   const keys = applicableDefectKeys(w.defects)
   const n = keys.filter(k => w.defects[k].status === 'found').length
   const s = w.sitemap
-  const words = s.treatmentPageWords ? `Treatment pages run ${fmt(s.treatmentPageWords.min)} to ${count(s.treatmentPageWords.max, 'word')}.` : ''
+  const words = s.treatmentPageWords ? `Service pages run ${fmt(s.treatmentPageWords.min)} to ${count(s.treatmentPageWords.max, 'word')}.` : ''
   const stop = s.stoppedEarly ? `The crawl stopped early: ${s.stoppedEarly.reason.replace(/[.\s]+$/, '')}.` : ''
   return {
     headline: n ? `${n} website ${plural(n, 'check', 'checks')} found a problem.` : 'Your website checks came back clean.',
