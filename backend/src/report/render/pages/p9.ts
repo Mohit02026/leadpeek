@@ -2,6 +2,7 @@ import { DEFECT_KEYS, applicableDefectKeys, isOk, type DefectKey, type Ok, type 
 import { html, type Safe } from '../esc'
 import { endSentence, fmtInt, listAnd, plural } from '../format'
 import type { Ctx } from '../ctx'
+import { auditRows, groupAudit, kindsLine } from '../auditGroups'
 import { eyebrow, headline, lead, pageShell, unavailableNotice } from '../parts'
 import { sourceFor } from '../source'
 
@@ -66,11 +67,10 @@ function auditBand(w: Ok<ReportData['website']>): Safe {
   const a = w.sitemap.audit
   const types = auditTypes(w)
   if (!a || !types.length) return html``
-  const chip = (s: string): string => (s === 'critical' ? 'crit' : s === 'warning' ? 'warn' : 'na')
-  const rows = types.slice(0, 3).map(t => html`<div class="arow"><span class="chipst ${chip(t.severity)}">${t.severity.toUpperCase()}</span><b>${t.title}</b><span class="n">${fmtInt(t.pages)} of ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')}</span></div>`)
-  const fix = types[0].fix ? html`<p class="howfix"><b>The biggest one, and how to fix it:</b> ${endSentence(types[0].fix)}</p>` : html``
-  const more = types.length > 3 ? ` · ${fmtInt(types.length)} kinds, the biggest 3 shown` : ''
-  return html`<div class="audit"><span class="label">What the site audit found · ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')} checked${more}</span>${rows}${fix}</div>`
+  const groups = groupAudit(types)
+  const biggest = types[0]
+  const fix = biggest.fix ? html`<p class="howfix"><b>The biggest one is ${biggest.title} (${fmtInt(biggest.pages)} of ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')}). How to fix it:</b> ${endSentence(biggest.fix)}</p>` : html``
+  return html`<div class="audit"><span class="label">What the site audit found · ${kindsLine(groups, a.pages, 3)}</span>${auditRows(groups, 3, 3)}${fix}</div>`
 }
 
 export function page9(c: Ctx): Safe {

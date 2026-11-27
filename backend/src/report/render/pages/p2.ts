@@ -1,4 +1,5 @@
-import { isOk } from '../../types'
+import { isOk, type Ok, type ReportData } from '../../types'
+import { auditRows, groupAudit, kindsLine, type AuditGroup } from '../auditGroups'
 import { html, type Safe } from '../esc'
 import { endSentence, fmtInt, listAnd } from '../format'
 import { focusLocation, locationCount, type Ctx } from '../ctx'
@@ -64,14 +65,16 @@ function reasonsNote(cards: Card[]): Safe | '' {
 const statHtml = (k: Card): Safe =>
   html`<div class="stat"><div class="num ${k.num === '—' ? 'mute' : k.bad ? 'bad' : ''}">${k.num}</div><div class="t3">${k.label}</div><p class="body">${k.body}</p></div>`
 
-function fixPanel(c: Ctx): Safe {
+// tight: the audit section follows, so the panel gives up some of its minimum height to leave it room above the footer.
+function fixPanel(c: Ctx, tight: boolean): Safe {
   const n = c.d.narrative.summary
+  const cls = tight ? 'panel fix tight' : 'panel fix'
   if (c.d.summary.fixTodayFindingId !== null) {
-    return html`<div class="panel fix"><span class="label">Fix this today</span><div class="ft">${n.fixTitle}</div><p class="body">${n.fixBody}</p></div>`
+    return html`<div class="${cls}"><span class="label">Fix this today</span><div class="ft">${n.fixTitle}</div><p class="body">${n.fixBody}</p></div>`
   }
   const gaps = unavailableNames(c)
   const tail = gaps.length ? ` ${gaps.join(', ')} could not be read, so those checks are open.` : ''
-  return html`<div class="panel fix"><span class="label">Fix this today</span><div class="ft">Nothing urgent to fix today.</div><p class="body">${`The checks in this report found nothing that needs fixing today. The plan keeps what is working in place.${tail}`}</p></div>`
+  return html`<div class="${cls}"><span class="label">Fix this today</span><div class="ft">Nothing urgent to fix today.</div><p class="body">${`The checks in this report found nothing that needs fixing today. The plan keeps what is working in place.${tail}`}</p></div>`
 }
 
 export function unavailableNames(c: Ctx): string[] {
@@ -80,11 +83,30 @@ export function unavailableNames(c: Ctx): string[] {
   return pairs.filter(([, s]) => s.status !== 'ok').map(([n]) => n)
 }
 
+// The site audit as its own section: its problems grouped by area, the two worst areas with their biggest problems named (more areas
+// and the fix are on page 9). Shown only when the audit has a problem list with a warning or worse; notices alone do not earn the room.
+function auditGroups(c: Ctx): { a: NonNullable<ReturnType<typeof auditOf>>; groups: AuditGroup[] } | null {
+  const a = auditOf(c)
+  const types = a?.types ?? []
+  return a && types.some(t => t.severity !== 'notice') ? { a, groups: groupAudit(types) } : null
+}
+
+function auditOf(c: Ctx): Ok<ReportData['website']>['sitemap']['audit'] {
+  const w = c.d.website
+  return isOk(w) ? w.sitemap.audit : undefined
+}
+
+function auditStrip(c: Ctx): Safe | '' {
+  const g = auditGroups(c)
+  if (!g) return ''
+  return html`<div class="audit top"><div class="t3">What the site audit found</div><p class="sub">${kindsLine(g.groups, g.a.pages, 2)}</p>${auditRows(g.groups, 2, 2)}</div>`
+}
+
 export function page2(c: Ctx): Safe {
   const n = c.d.narrative
   const cards = [doorsCard(c), cityCard(c), aiCard(c)]
   const body = html`${eyebrow('The short version')}${headline(n.summary.headline)}
-    <div class="stats">${cards.map(statHtml)}</div>${reasonsNote(cards)}${fixPanel(c)}
+    <div class="stats">${cards.map(statHtml)}</div>${reasonsNote(cards)}${fixPanel(c, auditGroups(c) !== null)}${auditStrip(c)}
     ${twoCol(textBox('What’s working', n.summary.working, true), textBox('What’s not', n.summary.notWorking, true))}`
   return pageShell(c, 2, 'pale', body, sourceFor(c, 2))
 }

@@ -210,6 +210,14 @@ const SITE = `
 .arow .chipst{flex:none;width:46pt;text-align:center}
 .arow b{font-weight:700}
 .arow .n{margin-left:auto;font-weight:700;white-space:nowrap}
+.fix.tight{min-height:112pt}
+.arow .cat{flex:none;width:120pt}
+.arow .it{flex:1;line-height:1.3;color:var(--muted-pale);font-size:8.6pt}
+.audit.top{margin:0 0 20pt;padding:15pt 21pt 9pt;border-left:3.5pt solid var(--red)}
+.audit.top .t3{font-size:18pt;color:var(--navy);margin-bottom:4pt}
+.audit.top .sub{font-weight:700;font-size:7pt;letter-spacing:1.9pt;text-transform:uppercase;color:var(--gold-on-pale);margin:0 0 9pt}
+.audit.top .arow{font-size:10pt;padding:5pt 0}
+.audit.top .arow .chipst{font-size:6.3pt;width:54pt}
 .audit .howfix{font-size:8.2pt;margin-top:4pt;padding-top:5pt;border-top:.75pt solid var(--border);line-height:1.35}
 `
 
