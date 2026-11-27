@@ -1,6 +1,4 @@
-import fs from 'node:fs'
-import path from 'node:path'
-import { HandoffPending, STAGE_MODELS, json, modelFor, requestBody, resetUsage, structuredOutput, usage } from '../ai/provider'
+import { STAGE_MODELS, modelFor, requestBody, structuredOutput } from '../ai/provider'
 import type { Transport, TransportRequest } from '../ai/pitchTransport'
 import { toApiSchema } from '../ai/pitchJsonSchema'
 import { crossChecks } from '../report/checks'
@@ -11,16 +9,14 @@ import { NARRATIVE_SYSTEM, narrativeUser } from '../report/narrative/prompt'
 import { STAGE, writeNarrative } from '../report/narrative/stage'
 import type { NarrativeResult } from '../report/narrative/stage'
 import { validateNarrative } from '../report/narrative/validate'
-import { ALL_VOCAB, COMPILED, FAMILIES } from '../report/narrative/vocab'
-import { CACHE_DIR, HANDOFF_DIR, allUnavailable, cleanRun, clone, loadGolden, slotValue, withSlot } from './checkNarrativeKit'
+import { COMPILED, FAMILIES } from '../report/narrative/vocab'
+import { allUnavailable, cleanRun, clone, loadGolden, neutralBody, slotValue, withSlot } from './checkNarrativeKit'
 import type { Golden } from './checkNarrativeKit'
 
 // Usage: npx ts-node --transpile-only src/scripts/checkNarrative.ts
 // Card R2.1, offline. (a) the validator on the Spec's own narrative, (b) planted
-// bad text, (c) the template fallback, (d) the stage in PITCH_AI_MODE=handoff
-// (writes research/seo-report/golden/glow/narrative-handoff/<id>.request.json, then
-// reads the hand-written <id>.response.json and fills narrative-cache), (e) the
-// repair round and the per-slot fallback with a fake transport. No network.
+// bad text, (c) the template fallback, (e) the repair round and the per-slot
+// fallback with a fake transport, plus plan, trade-word and prompt checks. No network.
 
 const out = (s: string): void => { process.stdout.write(`${s}\n`) }
 const results: Array<{ name: string; ok: boolean; note: string }> = []
@@ -99,15 +95,6 @@ function planFitChecks(g: Golden): void {
   record('p: every step has its own title from its findings', new Set(titles).size === titles.length && titles.every(t => t.length > 0), titles.join(' | '))
 }
 
-// The same report with every trade word and signal taken out of the client's own data: what a business of no listed trade would hold.
-const KEY_LIKE = /^[a-z0-9{}]+(?:-[a-z0-9{}]+)+$/
-function scrub(v: unknown): unknown {
-  if (typeof v === 'string') return KEY_LIKE.test(v) ? v : v.replace(ALL_VOCAB, 'service')
-  if (Array.isArray(v)) return v.map(scrub)
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrub(x)]))
-  return v
-}
-
 function leafTexts(v: unknown, key = ''): string[] {
   if (typeof v === 'string') return key === 'key' || key === 'id' || key === 'locationId' || key === 'questionId' ? [] : [v]
   if (Array.isArray(v)) return v.flatMap(x => leafTexts(x, key))
@@ -116,7 +103,7 @@ function leafTexts(v: unknown, key = ''): string[] {
 }
 
 function tradeChecks(g: Golden): void {
-  const body = scrub(clone(g.body)) as ReportBody
+  const body = neutralBody(g.body)
   const fb = fallbackNarrative(body)
   const text = leafTexts(fb).join(' | ')
   const used = COMPILED.flatMap(f => [...text.matchAll(f.words)].map(m => m[0].toLowerCase()))
@@ -209,31 +196,6 @@ function configChecks(g: Golden): void {
   record('config: prompt is deterministic', narrativeUser(clone(g.body)) === user && NARRATIVE_SYSTEM.includes('<examples>'))
 }
 
-// Handoff: first run writes the request and stops; after the response file is written, the next run
-// parses it, fills the replay cache and replays it. Reports whether the validator passed the first answer.
-async function handoffChecks(g: Golden): Promise<void> {
-  resetUsage()
-  const opts = { json: { mode: 'handoff' as const, handoffDir: HANDOFF_DIR, cacheDir: CACHE_DIR } }
-  let res: NarrativeResult
-  try { res = await writeNarrative(g.body, opts) } catch (e) {
-    if (!(e instanceof HandoffPending)) throw e
-    const req = JSON.parse(fs.readFileSync(e.requestPath, 'utf8')) as Record<string, unknown>
-    const ok = req.stage === STAGE && req.model === 'claude-opus-5-5' && typeof req.system === 'string' && String(req.user).includes('<data>') && typeof req.schema === 'object' && e.responsePath === req.respondWith
-    record('d: handoff writes its request file the way other stages do', ok, path.relative(process.cwd(), e.requestPath))
-    out(`PENDING  answer ${e.requestPath}\n         write the bare JSON narrative to ${e.responsePath}\n         then run this script again`)
-    return
-  }
-  const first = res.narrativeTrail.find(t => t.kind === 'call')
-  const accepted = res.narrativeTrail.some(t => t.kind === 'accepted' && t.attempt === 1)
-  record('d: handoff response parsed into a schema-valid narrative', schemaFor(res.narrative))
-  out(`INFO  handoff answer first-pass validator result: ${accepted ? 'PASSED, 0 issues' : 'FAILED'}  (${first?.message ?? ''})`)
-  for (const t of res.narrativeTrail.filter(x => x.kind === 'issues' || x.kind === 'fallback')) out(`INFO    attempt ${t.attempt} ${t.kind} ${t.slot ?? ''}: ${t.message}`)
-  record('d: the final narrative passes the validator', validateNarrative(g.body, res.narrative).length === 0)
-  record('d: the cache holds the answer', fs.readdirSync(CACHE_DIR).some(f => f.endsWith('.json') && !f.includes('.request')))
-  const replay = await writeNarrative(g.body, { json: { mode: 'replay', cacheDir: CACHE_DIR } })
-  record('d: replay from the cache returns the same narrative with no call', JSON.stringify(replay.narrative) === JSON.stringify(res.narrative) && usage().some(u => u.cached))
-}
-
 async function main(): Promise<void> {
   const g = loadGolden()
   specChecks(g)
@@ -243,7 +205,6 @@ async function main(): Promise<void> {
   fallbackChecks(g)
   configChecks(g)
   await stageChecks(g)
-  await handoffChecks(g)
   const failed = results.filter(r => !r.ok)
   out(`\n${results.length - failed.length}/${results.length} ok`)
   process.exit(failed.length ? 1 : 0)

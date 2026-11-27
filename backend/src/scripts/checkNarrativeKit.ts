@@ -3,13 +3,12 @@ import { resolve } from 'path'
 import { ReportData } from '../report/types'
 import type { Narrative } from '../report/types'
 import type { ReportBody } from '../report/narrative/corpus'
+import { ALL_VOCAB } from '../report/narrative/vocab'
 
 // Helpers for checkNarrative.ts: the Spec's data and narrative, deep copies, and
 // two reduced variants of the Glow data (every section unavailable; a clean run).
 
 export const GOLDEN = resolve('../research/seo-report/golden/glow')
-export const HANDOFF_DIR = resolve(`${GOLDEN}/narrative-handoff`)
-export const CACHE_DIR = resolve(`${GOLDEN}/narrative-cache`)
 
 export interface Golden { body: ReportBody; narrative: Narrative }
 
@@ -83,3 +82,13 @@ export function slotValue(n: unknown, path: string): string {
   for (const p of path.split(/[.[\]]+/).filter(Boolean)) cur = (cur as Record<string, unknown>)[p]
   return String(cur)
 }
+
+// The same report with every trade word and signal taken out of the client's own data (vocab.ts): a business of no listed trade.
+const KEY_LIKE = /^[a-z0-9{}]+(?:-[a-z0-9{}]+)+$/
+function scrub(v: unknown): unknown {
+  if (typeof v === 'string') return KEY_LIKE.test(v) ? v : v.replace(ALL_VOCAB, 'service')
+  if (Array.isArray(v)) return v.map(scrub)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrub(x)]))
+  return v
+}
+export const neutralBody = (body: ReportBody): ReportBody => scrub(clone(body)) as ReportBody

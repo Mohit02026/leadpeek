@@ -1,0 +1,12 @@
+[
+  { "name": "plain report sentence", "text": "We would write one clear page for each service in each city, so assistants have something to quote.", "expect": "ok" },
+  { "name": "plain fix sentence", "text": "Fix the booking link that errors, then check each location page against its own profile.", "expect": "ok" },
+  { "name": "report terms", "text": "Your sitemap lists 59 pages and the backlinks point to one page. Add schema to every location page.", "expect": "ok" },
+  { "name": "word endings", "text": "The plumbers quickly repaired the leaking pipes and cleaned the worn fittings.", "expect": "ok" },
+  { "name": "possessives and contractions", "text": "Don't wait. It's your customers' choice, and they're comparing you with others.", "expect": "ok" },
+  { "name": "rare hair word the data does not hold", "text": "Add a page for balayage and a page for each colour service.", "expect": "flag", "flag": ["balayage"] },
+  { "name": "rare skin word the data does not hold", "text": "Write a page for microneedling and for each other service.", "expect": "flag", "flag": ["microneedling"] },
+  { "name": "rare building word the data does not hold", "text": "Show photos of the grout and the caulk work on the tile pages.", "expect": "flag", "flag": ["grout"] },
+  { "name": "the same rare word is fine once the data holds it", "text": "Add a page for grout repair and a page for each other service.", "data": ["grout repair"], "expect": "ok" },
+  { "name": "two rare words, both flagged", "text": "Add pages for balayage and microneedling.", "expect": "flag", "flag": ["balayage", "microneedling"] }
+]

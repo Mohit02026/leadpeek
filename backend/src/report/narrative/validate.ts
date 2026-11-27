@@ -1,6 +1,7 @@
 import { Narrative, isOk } from '../types'
 import { buildCorpus } from './corpus'
 import type { Corpus, ReportBody } from './corpus'
+import { unknownWords, vocabReason } from './gate'
 import { hedgeRule, nameRules, numberRules, specialRules, unconfirmedOthers, wordingRules } from './rules'
 import { expectedKeys } from './slots'
 import type { ExpectedKeys } from './slots'
@@ -66,8 +67,30 @@ function textIssues(slot: string, text: string, c: Corpus, others: ReturnType<ty
   const reasons = [
     ...wordingRules(text, sp.rest, c), ...sp.reasons,
     ...numberRules(sp.rest, c), ...nameRules(sp.rest, c), ...hedgeRule(text, others),
+    ...(vocabMode() === 'enforce' ? vocabRule(sp.rest, c) : []),
   ]
   return reasons.map(reason => ({ slot, reason }))
+}
+
+// The vocabulary gate (gate.ts): 'enforce' makes an unknown word an issue like any other (it goes through the repair round), 'warn' only
+// lists them (vocabWarnings), 'off' skips it. Default 'warn' until the gate has been run on real narratives; REPORT_VOCAB_GATE sets it.
+export type VocabMode = 'off' | 'warn' | 'enforce'
+export function vocabMode(): VocabMode {
+  const v = process.env.REPORT_VOCAB_GATE
+  return v === 'enforce' || v === 'off' ? v : 'warn'
+}
+
+function vocabRule(rest: string, c: Corpus): string[] {
+  const words = unknownWords(rest, c)
+  return words.length ? [vocabReason(words)] : []
+}
+
+// Every slot with a word the gate does not know, whatever the mode. Used to see what the gate would say before it is enforced.
+export function vocabWarnings(report: ReportBody, narrative: Narrative): NarrativeIssue[] {
+  const c = buildCorpus(report)
+  const found: Array<[string, string]> = []
+  leaves(narrative, '', found)
+  return found.flatMap(([slot, t]) => vocabRule(specialRules(t, c).rest, c).map(reason => ({ slot, reason })))
 }
 
 // A plan step may name another business only when one of the findings it cites points at that item.

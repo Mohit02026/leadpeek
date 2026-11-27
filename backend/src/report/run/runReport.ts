@@ -5,7 +5,7 @@ import type { JsonOptions } from '../../ai/provider'
 import type { TreatmentPlan } from '../collect/treatments'
 import { fallbackNarrative } from '../narrative/fallback'
 import { writeNarrative } from '../narrative/stage'
-import { validateNarrative } from '../narrative/validate'
+import { validateNarrative, vocabMode, vocabWarnings } from '../narrative/validate'
 import type { ReportData } from '../types'
 import { isOk } from '../types'
 import { auditNotes } from '../collect/siteAudit/notes'
@@ -160,13 +160,13 @@ async function finish(env: Env, run: Runner, sections: Sections, runDate: string
   run.emit('narrative', 'running')
   if (templateOnly(o)) {
     const narrative = fallbackNarrative(body)
-    writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), [{ attempt: 0, kind: 'fallback', slot: '*', message: 'template text only, no model call' }])
+    writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), [{ attempt: 0, kind: 'fallback', slot: '*', message: 'template text only, no model call' }], vocabMode() === 'warn' ? vocabWarnings(body, narrative) : [])
     run.emit('narrative', 'done', 'template text only, no model call')
     return await render(env, run, { ...body, narrative })
   }
   try {
     const { narrative, narrativeTrail } = await writeNarrative(body, { json: narrativeOptions(o) })
-    writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), narrativeTrail)
+    writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), narrativeTrail, vocabMode() === 'warn' ? vocabWarnings(body, narrative) : [])
     run.emit('narrative', 'done', narrativeTrail[narrativeTrail.length - 1]?.message ?? '')
     return await render(env, run, { ...body, narrative })
   } catch (e) {
