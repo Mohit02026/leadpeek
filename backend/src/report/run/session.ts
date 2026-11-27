@@ -1,5 +1,7 @@
 import type { OpenSeoResult } from '../../services/openseo'
 import type { ToolSession } from '../collect/context'
+import { CACHEABLE_TOOLS } from './callCache'
+import type { CallCache } from './callCache'
 import { callKey, rawName, writeCalls, writeRaw } from './runStore'
 import type { CallRecord, StoredCall } from './runStore'
 
@@ -52,6 +54,8 @@ export interface SessionOptions {
   maxCalls: number
   maxConcurrent?: number
   stored?: StoredCall[]
+  // Answers kept from earlier runs. Asked before a live call; a hit is not bought and not counted.
+  cache?: CallCache
   clock?: () => string
 }
 
@@ -159,12 +163,27 @@ export class RunSession implements ToolSession {
     if (replayed) { this.memo.set(key, { tool, args, result: replayed }); return replayed }
     if (this.refused(tool)) throw new ForbiddenTool(tool)
     if (!this.o.transport) throw new ReplayMiss(tool)
+    const kept = useMemo ? await this.fromCache(key, tool, args) : null
+    if (kept) { this.memo.set(key, { tool, args, result: kept }); return kept }
     if (this.used >= this.o.maxCalls) { this.capReached = true; throw new CapExceeded(this.o.maxCalls, tool) }
     this.used++
     const n = ++this.seq
     const result = await this.gate.run(() => this.live(n, tool, args))
     this.memo.set(key, { tool, args, result })
+    if (this.o.cache && CACHEABLE_TOOLS.has(tool)) this.o.cache.put(key, tool, result).catch(() => undefined)
     return result
+  }
+
+  // A kept answer is saved in the run like a local step: shown in the call log with the time it was first fetched, never counted.
+  private async fromCache(key: string, tool: string, args: Record<string, unknown>): Promise<OpenSeoResult | null> {
+    if (!this.o.cache || !CACHEABLE_TOOLS.has(tool)) return null
+    // A broken store is a miss: the cache can slow nothing down and fail nothing.
+    const hit = await this.o.cache.get(key).catch(() => null)
+    if (!hit) return null
+    const at = new Date().toISOString()
+    const n = ++this.seq
+    this.save({ n, tool, args, startedAt: at, endedAt: at, ok: true, error: null, bytes: sizeOf(hit.result), file: rawName(n, tool), local: true, cachedAt: hit.cachedAt }, hit.result)
+    return hit.result
   }
 
   private async live(n: number, tool: string, args: Record<string, unknown>): Promise<OpenSeoResult> {
@@ -187,6 +206,13 @@ export class RunSession implements ToolSession {
     this.touch(rec.endedAt)
     writeRaw(this.o.runDir, rec, result)
     writeCalls(this.o.runDir, this.records)
+  }
+
+  // An Apify answer taken from the call cache: logged like a local step with the time it was first fetched, never counted.
+  recordKept(tool: string, args: Record<string, unknown>, cachedAt: string): void {
+    const n = ++this.seq
+    const at = new Date().toISOString()
+    this.save({ n, tool, args, startedAt: at, endedAt: at, ok: true, error: null, bytes: 0, file: rawName(n, tool), local: true, cachedAt }, { text: '', structured: null })
   }
 
   // A step on this machine that data is traced to (the sitemap crawl). Saved like a call, never counted.

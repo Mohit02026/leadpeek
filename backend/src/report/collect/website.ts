@@ -49,6 +49,8 @@ export interface WebsiteOptions {
   apifyToken?: string
   // Replaces the Apify HTTP runner (tests).
   apifyRun?: ActorRunner
+  // Wraps the runner in use (the call cache). Applied to the real runner and to apifyRun alike.
+  wrapRun?: (run: ActorRunner) => ActorRunner
   // Adds a page 9 note to the run (the caveat that the site was read through Apify).
   note?: (text: string) => void
 }
@@ -139,7 +141,8 @@ async function readDirect(ctx: CollectContext, opts: WebsiteOptions, get: Getter
 
 async function readHosted(ctx: CollectContext, opts: WebsiteOptions, cfg: FetchConfig): Promise<ReadResult> {
   if (!cfg.token) return { ok: false, reason: 'APIFY_API_TOKEN is not set, so the hosted read was not tried.' }
-  const run = opts.apifyRun ?? apifyHttpRunner(cfg.token, { maxUsd: cfg.maxUsd, timeoutMs: APIFY_TIMEOUT_MS })
+  const base = opts.apifyRun ?? apifyHttpRunner(cfg.token, { maxUsd: cfg.maxUsd, timeoutMs: APIFY_TIMEOUT_MS })
+  const run = opts.wrapRun ? opts.wrapRun(base) : base
   const hosted = await apifyFetchSite(`${new URL(ctx.company.url).origin}/`, { run, maxPages: cfg.maxPages, maxUsd: cfg.maxUsd })
   if (!hosted.ok) return hosted
   const { crawl } = hosted

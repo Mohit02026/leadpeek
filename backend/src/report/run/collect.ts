@@ -20,6 +20,7 @@ import { aiAnswerTexts, citySerps, doorRows, doorSerps, knownNames } from './rec
 import { Notes } from './runner'
 import type { Located } from './setup'
 import { makeContext } from './setup'
+import { cachedActorRunner, keptHook } from './apifyCache'
 import type { RunSession } from './session'
 import { gone } from './types'
 import type { RunOptions } from './types'
@@ -82,6 +83,7 @@ export async function website(e: Env, audit: AuditResult | null): Promise<Sectio
     contactUrl, locationUrls, ...(audit?.state === 'ok' ? { audit: audit.evidence } : {}),
     ...(e.o.get ? { get: e.o.get } : {}), ...(e.o.isPublic ? { isPublic: e.o.isPublic } : {}), ...(e.o.openLinks !== undefined ? { openLinks: e.o.openLinks } : {}),
     note: text => e.notes.add(9, text),
+    ...(e.o.apifyCache ? { wrapRun: run => cachedActorRunner(run, e.o.apifyCache, keptHook(e.session)) } : {}),
   })
 }
 

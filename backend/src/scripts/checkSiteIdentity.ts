@@ -5,7 +5,7 @@ import { RunSession } from '../report/run/session'
 import type { Transport } from '../report/run/session'
 import { parseRunConfig } from '../report/run/config'
 import type { RunConfig } from '../report/run/config'
-import { NO_PROFILE, identifyCompany, locate } from '../report/run/setup'
+import { NO_PROFILE, NO_PROFILE_NO_CITY, identifyCompany, locate } from '../report/run/setup'
 import { runReport } from '../report/run/runReport'
 import { readSiteIdentity } from '../report/run/siteIdentity'
 import type { Getter } from '../report/collect/website/http'
@@ -110,7 +110,7 @@ async function allowNoProfileTests(): Promise<void> {
   const result = await runReport(parseRunConfig({ company: { name: JUAN.company, url: JUAN.url }, locations: [] }), {
     session: stubSession(dir, seen), runDir: dir, get: serving(homeHtml('juanandonlyplumber.com')), openLinks: null, skipRender: true, runDate: '2026-11-16',
   })
-  check(result.status === 'failed' && result.reason === NO_PROFILE, 'runReport with no profile: status failed with the exact message', result.status)
+  check(result.status === 'failed' && result.reason === NO_PROFILE_NO_CITY, 'runReport with no profile and no city: status failed asking for the city', result.status)
   check(seen.length > 0 && seen.every(t => t === 'get_business_profile' || t === 'search_serp_locations'), 'runReport with no profile: no OpenSEO stage after the profile lookup', seen.join(','))
 }
 

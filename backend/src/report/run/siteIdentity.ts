@@ -21,6 +21,7 @@ export interface SiteIdentity {
 export interface IdentityOptions {
   get?: Getter
   apifyRun?: ActorRunner
+  wrapRun?: (run: ActorRunner) => ActorRunner
   apifyToken?: string
   railway?: boolean
 }
@@ -129,7 +130,8 @@ export async function readSiteIdentity(siteUrl: string, opts: IdentityOptions = 
   const token = opts.apifyToken ?? process.env.APIFY_API_TOKEN ?? ''
   try {
     if (railway && token) {
-      const run = opts.apifyRun ?? apifyHttpRunner(token, { maxUsd: APIFY_MAX_USD, timeoutMs: APIFY_TIMEOUT_MS })
+      const base = opts.apifyRun ?? apifyHttpRunner(token, { maxUsd: APIFY_MAX_USD, timeoutMs: APIFY_TIMEOUT_MS })
+      const run = opts.wrapRun ? opts.wrapRun(base) : base
       const hosted = await readHosted(home, run)
       if (hosted) return { ...identityFromPage(hosted), source: 'apify' }
     }

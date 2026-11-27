@@ -21,6 +21,8 @@ export interface CallRecord {
   file: string
   // A step run on this machine (sitemap crawl), not an OpenSEO call; it never counts against the cap.
   local?: true
+  // The answer came from the call cache, stored at this time; nothing was bought and it never counts against the cap.
+  cachedAt?: string
 }
 
 export interface StoredCall { record: CallRecord; result: OpenSeoResult | null }

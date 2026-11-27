@@ -3,6 +3,7 @@ import path from 'node:path'
 import { CacheMissError, HandoffPending } from '../../ai/provider'
 import type { JsonOptions } from '../../ai/provider'
 import type { TreatmentPlan } from '../collect/treatments'
+import type { ActorRunner } from '../collect/website/apify'
 import { fallbackNarrative } from '../narrative/fallback'
 import { writeNarrative } from '../narrative/stage'
 import { validateNarrative, vocabMode, vocabWarnings } from '../narrative/validate'
@@ -10,11 +11,13 @@ import type { ReportData } from '../types'
 import { isOk } from '../types'
 import { auditNotes } from '../collect/siteAudit/notes'
 import type { AuditResult } from '../collect/siteAudit/types'
+import { cachedActorRunner, cachedMapsRunner, keptHook } from './apifyCache'
 import { assembleBody, buildCaveats, buildMeta, validateData } from './assemble'
 import * as stage from './collect'
 import type { Env } from './collect'
 import type { RunConfig } from './config'
 import { readAudit, readServices, readWebsite, renderFiles, write, writeNarrativeRecord, writePartial } from './output'
+import type { MapsRunner } from './mapsLookup'
 import { readManifest, writeManifest } from './runStore'
 import { Notes, makeRunner, reasonOf } from './runner'
 import type { Runner } from './runner'
@@ -202,17 +205,27 @@ async function render(env: Env, run: Runner, full: unknown): Promise<RunOutcome>
 
 const failedAt = (o: RunOptions, notes: Notes, reason: string): RunOutcome => ({ status: 'failed', runDir: o.runDir, reason, calls: o.session.calls(), warnings: notes.warnings })
 
+// Answers taken from the call cache were fetched before this run; the report says so, with the dates, so no figure passes as measured today.
+function reuseNote(env: Env): void {
+  const times = env.session.calls().flatMap(c => (c.cachedAt ? [c.cachedAt.slice(0, 10)] : [])).sort()
+  if (!times.length) return
+  const span = times[0] === times[times.length - 1] ? times[0] : `${times[0]} to ${times[times.length - 1]}`
+  env.notes.add(13, `${times.length} of the answers behind this report were reused from stored results fetched ${span}. The rest were fetched while this report ran.`)
+}
+
 export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOutcome> {
   fs.mkdirSync(o.runDir, { recursive: true })
   const { runDate } = manifestFor(o)
   const notes = new Notes()
   const run = makeRunner(o.onProgress)
   run.emit('locations', 'running')
-  const identified = await identifyCompany(given, { get: o.get })
+  const wrapRun = o.apifyCache ? (r: ActorRunner): ActorRunner => cachedActorRunner(r, o.apifyCache, keptHook(o.session)) : undefined
+  const wrapMaps = o.apifyCache ? (r: MapsRunner): MapsRunner => cachedMapsRunner(r, o.apifyCache, keptHook(o.session)) : undefined
+  const identified = await identifyCompany(given, { get: o.get, ...(wrapRun ? { wrapRun } : {}) })
   if (identified.failure) { run.emit('locations', 'unavailable', identified.failure); return failedAt(o, notes, identified.failure) }
   if (identified.caveat) notes.add(13, identified.caveat)
   let located: Located
-  try { located = await locate(identified.config, o.session) } catch (e) {
+  try { located = await locate(identified.config, o.session, wrapMaps ? { wrapMaps } : {}) } catch (e) {
     run.emit('locations', 'unavailable', reasonOf(e))
     return failedAt(o, notes, e instanceof Error ? e.message : String(e))
   }
@@ -224,5 +237,6 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   const plans = await plan(config, located, o, notes, run)
   const env: Env = { config, located, plan: plans, session: o.session, o, notes }
   const sections = await collectAll(env, run, runDate)
+  reuseNote(env)
   return finish(env, run, sections, runDate)
 }

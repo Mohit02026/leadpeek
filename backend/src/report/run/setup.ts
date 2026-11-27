@@ -13,7 +13,7 @@ import { looksLikeDomain, readSiteIdentity } from './siteIdentity'
 import type { IdentityOptions, SiteIdentity } from './siteIdentity'
 import { deriveServices } from './services'
 import type { RunSession } from './session'
-import { findBusinessByUrl, hostOf, needsWebsiteLookup } from './mapsLookup'
+import { apifyMapsRunner, findBusinessByUrl, hostOf, needsWebsiteLookup } from './mapsLookup'
 import type { MapsBusiness, MapsRunner } from './mapsLookup'
 
 export const MAPS_TOOL = 'google maps lookup (Apify)'
@@ -56,7 +56,7 @@ const cityOnly = (location: Location, serpLocationName: string, company: string)
   ({ ...location, latitude: 0, longitude: 0, cid: '', profileTitle: company, serpLocationName })
 
 export const NO_PROFILE = 'No Google Business Profile was found for this business, so the report cannot be made yet.'
-const NO_PROFILE_NO_CITY = 'No Google Business Profile was found for this name. Add the city next to the business name and try again.'
+export const NO_PROFILE_NO_CITY = 'No Google Business Profile was found for this name. Add the city next to the business name and try again.'
 const NO_MATCH = 'No Google Business Profile matched. Enter the business name exactly as it appears on Google, and the city.'
 const NO_NAME = 'Add the business name and city so the Google profile can be found.'
 
@@ -94,7 +94,7 @@ export async function identifyCompany(config: RunConfig, opts: IdentityOptions =
   return { config: next, caveat: caveatFor(siteName !== null, !!location?.city), failure: null }
 }
 
-export interface LocateOptions { mapsRunner?: MapsRunner; mapsToken?: string }
+export interface LocateOptions { mapsRunner?: MapsRunner; mapsToken?: string; wrapMaps?: (run: MapsRunner) => MapsRunner }
 interface WebsiteLookup { config: RunConfig; inputs: LocationInput[]; found: boolean }
 
 const lookupError = (m: MapsBusiness | null): string | null => (m ? null : 'no Google Business Profile lists this website')
@@ -108,7 +108,8 @@ async function websiteLookup(config: RunConfig, session: RunSession, opts: Locat
   const startedAt = session.now()
   const name = looksLikeDomain(config.company.name, config.company.url) ? null : config.company.name
   const city = config.locations.find(l => l.city)?.city ?? null
-  const match = await findBusinessByUrl(config.company.url, { token, run: opts.mapsRunner, name, city })
+  const run = opts.wrapMaps ? opts.wrapMaps(opts.mapsRunner ?? apifyMapsRunner(token)) : opts.mapsRunner
+  const match = await findBusinessByUrl(config.company.url, { token, run, name, city })
   session.recordLocal(MAPS_TOOL, { query: hostOf(config.company.url) }, startedAt, match !== null, lookupError(match), match)
   return match ? withMatch(config, match) : plain
 }

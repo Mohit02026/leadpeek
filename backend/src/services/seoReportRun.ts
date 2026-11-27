@@ -6,6 +6,8 @@ import { fallbackNarrative } from '../report/narrative/fallback'
 import type { ReportBody } from '../report/narrative/corpus'
 import { profileCategoriesOf } from '../lib/sector'
 import { validateData } from '../report/run/assemble'
+import { cacheEnabled } from '../report/run/callCache'
+import type { CallCache } from '../report/run/callCache'
 import { companyHost, parseRunConfig } from '../report/run/config'
 import type { RunConfig } from '../report/run/config'
 import { readJson } from '../report/run/output'
@@ -21,6 +23,7 @@ import { OpenSeoError, openSeoSession } from './openseo'
 import { RequestError, StartRequest } from './seoRunConfig'
 import { makePdf } from './seoRunRender'
 import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, runIsBusy, writeProgress } from './seoRunStore'
+import { pgCallCache } from './callCacheStore'
 
 // Railway runs this service with NODE_ENV=development, so the server is recognised by its Railway variable too.
 const onServer = (): boolean => process.env.NODE_ENV === 'production' || Boolean(process.env.RAILWAY_ENVIRONMENT)
@@ -121,7 +124,7 @@ async function settle(id: string, outcome: RunOutcome, runDir: string, session: 
   await finishRun(id, { status: sectionsDown(data) ? 'partial' : 'complete', data: scrubbed(data), pdf: pdf.pdf, pdfStatus: pdf.status, pdfNote: pdf.note, calls, used: session.spent(), narrativeSource: source, profileCategory: profileCategoriesOf(data)[0] ?? null })
 }
 
-interface Prepared { config: RunConfig; session: RunSession; close: () => void }
+interface Prepared { config: RunConfig; session: RunSession; cache: CallCache | undefined; close: () => void }
 
 async function prepare(config: RunConfig, maxCalls: number, runDir: string): Promise<Prepared> {
   const replay = replayDir()
@@ -131,8 +134,10 @@ async function prepare(config: RunConfig, maxCalls: number, runDir: string): Pro
   const stored = loadStored(runDir)
   const live = replay ? null : await liveTransport()
   const cap = replay ? Math.max(1, stored.filter(s => !s.record.local).length) : maxCalls
-  const session = new RunSession({ runDir, transport: live?.transport ?? null, projectId: null, maxCalls: cap, stored })
-  return { config: effective, session, close: () => live?.close() }
+  // Answers kept from earlier runs are reused (nothing bought, not counted). Never in a replay: that run already answers from its own saved files.
+  const cache = live && cacheEnabled() ? pgCallCache() : undefined
+  const session = new RunSession({ runDir, transport: live?.transport ?? null, projectId: null, maxCalls: cap, stored, ...(cache ? { cache } : {}) })
+  return { config: effective, session, cache, close: () => live?.close() }
 }
 
 async function execute(id: string, config: RunConfig, maxCalls: number): Promise<void> {
@@ -145,7 +150,7 @@ async function execute(id: string, config: RunConfig, maxCalls: number): Promise
     const { session } = prepared
     const mode = narrativeMode(replayDir() !== null)
     await selectProject(session)
-    const outcome = await runReport(prepared.config, { session, runDir, skipRender: true, narrative: { mode }, onProgress: p => tracker.push(p, session.spent()) })
+    const outcome = await runReport(prepared.config, { session, runDir, skipRender: true, narrative: { mode }, ...(prepared.cache ? { apifyCache: prepared.cache } : {}), onProgress: p => tracker.push(p, session.spent()) })
     await tracker.flush()
     await settle(id, outcome, runDir, session, mode, tracker)
   } catch (e) {

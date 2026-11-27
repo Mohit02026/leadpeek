@@ -117,4 +117,4 @@ export async function readDataRow(id: string, withPdf: boolean): Promise<DataRow
 
 // The call log kept in the row: what ran, never what came back.
 export const callLog = (calls: CallRecord[]): unknown =>
-  calls.map(c => ({ n: c.n, tool: c.tool, args: c.args, ok: c.ok, error: c.error, bytes: c.bytes, startedAt: c.startedAt, endedAt: c.endedAt, ...(c.local ? { local: true } : {}) }))
+  calls.map(c => ({ n: c.n, tool: c.tool, args: c.args, ok: c.ok, error: c.error, bytes: c.bytes, startedAt: c.startedAt, endedAt: c.endedAt, ...(c.local ? { local: true } : {}), ...(c.cachedAt ? { cachedAt: c.cachedAt } : {}) }))
