@@ -66,6 +66,7 @@ const PLANTS: Plant[] = [
   { name: 'domain not in the data', slot: 'backlinks.whatYouHave', text: 'Directories such as bestmedspas.net already list you.', expect: 'domain bestmedspas.net' },
   { name: 'step names a business its findings do not cover', slot: 'plan.steps[2].detail', text: 'Merge the duplicates, then ask Clear Image Laser Studio to stop using the pages.', expect: 'none of the findings' },
   { name: 'a count of 1 with a plural noun', slot: 'summary.working', text: '1 reviews across 1 profile.', expect: 'singular' },
+  { name: 'a count of 1 then "of 1" with a plural noun', slot: 'summary.working', text: 'You are #1 for 1 of 1 searches.', expect: 'singular' },
   { name: 'of the 1 with a plural noun', slot: 'summary.notWorking', text: 'Houston: not in the map pack for any of the 1 city searches we checked.', expect: 'singular' },
   { name: 'a step that talks about work none of its findings is about', slot: 'plan.steps[0].detail', text: 'Fix the booking link that errors.', expect: 'booking link' },
 ]
@@ -92,6 +93,8 @@ function planFitChecks(g: Golden): void {
   const issues = validateNarrative(body, bad)
   record('p: the validator rejects an intro about names when no step is about names', issues.some(i => i.slot === 'plan.intro' && i.reason.includes('names')), show(issues))
   const titles = fallbackNarrative(g.body).plan.steps.map(s => s.title)
+  const rank = validateNarrative(g.body, withSlot(g.narrative, 'cover.headline', 'You are #1 for plumbing searches.'))
+  record('p: a rank like "#1 for searches" is not read as a count of 1', !rank.some(i => i.reason.includes('singular')), show(rank))
   record('p: every step has its own title from its findings', new Set(titles).size === titles.length && titles.every(t => t.length > 0), titles.join(' | '))
 }
 

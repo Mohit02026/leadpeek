@@ -11,7 +11,7 @@ import { isOk } from '../types'
 type Reasons = string[]
 
 // A count of 1 followed by a plural noun ("1 reviews", "of the 1 city searches"). Only nouns the report counts, so a business name is never flagged.
-const ONE_PLURAL = /\b1 (?:[A-Za-z]+ )?(reviews|searches|grids|pages|links|answers|assistants|locations|profiles|treatments|words|points|listings|checks|websites|questions)\b/gi
+const ONE_PLURAL = /(?<!#)\b1 (?!(?:of|for|in|at|on|from|to|and|or|by|with)\b)(?:[A-Za-z]+ )?(reviews|searches|grids|pages|links|answers|assistants|locations|profiles|treatments|words|points|listings|checks|websites|questions)\b/gi
 
 // Trade vocabulary (vocab.ts). A family's word may be used only when the client's own data shows that kind of business, or uses that
 // exact word. Identifier-style strings (plan keys such as "one-page-per-treatment-per-city") are our labels, not the client's words.
