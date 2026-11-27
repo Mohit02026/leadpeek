@@ -73,11 +73,11 @@ function textIssues(slot: string, text: string, c: Corpus, others: ReturnType<ty
 }
 
 // The vocabulary gate (gate.ts): 'enforce' makes an unknown word an issue like any other (it goes through the repair round), 'warn' only
-// lists them (vocabWarnings), 'off' skips it. Default 'warn' until the gate has been run on real narratives; REPORT_VOCAB_GATE sets it.
+// lists them (vocabWarnings), 'off' skips it. Default 'enforce' (checked on live narratives for four businesses); REPORT_VOCAB_GATE=warn or off overrides it.
 export type VocabMode = 'off' | 'warn' | 'enforce'
 export function vocabMode(): VocabMode {
   const v = process.env.REPORT_VOCAB_GATE
-  return v === 'enforce' || v === 'off' ? v : 'warn'
+  return v === 'warn' || v === 'off' ? v : 'enforce'
 }
 
 function vocabRule(rest: string, c: Corpus): string[] {

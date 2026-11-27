@@ -43,7 +43,7 @@ export function twoCol(a: Safe, b: Safe): Safe {
   return html`<div class="cols2">${a}${b}</div>`
 }
 
-export function textBox(title: string, text: string, big = false): Safe {
-  return html`<div class="box${big ? ' big' : ''}"><div class="t3">${title}</div><p class="body">${text}</p></div>`
+export function textBox(title: string, text: string, big = false, tight = false): Safe {
+  return html`<div class="box${big ? ' big' : ''}${tight ? ' tight' : ''}"><div class="t3">${title}</div><p class="body">${text}</p></div>`
 }
 

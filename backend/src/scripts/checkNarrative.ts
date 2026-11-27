@@ -196,8 +196,22 @@ function configChecks(g: Golden): void {
   record('config: prompt is deterministic', narrativeUser(clone(g.body)) === user && NARRATIVE_SYSTEM.includes('<examples>'))
 }
 
+// The stage with the gate on: a reply holding a word that is not plain English, a report term or in the data is sent back once and fixed.
+async function vocabStageChecks(g: Golden): Promise<void> {
+  process.env.REPORT_VOCAB_GATE = 'enforce'
+  const clean = fallbackNarrative(g.body)
+  const bad = JSON.stringify(withSlot(clean, 'cover.intro', 'We checked your searches and your pages, and found balayage gaps.'))
+  const good = JSON.stringify(withSlot(clean, 'cover.intro', 'We checked your searches and your pages, and found gaps.'))
+  const run = fake([bad, good])
+  const r = await writeNarrative(g.body, live(run.transport))
+  const sent = JSON.stringify(run.calls[1]?.messages[0]?.content ?? '')
+  record('v: enforce sends an unknown word back once and the repaired reply is accepted', run.calls.length === 2 && sent.includes('balayage') && trailKinds(r).endsWith('accepted'), trailKinds(r))
+  process.env.REPORT_VOCAB_GATE = 'off'
+}
+
 async function main(): Promise<void> {
   const g = loadGolden()
+  process.env.REPORT_VOCAB_GATE = 'off'
   specChecks(g)
   plantChecks(g)
   planFitChecks(g)
@@ -205,6 +219,7 @@ async function main(): Promise<void> {
   fallbackChecks(g)
   configChecks(g)
   await stageChecks(g)
+  await vocabStageChecks(g)
   const failed = results.filter(r => !r.ok)
   out(`\n${results.length - failed.length}/${results.length} ok`)
   process.exit(failed.length ? 1 : 0)

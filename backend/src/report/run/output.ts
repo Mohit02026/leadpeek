@@ -42,7 +42,7 @@ export function writePartial(runDir: string, body: ReportBody, request: { reques
   write(runDir, 'data.partial.json', { note: 'Everything collected; only the narrative is missing. Resume with --resume.', narrativeRequest: request.requestPath, narrativeResponse: request.responsePath, data: body })
 }
 
-// vocabWarnings: words the vocabulary gate does not know, listed but not enforced (REPORT_VOCAB_GATE=warn, the default).
+// vocabWarnings: words the vocabulary gate does not know, listed but not enforced (REPORT_VOCAB_GATE=warn).
 export function writeNarrativeRecord(runDir: string, issues: NarrativeIssue[], trail: NarrativeTrailEntry[], vocabWarnings: NarrativeIssue[] = []): void {
   write(runDir, 'narrative-validation.json', { issues, trail, validatorIssues: issues.length, vocabWarnings })
 }

@@ -193,7 +193,7 @@ export function planText(r: ReportBody): Out<'plan'> {
     headline: 'The order matters.',
     intro: fit(planIntro(r, steps.map(s => s.key), wins !== ''), 240),
     steps,
-    protect: fit(wins ? `We do not touch what already wins${wins}${reviews}.` : 'We change only what the steps above name and leave the rest of your setup as it is.', 320),
+    protect: fit(wins ? `We do not touch what already wins${wins}${reviews}.` : 'We change only what the steps above name and leave everything else as it is.', 320),
   }
 }
 

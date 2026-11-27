@@ -6,5 +6,5 @@ export const REPORT_TERMS: ReadonlySet<string> = new Set(`
 seo ai url urls sitemap sitemaps backlink backlinks schema schemas markup crawl crawled crawler crawling indexable indexed noindex canonical
 metadata h1 h2 h3 subdomain subdomains webpage webpages website websites homepage online offline google googles maps chatgpt gemini perplexity
 claude yelp bing facebook instagram nap cta faq pdf localbusiness serp serps keyword keywords citation citations geogrid
-openseo gbp lookalike lookalikes sitewide uptime login logins kickoff onboarding
+openseo gbp lookalike lookalikes sitewide uptime login logins kickoff onboarding spam spammy leftover leftovers outrank outranks outranked outranking setup
 `.split(/\s+/).filter(Boolean))

@@ -1,0 +1,9 @@
+{
+  "medical spa": "restaurant", "med spa": "restaurant", "medspa": "restaurant", "medspas": "restaurants", "med spas": "restaurants",
+  "botox": "brunch", "dysport": "happy hour", "jeuveau": "catering", "xeomin": "takeout",
+  "dermal fillers": "wood-fired pizza", "fillers": "appetizers", "filler": "appetizer",
+  "laser hair removal": "steak dinner", "skin tightening": "tasting menu", "microneedling": "craft cocktails",
+  "facials": "lunch specials", "facial": "lunch special", "aesthetics": "dining", "aesthetic": "dining",
+  "treatments": "dishes", "treatment": "dish", "patients": "guests", "patient": "guest",
+  "laser": "carving", "skincare": "dining", "skin": "grill", "wellness": "dining", "clinic": "restaurant", "clinics": "restaurants", "spa": "grill", "spas": "grills"
+}

@@ -105,8 +105,9 @@ function auditStrip(c: Ctx): Safe | '' {
 export function page2(c: Ctx): Safe {
   const n = c.d.narrative
   const cards = [doorsCard(c), cityCard(c), aiCard(c)]
+  const tight = auditGroups(c) !== null
   const body = html`${eyebrow('The short version')}${headline(n.summary.headline)}
-    <div class="stats">${cards.map(statHtml)}</div>${reasonsNote(cards)}${fixPanel(c, auditGroups(c) !== null)}${auditStrip(c)}
-    ${twoCol(textBox('What’s working', n.summary.working, true), textBox('What’s not', n.summary.notWorking, true))}`
+    <div class="stats">${cards.map(statHtml)}</div>${reasonsNote(cards)}${fixPanel(c, tight)}${auditStrip(c)}
+    ${twoCol(textBox('What’s working', n.summary.working, !tight, tight), textBox('What’s not', n.summary.notWorking, !tight, tight))}`
   return pageShell(c, 2, 'pale', body, sourceFor(c, 2))
 }
