@@ -60,6 +60,17 @@ export const NO_PROFILE_NO_CITY = 'No Google Business Profile was found for this
 const NO_MATCH = 'No Google Business Profile matched. Enter the business name exactly as it appears on Google, and the city.'
 const NO_NAME = 'Add the business name and city so the Google profile can be found.'
 
+const registrable = (host: string): string => host.toLowerCase().replace(/^www\./, '').split('.').slice(-2).join('.')
+
+// The website the Google profile lists, when it is another site than the one the report was run on: every website check, the audit and the
+// backlinks then describe the entered site, not the client's, and the report has to say so.
+export function siteMismatchNote(entered: string, listed: string[]): string | null {
+  const hosts = listed.flatMap(u => { try { return [new URL(u).hostname] } catch { return [] } })
+  if (!hosts.length || hosts.some(h => registrable(h) === registrable(entered))) return null
+  const other = hosts[0].replace(/^www\./i, '')
+  return `The Google profile lists ${other} as the website, but this report was run on ${entered}. The website checks, the site audit and the backlinks describe ${entered}.`
+}
+
 export interface Identified { config: RunConfig; caveat: string | null; failure: string | null }
 
 const clean = (o: LocationConfig): LocationConfig => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as LocationConfig

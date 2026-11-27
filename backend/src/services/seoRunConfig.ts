@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import pool from '../db/client'
-import { normalizeUrl } from '../lib/publicUrl'
+import { NOT_A_SITE_MESSAGE, normalizeUrl, notBusinessSite } from '../lib/publicUrl'
 import { stateName } from '../lib/usStates'
 import { parseRunConfig } from '../report/run/config'
 import type { LocationConfig, RunConfig } from '../report/run/config'
@@ -87,6 +87,7 @@ const fromInput = (l: z.infer<typeof LocationInput>): LocationConfig =>
 function siteUrl(raw: string | null | undefined): string {
   const url = raw ? normalizeUrl(raw) : null
   if (!url) throw new RequestError('Enter a valid public website URL')
+  if (notBusinessSite(url.hostname)) throw new RequestError(NOT_A_SITE_MESSAGE)
   return url.origin + url.pathname.replace(/\/$/, '')
 }
 

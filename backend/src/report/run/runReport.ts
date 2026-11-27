@@ -16,13 +16,14 @@ import { guarded } from './callCache'
 import { assembleBody, buildCaveats, buildMeta, validateData } from './assemble'
 import * as stage from './collect'
 import type { Env } from './collect'
+import { companyHost } from './config'
 import type { RunConfig } from './config'
 import { readAudit, readServices, readWebsite, renderFiles, write, writeNarrativeRecord, writePartial } from './output'
 import type { MapsRunner } from './mapsLookup'
 import { readManifest, writeManifest } from './runStore'
 import { Notes, makeRunner, reasonOf } from './runner'
 import type { Runner } from './runner'
-import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments } from './setup'
+import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments, siteMismatchNote } from './setup'
 import type { Located } from './setup'
 import type { RunOptions, RunOutcome } from './types'
 import { gone } from './types'
@@ -234,6 +235,8 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   }
   const config = located.config
   if (located.foundByWebsite) notes.add(13, FOUND_BY_WEBSITE)
+  const mismatch = siteMismatchNote(companyHost(config.company.url), Object.values(located.locationUrls))
+  if (mismatch) notes.add(13, mismatch)
   located.warnings.forEach(w => notes.log(w))
   noProfileNotes(located, notes)
   run.emit('locations', 'done', `${located.resolved.length} of ${located.meta.length} with a Google profile`)

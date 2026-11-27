@@ -8,7 +8,7 @@ import { renderSeoPdf } from '../services/seoPdf'
 import { getPublicOrigin } from '../lib/publicOrigin'
 import type { SeoReportData } from '../lib/seoReport'
 import { buildFacts } from '../lib/seoFacts'
-import { normalizeUrl } from '../lib/publicUrl'
+import { NOT_A_SITE_MESSAGE, normalizeUrl, notBusinessSite } from '../lib/publicUrl'
 import { buildFactsFromRun, leadProfileOf, parseRunData } from '../lib/seoFactsRun'
 import { profileCategoriesOf, sectorDiffers } from '../lib/sector'
 import { failStaleRuns } from '../services/seoRunStore'
@@ -96,6 +96,7 @@ seoRouter.post('/', async (req: AuthRequest, res) => {
   const parsed = runSchema.safeParse(req.body)
   const url = parsed.success ? normalizeUrl(parsed.data.url) : null
   if (!parsed.success || !url) { res.status(400).json({ error: 'Enter a valid public website URL' }); return }
+  if (notBusinessSite(url.hostname)) { res.status(400).json({ error: NOT_A_SITE_MESSAGE }); return }
 
   const domain = url.hostname.replace(/^www\./, '')
   try {

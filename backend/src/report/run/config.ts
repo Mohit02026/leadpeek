@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AUDIT_MAX_AGE_DAYS } from '../collect/siteAudit'
+import { NOT_A_SITE_MESSAGE, notBusinessSite } from '../../lib/publicUrl'
 
 // Input of one report run (card R3.2). Zod at the boundary: the CLI reads a JSON file, a
 // later UI sends the same object. Unknown keys are rejected so a typo cannot silently
@@ -20,7 +21,7 @@ export const LocationConfig = z.object({
 export type LocationConfig = z.infer<typeof LocationConfig>
 
 export const RunConfig = z.object({
-  company: z.object({ name: z.string().min(1), url: z.string().url() }).strict(),
+  company: z.object({ name: z.string().min(1), url: z.string().url().refine(u => !notBusinessSite(new URL(u).hostname), { message: NOT_A_SITE_MESSAGE }) }).strict(),
   // 0 to 4. None means a single-location company resolved from the company name.
   locations: z.array(LocationConfig).max(4).default([]),
   // Service names to search. Default: Google profile categories plus service pages named in the site's sitemap (see services.ts).

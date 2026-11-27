@@ -117,13 +117,13 @@ function servicesTest(): void {
 
 function estimateTests(): void {
   out('\nB. config and estimate')
-  check((() => { try { parseRunConfig({ company: { name: 'x', url: 'https://x.com' }, extra: 1 }); return false } catch { return true } })(), 'an unknown config key is rejected')
+  check((() => { try { parseRunConfig({ company: { name: 'x', url: 'https://x.example' }, extra: 1 }); return false } catch { return true } })(), 'an unknown config key is rejected')
   const plan = planRun(GLOW, 90)
   formatPlan(plan).forEach(l => out(`      ${l}`))
   check(plan.doorPairs === 8 && plan.locations === 3, 'Glow plan: 3 locations, 8 clinic-and-search pairs')
   check(plan.totalCalls > 20 && plan.totalCalls < 60 && plan.creditsStated > 0, 'plan call count and stated credits are plausible', `${plan.totalCalls} calls, ${plan.creditsStated} credits`)
   check(planRun(GLOW, 10).warnings.length > 0, 'a cap below the plan gives a warning')
-  check(planRun(parseRunConfig({ company: { name: 'x', url: 'https://x.com' } }), null).locations === 1, 'no locations means one')
+  check(planRun(parseRunConfig({ company: { name: 'x', url: 'https://x.example' } }), null).locations === 1, 'no locations means one')
   check(plan.steps.some(x => x.tool === 'list_site_audits' && x.credits === 0) && plan.steps.some(x => x.tool === 'run_site_audit' && x.credits === null) && plan.notStated.includes('run_site_audit'), 'the plan lists the free list_site_audits and the paid run_site_audit (credits not stated)')
 }
 

@@ -111,7 +111,7 @@ async function guardTests(): Promise<void> {
   await afterRun.session.withPaidAudit(true, () => afterRun.session.callStructured('run_site_audit', { url: URL_ }))
   const again = await afterRun.session.callStructured('run_site_audit', { url: `${URL_}x` }).then(() => false, e => e instanceof ForbiddenTool)
   check(closed && again, 'withPaidAudit(false) opens nothing, and the window closes after the call')
-  check(!allowsNewAudit(parseRunConfig({ company: { name: 'x', url: 'https://x.com' } }), false) && allowsNewAudit(parseRunConfig({ company: { name: 'x', url: 'https://x.com' } }), true) && !allowsNewAudit(parseRunConfig({ company: { name: 'x', url: 'https://x.com' }, allowNewAudit: false }), true), 'config: a new audit is allowed in a live run by default, never in a dry run, never when allowNewAudit is false')
+  check(!allowsNewAudit(parseRunConfig({ company: { name: 'x', url: 'https://x.example' } }), false) && allowsNewAudit(parseRunConfig({ company: { name: 'x', url: 'https://x.example' } }), true) && !allowsNewAudit(parseRunConfig({ company: { name: 'x', url: 'https://x.example' }, allowNewAudit: false }), true), 'config: a new audit is allowed in a live run by default, never in a dry run, never when allowNewAudit is false')
 
   out('\n6. other cases')
   const n = rig([goodAudit(id(1), URL_, '2026-11-15')], { allowNew: false })
@@ -140,14 +140,14 @@ async function guardTests(): Promise<void> {
 
 function pureTests(): void {
   out('\n7. plan, parsing and notes')
-  const cfg = parseRunConfig({ company: { name: 'x', url: 'https://x.com' } })
+  const cfg = parseRunConfig({ company: { name: 'x', url: 'https://x.example' } })
   const unknown = planRun(cfg, 90)
   const paid = unknown.steps.find(s => s.tool === 'run_site_audit')
   check(cfg.reuseAuditDays === 4 && unknown.steps.some(s => s.tool === 'list_site_audits' && s.credits === 0) && paid?.credits === null && paid.note.includes('unknown until live'), 'dry-run plan: free list_site_audits, paid run_site_audit with credits not stated, "unknown until live"')
   check(formatPlan(unknown).some(l => l.includes('run_site_audit') && l.includes('credits not stated')), 'the printed plan says "credits not stated" for run_site_audit')
   check(!planRun(cfg, 90, 'reuse').steps.some(s => s.tool === 'run_site_audit' && s.calls > 0), 'forecast reuse: no run_site_audit call planned')
   check(planRun(cfg, 90, 'run').steps.find(s => s.tool === 'run_site_audit')?.calls === 1, 'forecast run: one run_site_audit planned')
-  check(!planRun(parseRunConfig({ company: { name: 'x', url: 'https://x.com' }, allowNewAudit: false }), 90).steps.some(s => s.tool === 'run_site_audit' && s.calls > 0), 'allowNewAudit false: no paid call planned')
+  check(!planRun(parseRunConfig({ company: { name: 'x', url: 'https://x.example' }, allowNewAudit: false }), 90).steps.some(s => s.tool === 'run_site_audit' && s.calls > 0), 'allowNewAudit false: no paid call planned')
   const c = creditsFromCalls([{ tool: 'list_site_audits', args: {}, ok: true }, { tool: 'get_audit_pages', args: {}, ok: true }, { tool: 'run_site_audit', args: {}, ok: true }])
   check(c.notStated.join() === 'run_site_audit', 'cost readback: the audit reads are free, only run_site_audit is "not stated"')
   const list = [{ id: id(1), url: URL_, status: 'completed', pages: 48, date: '2026-11-14' }, { id: id(2), url: URL_, status: 'completed', pages: 1, date: '2026-11-15' }, { id: id(3), url: URL_, status: 'running', pages: 20, date: '2026-11-16' }]
