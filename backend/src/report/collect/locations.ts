@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { CollectContext, ResolvedLocation } from './context'
 import type { Location, Provenance } from '../types'
+import { plainReason } from './reason'
 
 // R1.1 part 1: input locations (name or Google profile link, optional address and
 // phone) -> ResolvedLocation[]. Coordinates, cid and title always come from the
@@ -102,7 +103,7 @@ export const categoryName = (c: string): string => c.trim().replace(/\s+services
 
 export async function attempt<T>(fn: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
   try { return { ok: true, value: await fn() } } catch (e) {
-    return { ok: false, error: (e instanceof Error ? e.message : 'failed').slice(0, 200) }
+    return { ok: false, error: plainReason(e) }
   }
 }
 

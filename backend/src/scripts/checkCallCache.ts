@@ -1,7 +1,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { guarded, usable } from '../report/run/callCache'
 import type { CachedCall, CallCache } from '../report/run/callCache'
+import { plainReason } from '../report/collect/reason'
+import { ZodError, z } from 'zod'
 import { cachedActorRunner, cachedMapsRunner, keptHook } from '../report/run/apifyCache'
 import type { ActorRunner } from '../report/collect/website/apify'
 import type { MapsRunner } from '../report/run/mapsLookup'
@@ -25,6 +28,26 @@ class MemoryCache implements CallCache {
   async put(key: string, tool: string, result: OpenSeoResult): Promise<void> { this.rows.set(key, { tool, result, at: '2026-11-25T10:00:00.000Z' }) }
 }
 
+const grid25 = Array.from({ length: 25 }, (_, i) => ({ row: Math.floor(i / 5), col: i % 5, rank: null }))
+const BAD: Record<string, unknown> = {
+  get_business_profile: { profile: null },
+  get_keyword_metrics: { keywords: [] },
+  get_serp_results: { results: [{ keyword: 'a', ok: true }, { keyword: 'b', ok: false, error: 'partial' }] },
+  get_local_rank_grid: { status: 'processing', grid: grid25.slice(0, 3) },
+  explore_prompt: { results: [{ status: 'success' }, { status: 'error' }] },
+  get_local_serp_results: {},
+  get_backlinks_overview: {},
+}
+const GOOD: Record<string, unknown> = {
+  get_business_profile: { profile: { title: 'Acme' } },
+  get_keyword_metrics: { keywords: [{ keyword: 'a', search_volume: 5 }] },
+  get_serp_results: { results: [{ keyword: 'a', ok: true, items: [] }] },
+  get_local_rank_grid: { status: 'completed', grid: grid25 },
+  explore_prompt: { results: [{ status: 'success' }, { status: 'success' }] },
+  get_local_serp_results: { results: [{ rank: 1 }] },
+  get_backlinks_overview: { backlinks: 3 },
+}
+
 const broken: CallCache = { get: () => Promise.reject(new Error('db down')), put: () => Promise.reject(new Error('db down')) }
 
 function session(cache: CallCache | undefined, transport: Transport, maxCalls = 10): RunSession {
@@ -34,7 +57,11 @@ function session(cache: CallCache | undefined, transport: Transport, maxCalls = 
 
 const counter = (): { transport: Transport; calls: string[] } => {
   const calls: string[] = []
-  const transport: Transport = async (tool, args) => { calls.push(tool); return { text: `answer for ${tool}`, structured: { tool, args } } }
+  const transport: Transport = async (tool, args) => {
+    calls.push(tool)
+    const structured = tool === 'get_business_profile' ? { profile: { title: 'Acme', args } } : tool === 'get_keyword_metrics' ? { keywords: [{ keyword: 'a', search_volume: 10 }] } : { tool, args }
+    return { text: `answer for ${tool}`, structured }
+  }
   return { transport, calls }
 }
 
@@ -115,6 +142,38 @@ async function main(): Promise<void> {
   check(maps === 2 && m2.ok && m2.items.length === 1, 'maps search: the repeat is kept; a different query runs')
   const brokenMaps = await cachedMapsRunner(baseMaps, broken)('acme.test')
   check(brokenMaps.ok && maps === 3, 'a broken store is a miss for the maps search too')
+
+  // Only complete, usable answers are kept: asking again may do better, and a kept empty answer would make a retry useless.
+  const quality = new MemoryCache()
+  const q = session(quality, async (tool) => ({ text: '', structured: BAD[tool] }))
+  for (const tool of Object.keys(BAD)) await q.callStructured(tool, { n: 1 }).catch(() => undefined)
+  await new Promise(r => setTimeout(r, 5))
+  check(quality.rows.size === 0, `no unfinished, empty or partly failed answer is kept (${[...quality.rows.values()].map(r => r.tool).join(', ')})`)
+  const good = new MemoryCache()
+  const g = session(good, async (tool) => ({ text: '', structured: GOOD[tool] }))
+  for (const tool of Object.keys(GOOD)) await g.callStructured(tool, { n: 1 })
+  await new Promise(r => setTimeout(r, 5))
+  check(good.rows.size === Object.keys(GOOD).length, `a complete answer is kept for every cached tool (${good.rows.size} of ${Object.keys(GOOD).length})`)
+  const emptySite = new MemoryCache()
+  await cachedActorRunner(async () => ({ ok: true, items: [], usd: 0 }), emptySite)(input)
+  await cachedMapsRunner(async () => ({ ok: true, items: [] }), emptySite)('nothing')
+  await new Promise(r => setTimeout(r, 5))
+  check(emptySite.rows.size === 0, 'an Apify run with no items is not kept')
+
+  // A slow or dead cache costs one short wait, then is skipped for the rest of the run.
+  let reads = 0
+  const slow = guarded({ get: () => { reads++; return new Promise<null>(() => undefined) }, put: () => Promise.resolve() }, 30)
+  const t0 = Date.now()
+  const first1 = await slow.get('a')
+  const first2 = await slow.get('b')
+  check(first1 === null && first2 === null && reads === 1 && Date.now() - t0 < 500, `a hanging read is a miss after the wait, then the cache is skipped (${reads} read, ${Date.now() - t0} ms)`)
+  const dead = guarded({ get: () => Promise.reject(new Error('db down')), put: () => Promise.reject(new Error('db down')) }, 30)
+  check((await dead.get('a')) === null && (await dead.put('a', 'get_business_profile', { text: '', structured: {} })) === undefined, 'a failing store is a miss and a no-op')
+  const okHit = { result: { text: '', structured: { keywords: [{ keyword: 'a', search_volume: 1 }] } }, cachedAt: '2026-11-20T00:00:00.000Z' }
+  check(usable('get_keyword_metrics', okHit) && !usable('get_keyword_metrics', { ...okHit, cachedAt: 'not a date' }) && !usable('get_keyword_metrics', { ...okHit, result: { text: '', structured: { junk: 1 } } }), 'a kept row is used only with a real date and a shape that passes the keep rules')
+  let zodError: unknown
+  try { z.object({ a: z.string() }).parse({}) } catch (e) { zodError = e }
+  check(zodError instanceof ZodError && !/code|path|received/.test(plainReason(zodError)), `a rejected shape is reported in words, not as schema JSON ("${plainReason(zodError)}")`)
 
   process.stdout.write(fails.length ? `\nFAIL ${fails.length}: ${fails.join('; ')}\n` : '\nPASS all checks\n')
   process.exit(fails.length ? 1 : 0)

@@ -8,6 +8,7 @@ import type { AuditResult } from './siteAudit/types'
 import { resolveReachableOrigin } from './website/origin'
 import type { OriginOptions } from './website/origin'
 import type { Getter } from './website/http'
+import { plainReason } from './reason'
 
 // The OpenSEO site audit as a second source for the sitemap section (page 9). It runs before the
 // website stage and is the only place run_site_audit (paid) may be called.
@@ -46,7 +47,7 @@ export interface AuditOptions {
 const bare = (h: string): string => h.replace(/^www\./, '').toLowerCase()
 const realSleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 export const ageDays = (from: string, to: string): number => Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / DAY_MS)
-const why = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 160)
+const why = (e: unknown): string => plainReason(e, 160)
 
 const sameSite = (a: ListedAudit, domain: string): boolean => { try { return bare(new URL(a.url).hostname) === bare(domain) } catch { return false } }
 

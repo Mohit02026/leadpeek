@@ -2,6 +2,7 @@ import { CapExceeded } from './session'
 import { gone } from './types'
 import type { Note, Page, Progress, StageName, StageState } from './types'
 import type { Unavailable } from '../types'
+import { plainReason } from '../collect/reason'
 
 // Runs one stage and turns any failure into an `unavailable` section with an honest
 // reason. A failed stage never aborts the report; the cap is reported by name.
@@ -18,7 +19,7 @@ export class Notes {
 
 export const reasonOf = (e: unknown): string => {
   if (e instanceof CapExceeded) return `The call cap (${e.cap}) was reached before this could be collected.`
-  const msg = e instanceof Error ? e.message : String(e)
+  const msg = plainReason(e, 400)
   return `It could not be collected (${msg.replace(/\s+/g, ' ').slice(0, 160)}).`
 }
 

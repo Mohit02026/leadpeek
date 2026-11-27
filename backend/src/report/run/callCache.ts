@@ -18,6 +18,49 @@ export const CACHEABLE_TOOLS: ReadonlySet<string> = new Set([
   'get_business_profile', 'get_keyword_metrics', 'get_local_serp_results', 'get_local_rank_grid', 'explore_prompt', 'get_serp_results', 'get_backlinks_overview',
 ])
 
+type Obj = Record<string, unknown>
+const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null)
+const rows = (v: unknown): Obj[] | null => (Array.isArray(v) ? v.map(x => obj(x) ?? {}) : null)
+
+// A kept answer is served again for days, so only a complete, usable one is kept: an empty, unfinished or partly failed answer
+// is bought again on the next run, because asking again may give a better one (a retry that returned the same empty answer for
+// three days would be no retry). Unknown shapes are not kept.
+export function worthKeeping(tool: string, result: OpenSeoResult): boolean {
+  const s = obj(result.structured)
+  if (!s) return false
+  switch (tool) {
+    case 'get_business_profile': return obj(s.profile) !== null
+    case 'get_keyword_metrics': return (rows(s.keywords)?.length ?? 0) > 0
+    case 'get_serp_results': { const r = rows(s.results); return !!r && r.length > 0 && r.every(x => x.ok !== false) }
+    case 'get_local_rank_grid': return s.status !== 'processing' && Array.isArray(s.grid) && s.grid.length === 25
+    case 'explore_prompt': { const r = rows(s.results); return !!r && r.length > 0 && r.every(x => x.status === 'success') }
+    case 'get_local_serp_results': return s.error === undefined && s.ok !== false && Object.keys(s).length > 0
+    case 'get_backlinks_overview': return Object.keys(s).length > 0
+    default: return false
+  }
+}
+
+export const CACHE_WAIT_MS = 4000
+
+// A cache is a convenience, never a dependency. A read or write that fails or takes longer than CACHE_WAIT_MS counts as a miss, and
+// the first such failure switches the cache off for the rest of the run (a stuck database would otherwise cost the wait on every call).
+// Applied per run, around whatever store the run was given.
+export function guarded(cache: CallCache, waitMs: number = CACHE_WAIT_MS): CallCache {
+  let down = false
+  const limit = <T>(work: Promise<T>, onFail: T): Promise<T> => {
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<T>(resolve => { timer = setTimeout(() => { down = true; resolve(onFail) }, waitMs) })
+    return Promise.race([work.catch((): T => { down = true; return onFail }), late]).finally(() => clearTimeout(timer))
+  }
+  return {
+    get: key => (down ? Promise.resolve(null) : limit(cache.get(key), null)),
+    put: (key, tool, result) => (down ? Promise.resolve() : limit(cache.put(key, tool, result), undefined)),
+  }
+}
+
+// A kept answer is used only if it still passes the rules it was kept under and carries a real date.
+export const usable = (tool: string, hit: CachedCall): boolean => worthKeeping(tool, hit.result) && !Number.isNaN(Date.parse(hit.cachedAt))
+
 export const DEFAULT_TTL_HOURS = 72
 
 // CALL_CACHE=off switches the cache off (every call is live); CALL_CACHE_TTL_HOURS changes how old a stored answer may be.

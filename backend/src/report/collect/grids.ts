@@ -102,13 +102,16 @@ export interface GridOptions {
 
 const pause = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
-// The first call can answer "0 of 25 back"; the same call again collects the batch at no charge.
+// The first call can answer "0 of 25 back"; the same call again collects the batch at no charge. The second call is a poll, so it must
+// reach the provider (answered from the run's memory it would only repeat "0 of 25 back"). Only a "processing" answer or a failed call
+// is worth waiting for: an answer that is final and unusable (no grid, a short grid) would be the same a minute later.
 async function runGrid(ctx: CollectContext, args: Record<string, unknown>, sleep: (ms: number) => Promise<void>): Promise<GridReply | null> {
   let wait = 0
   for (let pass = 0; pass < 2; pass++) {
     if (wait) await sleep(wait)
-    const res = await attempt(ctx, 'get_local_rank_grid', args, parseGridReply, 1)
+    const res = await attempt(ctx, 'get_local_rank_grid', args, parseGridReply, 1, pass > 0)
     if (res.ok && isDone(res.value)) return res.value
+    if (res.ok && res.value.status !== 'processing') return null
     wait = Math.min((res.ok ? res.value.retryAfterSeconds ?? 60 : 15) * 1000, 90_000)
   }
   return null

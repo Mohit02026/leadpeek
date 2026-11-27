@@ -3,6 +3,7 @@ import { AiCheck, Answer } from '../types'
 import { stamp, type CollectContext } from './context'
 import type { OpenSeoResult } from '../../services/openseo'
 import { isBusinessName } from './lookalike'
+import { plainReason } from './reason'
 
 // Page 8: 4 assistants x 2 questions, one explore_prompt call per question with
 // all four models (web search on, no country: Gemini rejects it). Every verdict
@@ -269,7 +270,7 @@ async function askQuestion(ctx: CollectContext, q: AiQuestion): Promise<Asked> {
     try {
       const r = await ctx.session.callStructured('explore_prompt', { prompt: q.text, models: missing, highlightBrand: ctx.company.name, webSearch: true })
       for (const x of parseExplore(r)) if (x.status === 'success' && x.text.trim()) asked.got.set(x.model, x)
-    } catch (e) { asked.error = (e instanceof Error ? e.message : String(e)).slice(0, 160) }
+    } catch (e) { asked.error = plainReason(e, 160) }
   }
   return asked
 }

@@ -1,6 +1,6 @@
 import type { OpenSeoResult } from '../../services/openseo'
 import type { ToolSession } from '../collect/context'
-import { CACHEABLE_TOOLS } from './callCache'
+import { CACHEABLE_TOOLS, guarded, usable, worthKeeping } from './callCache'
 import type { CallCache } from './callCache'
 import { callKey, rawName, writeCalls, writeRaw } from './runStore'
 import type { CallRecord, StoredCall } from './runStore'
@@ -82,6 +82,7 @@ export class RunSession implements ToolSession {
   private readonly saved = new Map<string, StoredCall[]>()
   private readonly memo = new Map<string, { tool: string; args: Record<string, unknown>; result: OpenSeoResult }>()
   private readonly gate: Gate
+  private readonly cache: CallCache | undefined
   private seq = 0
   private used = 0
   private last: string | null = null
@@ -94,6 +95,7 @@ export class RunSession implements ToolSession {
     this.maxCalls = o.maxCalls
     this.projectId = o.projectId
     this.gate = new Gate(o.maxConcurrent ?? 3)
+    this.cache = o.cache ? guarded(o.cache) : undefined
     for (const s of o.stored ?? []) this.load(s)
   }
 
@@ -170,16 +172,15 @@ export class RunSession implements ToolSession {
     const n = ++this.seq
     const result = await this.gate.run(() => this.live(n, tool, args))
     this.memo.set(key, { tool, args, result })
-    if (this.o.cache && CACHEABLE_TOOLS.has(tool)) this.o.cache.put(key, tool, result).catch(() => undefined)
+    if (this.cache && CACHEABLE_TOOLS.has(tool) && worthKeeping(tool, result)) this.cache.put(key, tool, result).catch(() => undefined)
     return result
   }
 
   // A kept answer is saved in the run like a local step: shown in the call log with the time it was first fetched, never counted.
   private async fromCache(key: string, tool: string, args: Record<string, unknown>): Promise<OpenSeoResult | null> {
-    if (!this.o.cache || !CACHEABLE_TOOLS.has(tool)) return null
-    // A broken store is a miss: the cache can slow nothing down and fail nothing.
-    const hit = await this.o.cache.get(key).catch(() => null)
-    if (!hit) return null
+    if (!this.cache || !CACHEABLE_TOOLS.has(tool)) return null
+    const hit = await this.cache.get(key)
+    if (!hit || !usable(tool, hit)) return null
     const at = new Date().toISOString()
     const n = ++this.seq
     this.save({ n, tool, args, startedAt: at, endedAt: at, ok: true, error: null, bytes: sizeOf(hit.result), file: rawName(n, tool), local: true, cachedAt: hit.cachedAt }, hit.result)

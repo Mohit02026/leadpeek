@@ -21,6 +21,8 @@ import { Notes } from './runner'
 import type { Located } from './setup'
 import { makeContext } from './setup'
 import { cachedActorRunner, keptHook } from './apifyCache'
+import { guarded } from './callCache'
+import type { CallCache } from './callCache'
 import type { RunSession } from './session'
 import { gone } from './types'
 import type { RunOptions } from './types'
@@ -57,7 +59,7 @@ export async function standing(e: Env): Promise<Section<'standing'>> {
 
 export async function grids(e: Env): Promise<Section<'grids'>> {
   if (!e.located.resolved.length) return gone(`${NO_PROFILE} A grid is centred on the profile's coordinates.`)
-  return collectGrids(ctxFor(e, e.located.resolved), { warn: warnTo(e, 4) })
+  return collectGrids(ctxFor(e, e.located.resolved), { warn: warnTo(e, 4), ...(e.o.auditSleep ? { sleep: e.o.auditSleep } : {}) })
 }
 
 export async function volumes(e: Env): Promise<Section<'volumes'>> {
@@ -83,7 +85,7 @@ export async function website(e: Env, audit: AuditResult | null): Promise<Sectio
     contactUrl, locationUrls, ...(audit?.state === 'ok' ? { audit: audit.evidence } : {}),
     ...(e.o.get ? { get: e.o.get } : {}), ...(e.o.isPublic ? { isPublic: e.o.isPublic } : {}), ...(e.o.openLinks !== undefined ? { openLinks: e.o.openLinks } : {}),
     note: text => e.notes.add(9, text),
-    ...(e.o.apifyCache ? { wrapRun: run => cachedActorRunner(run, e.o.apifyCache, keptHook(e.session)) } : {}),
+    ...(e.o.apifyCache ? { wrapRun: run => cachedActorRunner(run, guarded(e.o.apifyCache as CallCache), keptHook(e.session)) } : {}),
   })
 }
 

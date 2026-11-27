@@ -7,6 +7,8 @@ import type { Location, Provenance, RunMeta } from '../types'
 
 export interface ToolSession {
   callStructured(name: string, args: Record<string, unknown>): Promise<OpenSeoResult>
+  // A repeat of the same call that must reach the provider again (a poll), not be answered from the run's memory.
+  callFresh?(name: string, args: Record<string, unknown>): Promise<OpenSeoResult>
 }
 
 // A location after the profile lookup: coordinates and cid come from the Google

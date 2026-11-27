@@ -27,7 +27,7 @@ export function cachedActorRunner(run: ActorRunner, cache: CallCache | undefined
       return { ok: true, items: hit.result.structured.items, usd: 0 }
     }
     const r = await run(input)
-    if (r.ok) cache.put(key, SITE, { text: '', structured: { items: r.items, usd: r.usd } }).catch(() => undefined)
+    if (r.ok && r.items.length > 0) cache.put(key, SITE, { text: '', structured: { items: r.items, usd: r.usd } }).catch(() => undefined)
     return r
   }
 }
@@ -42,7 +42,7 @@ export function cachedMapsRunner(run: MapsRunner, cache: CallCache | undefined, 
       return { ok: true, items: hit.result.structured.items }
     }
     const r = await run(query)
-    if (r.ok) cache.put(key, MAPS, { text: '', structured: { items: r.items, usd: 0 } }).catch(() => undefined)
+    if (r.ok && r.items.length > 0) cache.put(key, MAPS, { text: '', structured: { items: r.items, usd: 0 } }).catch(() => undefined)
     return r
   }
 }

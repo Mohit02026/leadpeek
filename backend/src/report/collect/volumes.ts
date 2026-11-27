@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { stamp, type CollectContext } from './context'
 import { Unavailable, Volumes, type Provenance } from '../types'
+import { plainReason } from './reason'
 
 // Page 7 (monthly searches per keyword) and the page 2/3 share-of-searches line.
 // One get_keyword_metrics call for every location x treatment keyword. The tool returns
@@ -85,6 +86,6 @@ export async function collectVolumes(ctx: CollectContext, opts: VolumeOptions = 
     const metrics = parseKeywordMetrics(res.structured)
     return 'status' in metrics ? metrics : buildVolumes(queries, metrics, ctx, opts.focusLocationId)
   } catch (e) {
-    return unavailable(`the keyword metrics call failed: ${e instanceof Error ? e.message : 'unknown error'}`)
+    return unavailable(`the keyword metrics call failed: ${plainReason(e)}`)
   }
 }

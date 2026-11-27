@@ -27,7 +27,7 @@ export interface RunOptions {
   openLinks?: LinkOpener | null
   // Tests: replaces the DNS check of the website and audit stages (no lookup), and the wait between audit polls.
   isPublic?: (host: string) => Promise<boolean>
-  auditSleep?: (ms: number) => Promise<void>
+  auditSleep?: (ms: number) => Promise<void>  // also the wait between rank grid polls
   // Answers kept from earlier runs for the paid Apify reads (website crawl, Maps search); same store as the OpenSEO call cache.
   apifyCache?: CallCache
   // Skip the HTML, PDF and PNG output (tests that only compare data).

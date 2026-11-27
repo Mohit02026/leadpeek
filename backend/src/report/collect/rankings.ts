@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation, type Treatment } from './context'
 import { Standing, type Ok, type Provenance } from '../types'
+import { plainReason } from './reason'
 
 // Card R1.2: the `standing` section (page 3). Table A reads each clinic's front
 // door (Google Maps, mobile, centred on the profile's coordinates); table B reads
@@ -211,13 +212,15 @@ export function buildStanding(doors: DoorSearchRow[], cities: CitySearchRow[], l
 export type Attempt<T> = { ok: true; value: T } | { ok: false; reason: string }
 
 // One tool call plus its parse. A thrown call or a rejected shape is retried `tries - 1` times, then reported.
-export async function attempt<T>(ctx: CollectContext, tool: string, args: Record<string, unknown>, parse: (s: unknown) => T, tries = 2): Promise<Attempt<T>> {
+// fresh: the call is a poll of an earlier one, so it skips the answer-from-memory rule (when the session has one).
+export async function attempt<T>(ctx: CollectContext, tool: string, args: Record<string, unknown>, parse: (s: unknown) => T, tries = 2, fresh = false): Promise<Attempt<T>> {
   let reason = 'not attempted'
   for (let n = 0; n < tries; n++) {
     try {
-      return { ok: true, value: parse((await ctx.session.callStructured(tool, args)).structured) }
+      const send = fresh && ctx.session.callFresh ? ctx.session.callFresh.bind(ctx.session) : ctx.session.callStructured.bind(ctx.session)
+      return { ok: true, value: parse((await send(tool, args)).structured) }
     } catch (e) {
-      reason = (e instanceof Error ? e.message : 'call failed').slice(0, 200)
+      reason = plainReason(e)
     }
   }
   return { ok: false, reason }

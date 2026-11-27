@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation } from './context'
 import { Backlinks, Unavailable, type Provenance } from '../types'
+import { plainReason } from './reason'
 
 // Page 7 (backlinks) collector, and the name/domain similarity rules that page 5 reuses.
 // One get_backlinks_overview call: scope "subdomains" (the Spec's numbers) and hideSpam true.
@@ -165,7 +166,7 @@ export function streetLine(address: string, city: string): string {
   return (at > 0 ? parts.slice(0, at) : parts.slice(0, 2)).join(' ')
 }
 export const union = (a: string[], b: string[]): string[] => [...new Set([...a, ...b])]
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : 'unknown error')
+const errMsg = (e: unknown): string => plainReason(e)
 
 // Runs one tool call; a throw becomes a recorded failure and null, never a made-up result.
 export async function attempt<T>(label: string, failures: string[], fn: () => Promise<T>): Promise<T | null> {
@@ -251,7 +252,7 @@ export async function fetchBacklinks(ctx: CollectContext): Promise<FetchedBackli
     const parsed = parseBacklinks(res.structured)
     return isFailure(parsed) ? parsed : { parsed, source: stamp(ctx, tool, ctx.company.domain) }
   } catch (e) {
-    return unavailable(`the backlinks overview call failed: ${e instanceof Error ? e.message : 'unknown error'}`)
+    return unavailable(`the backlinks overview call failed: ${plainReason(e)}`)
   }
 }
 

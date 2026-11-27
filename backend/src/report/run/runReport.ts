@@ -12,6 +12,7 @@ import { isOk } from '../types'
 import { auditNotes } from '../collect/siteAudit/notes'
 import type { AuditResult } from '../collect/siteAudit/types'
 import { cachedActorRunner, cachedMapsRunner, keptHook } from './apifyCache'
+import { guarded } from './callCache'
 import { assembleBody, buildCaveats, buildMeta, validateData } from './assemble'
 import * as stage from './collect'
 import type { Env } from './collect'
@@ -25,6 +26,7 @@ import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments } from './set
 import type { Located } from './setup'
 import type { RunOptions, RunOutcome } from './types'
 import { gone } from './types'
+import { plainReason } from '../collect/reason'
 
 // The orchestrator (card R3.2): runs the stages in dependency order, never lets one
 // failed stage stop the report, validates the assembled data, then renders it.
@@ -219,15 +221,16 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   const notes = new Notes()
   const run = makeRunner(o.onProgress)
   run.emit('locations', 'running')
-  const wrapRun = o.apifyCache ? (r: ActorRunner): ActorRunner => cachedActorRunner(r, o.apifyCache, keptHook(o.session)) : undefined
-  const wrapMaps = o.apifyCache ? (r: MapsRunner): MapsRunner => cachedMapsRunner(r, o.apifyCache, keptHook(o.session)) : undefined
+  const kept = o.apifyCache ? guarded(o.apifyCache) : undefined
+  const wrapRun = kept ? (r: ActorRunner): ActorRunner => cachedActorRunner(r, kept, keptHook(o.session)) : undefined
+  const wrapMaps = kept ? (r: MapsRunner): MapsRunner => cachedMapsRunner(r, kept, keptHook(o.session)) : undefined
   const identified = await identifyCompany(given, { get: o.get, ...(wrapRun ? { wrapRun } : {}) })
   if (identified.failure) { run.emit('locations', 'unavailable', identified.failure); return failedAt(o, notes, identified.failure) }
   if (identified.caveat) notes.add(13, identified.caveat)
   let located: Located
   try { located = await locate(identified.config, o.session, wrapMaps ? { wrapMaps } : {}) } catch (e) {
     run.emit('locations', 'unavailable', reasonOf(e))
-    return failedAt(o, notes, e instanceof Error ? e.message : String(e))
+    return failedAt(o, notes, plainReason(e, 300))
   }
   const config = located.config
   if (located.foundByWebsite) notes.add(13, FOUND_BY_WEBSITE)
