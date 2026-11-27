@@ -3,7 +3,19 @@
 
 type Any = Record<string, any>
 
-export interface Anchors { groundHex: string; textHex: string; actionHex: string; accentHex: string | null; photoTreatment: string | null; tone: string[]; wordmark: { imageUrl: string } | null }
+// serifHeadings: whether the client's own heading type is a serif (null when unknown); used to pick a layout direction that suits it.
+export interface Anchors { groundHex: string; textHex: string; actionHex: string; accentHex: string | null; photoTreatment: string | null; tone: string[]; wordmark: { imageUrl: string } | null; serifHeadings: boolean | null }
+
+const SERIF = /garamond|georgia|playfair|cormorant|times|baskerville|merriweather|\blora\b|didot|bodoni|caslon|fraunces|crimson|spectral|\bserif\b/i
+const isSerif = (family: string): boolean => !/sans/i.test(family) && SERIF.test(family)
+
+// The family of the client's largest heading style, which carries the page's voice.
+function headingSerif(tokens: Any | null): boolean | null {
+  const styles: Any[] = tokens?.typography?.styles ?? []
+  const heads = styles.filter(s => /h[1-3]|head|title|hero|display/i.test(String(s.context ?? ''))).sort((a, b) => parseFloat(String(b.size)) - parseFloat(String(a.size)))
+  const family = String((heads[0] ?? [...styles].sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0])?.family ?? '')
+  return family ? isSerif(family) : null
+}
 
 const h2 = (n: number): string => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')
 
@@ -26,6 +38,6 @@ export function anchorsFromTokens(tokens: Any | null): Anchors {
   const logoUrl: string | null = tokens?.logo?.url ?? null
   return {
     groundHex: toHex(sem.background) ?? '#ffffff', textHex: toHex(sem.text) ?? '#111111', actionHex: button ?? accent ?? '#111111', accentHex: accent,
-    photoTreatment: null, tone: [], wordmark: logoUrl ? { imageUrl: logoUrl } : null,
+    photoTreatment: null, tone: [], wordmark: logoUrl ? { imageUrl: logoUrl } : null, serifHeadings: headingSerif(tokens),
   }
 }

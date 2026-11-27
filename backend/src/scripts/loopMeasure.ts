@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { faceCover } from '../pitch/qa/faceCover'
+import { fixDeadLinks } from '../pitch/oneShot/deadLinks'
 import { normaliseImageLoading } from '../pitch/oneShot/imgLoading'
 import path from 'node:path'
 import { jsonLdScript } from '../pitch/build/jsonld'
@@ -25,7 +26,7 @@ const IMAGES_ONLY = '<style id="__io">html,body{background:#fff!important}body *
 const shifted = (html: string, y: number, extra = ''): string => html.replace('</head>', `<style>html{transform:translateY(-${y}px)!important}</style>${extra}</head>`)
 
 export function finalise(html: string, facts: Facts): { preview: string; launch: string } {
-  const noLd = normaliseImageLoading(html.replace(/<script[^>]*application\/ld\+json[\s\S]*?<\/script>\s*/gi, ''))
+  const noLd = fixDeadLinks(normaliseImageLoading(html.replace(/<script[^>]*application\/ld\+json[\s\S]*?<\/script>\s*/gi, '')))
   // The page has no social links by design (phone is the only action), so the schema must not list them either.
   const ld = jsonLdScript(facts).replace(/,?"sameAs":\[[^\]]*\]/, '')
   const preview = withSeoBlock(noLd, facts).replace('</head>', `${ld}\n</head>`)

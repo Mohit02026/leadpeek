@@ -203,6 +203,14 @@ const SITE = `
 .dc .body{font-size:9pt}
 .chipst{font-weight:700;font-size:5.8pt;letter-spacing:1.2pt;border-radius:6pt;padding:2pt 6pt}
 .chipst.ok{background:#CFE8DD;color:#14523F}.chipst.na{background:#E7DFD0;color:#7A5A12}
+.chipst.warn{background:#F4D6D2;color:#8E1F17}.chipst.crit{background:#B3281F;color:#fff}
+.audit{border:.75pt solid var(--border);margin-top:8pt;padding:9pt 13pt 8pt;background:#fff}
+.audit .label{display:block;margin-bottom:4pt}
+.arow{display:flex;gap:9pt;align-items:baseline;padding:3.6pt 0;border-top:.75pt solid var(--border);font-size:9pt;color:var(--navy)}
+.arow .chipst{flex:none;width:46pt;text-align:center}
+.arow b{font-weight:700}
+.arow .n{margin-left:auto;font-weight:700;white-space:nowrap}
+.audit .howfix{font-size:8.2pt;margin-top:4pt;padding-top:5pt;border-top:.75pt solid var(--border);line-height:1.35}
 `
 
 const PLAN = `

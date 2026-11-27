@@ -94,6 +94,35 @@ export function parseIssueCounts(r: OpenSeoResult): { critical: number; warning:
   return out
 }
 
+export interface IssueTypeRow { type: string; title: string; severity: 'critical' | 'warning' | 'notice'; pages: number; examples: string[]; fix: string | null }
+const SEVERITY_ORDER = { critical: 0, warning: 1, notice: 2 } as const
+
+// The audit's own per-type summary (exact totals, not capped at the number of issue entries returned), with up to three example URLs
+// and the audit's fix guidance taken from the entries. Worst severity first, then most pages. null when the summary is not there
+// or an entry cannot be read, never a guess.
+export function parseIssueTypes(r: OpenSeoResult): IssueTypeRow[] | null {
+  const s = r.structured
+  if (!isObj(s) || !Array.isArray(s.summary)) return null
+  const rows: IssueTypeRow[] = []
+  for (const e of s.summary) {
+    const sev = isObj(e) ? SEVERITY[(str(e, 'severity') ?? '').toLowerCase()] : undefined
+    const type = isObj(e) ? str(e, 'issueType') : null
+    const title = isObj(e) ? str(e, 'title') : null
+    const pages = isObj(e) ? num(e, 'count') : null
+    if (!sev || !type || !title || pages === null || pages < 0) return null
+    rows.push({ type, title, severity: sev, pages: Math.round(pages), examples: [], fix: null })
+  }
+  for (const i of Array.isArray(s.issues) ? s.issues : []) {
+    if (!isObj(i)) continue
+    const row = rows.find(x => x.type === str(i, 'issueType'))
+    const url = str(i, 'url')
+    if (!row) continue
+    if (url && row.examples.length < 3 && !row.examples.includes(url)) row.examples.push(url.slice(0, 300))
+    row.fix ??= str(i, 'howToFix')?.slice(0, 400) ?? null
+  }
+  return rows.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.pages - a.pages).slice(0, 40)
+}
+
 export function startedAuditId(r: OpenSeoResult): string | null {
   const s = r.structured
   return (isObj(s) ? str(s, 'auditId') : null) ?? UUID.exec(r.text)?.[0] ?? null

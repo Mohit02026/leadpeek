@@ -22,7 +22,7 @@ interface Entry { key: string; when: string; primary: FindingKind[]; also: Findi
 export const LIBRARY: Entry[] = [
   { key: 'second-profile', when: 'Day 1', primary: ['duplicate-profile'], also: [] },
   { key: 'local-numbers-live-pages', when: 'Week 1', primary: ['site-wrong-phone', 'site-broken-booking', 'site-test-pages'], also: [] },
-  { key: 'one-page-per-treatment-per-city', when: `Weeks 1${DASH}3`, primary: ['site-duplicate-pages'], also: [] },
+  { key: 'one-page-per-treatment-per-city', when: `Weeks 1${DASH}3`, primary: ['site-duplicate-pages', 'site-audit-issues'], also: [] },
   { key: 'one-name-everywhere', when: `Weeks 2${DASH}4`, primary: ['closed-listing', 'different-business-name'], also: [] },
   { key: 'profiles-and-schema', when: 'Month 2', primary: ['profile-category-gap', 'site-no-schema', 'site-thin-location-page'], also: [] },
   { key: '{focus}-authority', when: 'Month 2 onward', primary: ['authority-wrong-city', 'city-map-pack-missing', 'grid-rival-leads'], also: [] },

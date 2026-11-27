@@ -25,7 +25,26 @@ const RULES: SiteRule[] = [
   { key: 'brokenBooking', kind: 'site-broken-booking', severity: 'warning', place: () => null },
 ]
 
-export const siteRules = RULES.map(r => (m: Measured): Draft[] => {
-  if (!isOk(m.website) || m.website.defects[r.key].status !== 'found') return []
-  return [{ kind: r.kind, severity: r.severity, locationId: r.place(m.website.defects), evidence: refs([`website.defects.${r.key}`]) }]
-})
+// The OpenSEO site audit's own on-page problems (multiple H1s, missing titles, broken links and so on), grouped into one finding.
+// Warning or critical types make a warning or critical finding; notices alone make an info finding only when they touch at least
+// AUDIT_NOTICE_PAGES pages in total, so a stray over-long title does not become a finding. No audit, or an audit whose summary could
+// not be read, makes no finding and no claim.
+export const AUDIT_NOTICE_PAGES = 10
+
+export function siteAuditRule(m: Measured): Draft[] {
+  if (!isOk(m.website)) return []
+  const types = m.website.sitemap.audit?.types ?? []
+  const critical = types.some(t => t.severity === 'critical')
+  const warning = types.some(t => t.severity === 'warning')
+  const noticePages = types.filter(t => t.severity === 'notice').reduce((a, t) => a + t.pages, 0)
+  if (!critical && !warning && noticePages < AUDIT_NOTICE_PAGES) return []
+  return [{ kind: 'site-audit-issues', severity: critical ? 'critical' : warning ? 'warning' : 'info', locationId: null, evidence: refs(['website.sitemap.audit']) }]
+}
+
+export const siteRules = [
+  ...RULES.map(r => (m: Measured): Draft[] => {
+    if (!isOk(m.website) || m.website.defects[r.key].status !== 'found') return []
+    return [{ kind: r.kind, severity: r.severity, locationId: r.place(m.website.defects), evidence: refs([`website.defects.${r.key}`]) }]
+  }),
+  siteAuditRule,
+]

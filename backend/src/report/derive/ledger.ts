@@ -28,6 +28,7 @@ const WRITERS: Record<FindingKind, Writer> = {
   'site-no-schema': m => s.siteSchema(m),
   'site-test-pages': m => s.siteTestPages(m),
   'site-broken-booking': m => s.siteBooking(m),
+  'site-audit-issues': m => s.siteAuditIssues(m),
 }
 
 export function ledgerRows(m: Measured, findings: Finding[]): LedgerRow[] {

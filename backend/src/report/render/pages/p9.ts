@@ -56,6 +56,23 @@ function siteLine(w: Ok<ReportData['website']>): string {
   return stop ? `We read ${fmtInt(w.sitemap.pagesFetched)} of ${fmtInt(w.sitemap.urlsInSitemap)} pages in your sitemap: ${endSentence(stop.reason)}` : ''
 }
 
+// The OpenSEO audit's own on-page problems, worst first with how many of the audited pages each one touches. Without the audit's
+// issue list (an older report, or an audit that could not be read) there is no band and nothing is claimed.
+function auditTypes(w: Ok<ReportData['website']>): NonNullable<NonNullable<Ok<ReportData['website']>['sitemap']['audit']>['types']> {
+  return w.sitemap.audit?.types ?? []
+}
+
+function auditBand(w: Ok<ReportData['website']>): Safe {
+  const a = w.sitemap.audit
+  const types = auditTypes(w)
+  if (!a || !types.length) return html``
+  const chip = (s: string): string => (s === 'critical' ? 'crit' : s === 'warning' ? 'warn' : 'na')
+  const rows = types.slice(0, 3).map(t => html`<div class="arow"><span class="chipst ${chip(t.severity)}">${t.severity.toUpperCase()}</span><b>${t.title}</b><span class="n">${fmtInt(t.pages)} of ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')}</span></div>`)
+  const fix = types[0].fix ? html`<p class="howfix"><b>The biggest one, and how to fix it:</b> ${endSentence(types[0].fix)}</p>` : html``
+  const more = types.length > 3 ? ` · ${fmtInt(types.length)} kinds, the biggest 3 shown` : ''
+  return html`<div class="audit"><span class="label">What the site audit found · ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')} checked${more}</span>${rows}${fix}</div>`
+}
+
 export function page9(c: Ctx): Safe {
   const w = c.d.website
   const src = sourceFor(c, 9)
@@ -66,10 +83,12 @@ export function page9(c: Ctx): Safe {
   const keys = applicableDefectKeys(w.defects)
   const found = keys.filter(k => w.defects[k].status === 'found').length
   const open = keys.filter(k => w.defects[k].status === 'unchecked').length
-  const head = found > 0 ? c.d.narrative.website.headline : open > 0 ? 'No problems in the checks we could run.' : 'We found nothing wrong on your website.'
+  // The six checks can all be clear while the audit still found problems on the pages: then the page must not say nothing is wrong.
+  const auditWorry = auditTypes(w).some(t => t.severity !== 'notice')
+  const head = found > 0 ? c.d.narrative.website.headline : auditWorry ? 'The site audit found problems on your pages.' : open > 0 ? 'No problems in the checks we could run.' : 'We found nothing wrong on your website.'
   const ran = `ran ${keys.length - open} of ${keys.length === 6 ? 'six' : 'five'} checks. None found a problem.`
   const none = w.sitemap.stoppedEarly ? `${siteLine(w)} We ${ran}` : `We fetched ${fmtInt(w.sitemap.pagesFetched)} pages from your sitemap and ${ran}`
   const intro = found > 0 ? `${c.d.narrative.website.intro} ${siteLine(w)}` : none
-  const body = html`${eb}${headline(head)}${lead(intro.trim())}<div class="dg">${cells(c, w)}</div>`
+  const body = html`${eb}${headline(head)}${lead(intro.trim())}<div class="dg">${cells(c, w)}</div>${auditBand(w)}`
   return pageShell(c, 9, 'pale', body, src)
 }

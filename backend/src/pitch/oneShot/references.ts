@@ -1,0 +1,20 @@
+import aman from '../references/aman.json'
+import areNa from '../references/are-na.json'
+import backdrop from '../references/backdrop.json'
+import commercialType from '../references/commercial-type.json'
+import felixPeault from '../references/felix-peault.json'
+import heyday from '../references/heyday.json'
+import houseOfHoney from '../references/house-of-honey.json'
+import howWeFeel from '../references/how-we-feel.json'
+import kinfolk from '../references/kinfolk.json'
+import mymind from '../references/mymind.json'
+import oatly from '../references/oatly.json'
+import posterHouse from '../references/poster-house.json'
+import quilt from '../references/quilt.json'
+import rafanelli from '../references/rafanelli.json'
+import remedyPlace from '../references/remedy-place.json'
+import rewiringAmerica from '../references/rewiring-america.json'
+import sweetgreen from '../references/sweetgreen.json'
+
+// Every teardown we hold, imported statically so the compiled build carries the JSON. A run uses a few of them, chosen by seed.
+export const ALL_REFERENCES: Array<Record<string, any>> = [aman, areNa, backdrop, commercialType, felixPeault, heyday, houseOfHoney, howWeFeel, kinfolk, mymind, oatly, posterHouse, quilt, rafanelli, remedyPlace, rewiringAmerica, sweetgreen]

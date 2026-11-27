@@ -1,7 +1,7 @@
 import type { OpenSeoResult } from '../../services/openseo'
 import { SiteAudit } from '../types/website'
 import type { CollectContext, ToolSession } from './context'
-import { fetchSummary, parseAuditList, parseAuditPages, parseAuditStatus, parseIssueCounts, startedAuditId } from './siteAudit/parse'
+import { fetchSummary, parseAuditList, parseAuditPages, parseAuditStatus, parseIssueCounts, parseIssueTypes, startedAuditId } from './siteAudit/parse'
 import type { AuditPageRow, AuditStatus, ListedAudit } from './siteAudit/parse'
 import { failure } from './siteAudit/types'
 import type { AuditResult } from './siteAudit/types'
@@ -79,16 +79,17 @@ async function read(ctx: AuditContext, ref: Ref, reused: boolean, polled: AuditS
   if (!pages) return failure('unavailable', 'the audit pages could not be read', reused, ref.id)
   const bad = verdict(st, pages.rows, Math.max(pages.total, st.crawled ?? 0))
   if (bad) return failure('failed', bad, reused, ref.id)
-  const counts = parseIssueCounts(await ctx.session.callStructured('get_audit_issues', { auditId: ref.id, limit: PAGE_ROWS }))
-  return build(ctx, ref, st, pages, counts, reused)
+  const issuesReply = await ctx.session.callStructured('get_audit_issues', { auditId: ref.id, limit: PAGE_ROWS })
+  return build(ctx, ref, st, pages, parseIssueCounts(issuesReply), reused, parseIssueTypes(issuesReply))
 }
 
-function build(ctx: AuditContext, ref: Ref, st: AuditStatus, pages: { rows: AuditPageRow[]; total: number }, counts: ReturnType<typeof parseIssueCounts>, reused: boolean): AuditResult {
+function build(ctx: AuditContext, ref: Ref, st: AuditStatus, pages: { rows: AuditPageRow[]; total: number }, counts: ReturnType<typeof parseIssueCounts>, reused: boolean, types: ReturnType<typeof parseIssueTypes> = null): AuditResult {
   const listed = pages.rows.filter(r => r.inSitemap)
   const at = ctx.now()
   const evidence = SiteAudit.parse({
     auditId: ref.id, url: ref.url, auditedOn: ref.date ?? st.finishedOn ?? ctx.now().slice(0, 10), reused, pages: pages.total,
     issues: counts ? { ...counts, source: { tool: 'get_audit_issues', query: ref.id, at } } : null,
+    ...(types ? { types } : {}),
     inSitemap: { pages: listed.length, httpErrors: listed.filter(r => r.statusCode >= 400).length, notIndexable: listed.filter(r => r.statusCode >= 200 && r.statusCode < 300 && !r.isIndexable).length },
     source: { tool: 'get_audit_pages', query: ref.id, at },
   })

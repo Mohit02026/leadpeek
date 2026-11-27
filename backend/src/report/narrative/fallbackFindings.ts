@@ -32,6 +32,7 @@ export const FIX_ACTION: Readonly<Record<FindingKind, string>> = {
   'site-no-schema': 'Add business schema to every location page.',
   'site-test-pages': 'Pull the test and copy pages from Google.',
   'site-broken-booking': 'Fix the booking link that errors.',
+  'site-audit-issues': 'Fix the page problems the site audit found, starting with the one that touches the most pages.',
 }
 
 function otherItems(r: ReportBody, f: Finding): OtherItem[] {
@@ -197,6 +198,16 @@ function booking(r: ReportBody): FindingText | null {
   return { title: 'A booking link on your site errors.', body: pack(320, [`A link on ${e.foundOnPath} goes to ${e.linkPath}${fwd} and shows ${q(e.errorText)}.`]) }
 }
 
+// The audit's own on-page problems: the worst kind first with the number of audited pages it touches, then the next two kinds.
+function auditIssues(r: ReportBody): FindingText | null {
+  const a = r.website.status === 'ok' ? r.website.sitemap.audit : undefined
+  const all = a?.types ?? []
+  const shown = (all.some(t => t.severity !== 'notice') ? all.filter(t => t.severity !== 'notice') : all).slice(0, 3)
+  if (!a || !shown.length) return null
+  const rest = shown.slice(1).map(t => `${t.title.toLowerCase()} on ${fmt(t.pages)}`).join(' and ')
+  return { title: 'The site audit found page problems.', body: pack(320, [`${shown[0].title} shows on ${fmt(shown[0].pages)} of the ${fmt(a.pages)} pages we audited.`, rest ? `It also found ${rest}.` : '']) }
+}
+
 export function findingText(r: ReportBody, f: Finding): FindingText | null {
   const loc = f.locationId ? locationOf(r, f.locationId) : focusOf(r)
   switch (f.kind) {
@@ -215,6 +226,7 @@ export function findingText(r: ReportBody, f: Finding): FindingText | null {
     case 'site-no-schema': return schema(r)
     case 'site-test-pages': return tests(r)
     case 'site-broken-booking': return booking(r)
+    case 'site-audit-issues': return auditIssues(r)
   }
 }
 

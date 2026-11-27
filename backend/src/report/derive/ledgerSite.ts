@@ -40,6 +40,24 @@ export function siteSchema(m: Measured): Draft | null {
   return { finding: 'No LocalBusiness schema on the location pages', evidence: `${e.locationPagesWithSchema} of ${e.locationPagesChecked} location pages carry it; ${e.pagesWithLocalBusiness} pages carry it${kind}`, scope: 'On-page', fix: 'Add LocalBusiness JSON-LD from the profile facts only (name, address, phone). Never invent hours or coordinates', where: 'Page head' }
 }
 
+// The audit's on-page problems as one ledger row: the biggest types with the number of pages each touches, and the audit's fix for them.
+// 'On-page' because a template or CMS setting change on the redesigned page and its siblings carries the fix.
+export function siteAuditIssues(m: Measured): Draft | null {
+  const audit = isOk(m.website) ? m.website.sitemap.audit : undefined
+  const types = audit?.types ?? []
+  const worth = types.filter(t => t.severity !== 'notice')
+  const shown = (worth.length ? worth : types).slice(0, 4)
+  if (!audit || !shown.length) return null
+  const pages = audit.pages
+  const list = shown.map(t => `${t.title} on ${fmt(t.pages)} ${t.pages === 1 ? 'page' : 'pages'}`).join('; ')
+  const fix = shown.map(t => t.fix).filter((f): f is string => !!f).slice(0, 2).join(' ')
+  return {
+    finding: `The site audit found on-page problems: ${shown[0].title} on ${fmt(shown[0].pages)} of ${fmt(pages)} pages audited${shown.length > 1 ? `, and ${shown.length - 1} more ${shown.length > 2 ? 'kinds' : 'kind'}` : ''}`,
+    evidence: `${list}${shown[0].examples.length ? `; e.g. ${shown[0].examples.slice(0, 2).join(', ')}` : ''}`,
+    scope: 'On-page', fix: fix || 'Fix each problem in the page template, then re-run the audit', where: 'Page template and CMS settings',
+  }
+}
+
 export function siteTestPages(m: Measured): Draft | null {
   const e = isOk(m.website) ? found(m.website.defects.testPages) : null
   if (!e) return null

@@ -7,7 +7,7 @@ export const FindingKind = z.enum([
   'duplicate-profile', 'closed-listing', 'different-business-name', 'lookalike-domain-links',
   'city-map-pack-missing', 'ai-not-naming', 'grid-rival-leads', 'profile-category-gap',
   'authority-wrong-city', 'site-wrong-phone', 'site-duplicate-pages', 'site-thin-location-page',
-  'site-no-schema', 'site-test-pages', 'site-broken-booking',
+  'site-no-schema', 'site-test-pages', 'site-broken-booking', 'site-audit-issues',
 ])
 export type FindingKind = z.infer<typeof FindingKind>
 

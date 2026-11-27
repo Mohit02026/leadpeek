@@ -75,6 +75,18 @@ const BrokenBooking = z.object({
 // ok); a failed audit is reported in meta.caveats, never as a clean result.
 const AuditIssues = measured({ critical: Count, warning: Count, notice: Count })
 
+// One kind of on-page problem the audit found (for example "Multiple H1 headings"), with the audit's own total of pages it affects,
+// up to three example URLs, and the audit's fix guidance. Optional: reports made before this field exist do not carry it.
+const AuditIssueType = z.object({
+  type: z.string().min(1).max(60),
+  title: z.string().min(1).max(120),
+  severity: z.enum(['critical', 'warning', 'notice']),
+  pages: Count,
+  examples: z.array(z.string().min(1).max(300)).max(3),
+  fix: z.string().min(1).max(400).nullable(),
+}).strict()
+export type AuditIssueType = z.infer<typeof AuditIssueType>
+
 export const SiteAudit = measured({
   auditId: z.string().min(1),
   url: z.string().min(1),
@@ -85,6 +97,8 @@ export const SiteAudit = measured({
   pages: Count,
   // Issue entries get_audit_issues returned per severity (the audit's "info" is called notice here); null when the response could not be read.
   issues: AuditIssues.nullable(),
+  // The issues grouped by type, worst first; absent when the audit's summary could not be read.
+  types: z.array(AuditIssueType).max(40).optional(),
   // Of the audit pages flagged as listed in the sitemap: HTTP 400 and up, and answered 2xx but not indexable.
   inSitemap: z.object({ pages: Count, httpErrors: Count, notIndexable: Count }).strict(),
 })

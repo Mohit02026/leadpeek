@@ -188,6 +188,11 @@ async function treatmentEdges(ctx: TCtx, cats: string[]): Promise<void> {
   check(ov.mode === 'override' && ov.treatments.length === 2 && ov.pairs.length === 6, 'override: 2 treatments, 6 pairs, no metrics call')
   const fail = await collectTreatments({ ...ctx, session: makeStub(['get_keyword_metrics']).session }, { services: GLOW_SERVICES, categories: cats })
   check(!fail.volumeChecked && fail.warnings.length === 1 && fail.pairs.length === 8, 'metrics failure: unchecked list with a warning, still 8 pairs')
+  // The tool answers, but with no row for any phrase (a small town): the plan must not empty out.
+  const base = makeStub().session
+  const none = await collectTreatments({ ...ctx, session: { ...base, callStructured: async (name, args) => (name === 'get_keyword_metrics' ? ({ structured: { keywords: [] }, text: '' } as Awaited<ReturnType<ToolSession['callStructured']>>) : base.callStructured(name, args)) } }, { services: GLOW_SERVICES, categories: cats })
+  check(!none.volumeChecked && none.pairs.length === 8 && none.focusLocationId === null && none.dropped.length === 0 && none.warnings.length === 1 && none.warnings[0].includes('no city phrase had a measured search volume'), 'metrics answered with no rows: unmeasured list, still 8 pairs, warning, nothing dropped')
+  check(none.pairs.filter(p => p.locationId === 'houston')[0]?.keyword === 'med spa', 'unmeasured list keeps the head term "med spa" first')
   const empty = await collectTreatments(ctx, { services: ['Home', 'Contact Us', 'Book Now'] })
   check(empty.treatments.length === 0 && empty.warnings.length === 1, 'only navigation words: empty plan with a warning')
   const unit: Array<[string, string | null]> = [['Laser Hair Removal Treatments', 'laser hair removal'], ['Medical Spa', 'med spa'], ['Botox $9/unit', null], ['Contact Us', null], ['Our Services', null], ['Facial spa service', 'facial spa']]

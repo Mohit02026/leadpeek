@@ -125,7 +125,7 @@ function ownLine(key: string): string {
   const lines: Array<[RegExp, string]> = [
     [/^second-profile$/, 'Confirm the profile on your phone number is the one customers should see.'],
     [/^local-numbers-live-pages$/, 'Check each location page against its own profile before the next crawl.'],
-    [/^one-page-per-treatment-per-city$/, 'Merge the pages that cover the same treatment in the same city.'],
+    [/^one-page-per-treatment-per-city$/, 'Merge the pages that cover the same treatment in the same city and fix the page problems the audit found.'],
     [/^one-name-everywhere$/, 'Work through each listing that shows another name and correct it.'],
     [/^profiles-and-schema$/, 'Fill in the profile categories, the schema and the thin location page.'],
     [/-authority$/, 'Earn local links for the main city and point them at its page.'],

@@ -1,10 +1,5 @@
-import aman from '../references/aman.json'
-import houseOfHoney from '../references/house-of-honey.json'
-import kinfolk from '../references/kinfolk.json'
-import oatly from '../references/oatly.json'
-import posterHouse from '../references/poster-house.json'
-import remedyPlace from '../references/remedy-place.json'
 import { recordUsage } from '../../ai/pitchJson'
+import { pickDirection, pickReferences, traitsOf } from './directions'
 import { costOf } from '../../ai/pitchSpend'
 import type { Facts } from '../types'
 import type { LocalRenderer } from '../qa/localRenderer'
@@ -18,7 +13,6 @@ import type { LoopCtx, Measured } from '../../scripts/loopMeasure'
 export const MODEL = 'claude-opus-5-5'
 const MAX_TOKENS = 30000
 const TIME_LIMIT_MS = 8 * 60_000
-const REFERENCES = [aman, remedyPlace, kinfolk, houseOfHoney, posterHouse, oatly] as Array<Record<string, any>>
 
 type Mime = 'image/png' | 'image/jpeg'
 export type Block = { type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: Mime; data: string } }
@@ -26,7 +20,7 @@ export const img = (b: Buffer, mime: Mime = 'image/png'): Block => ({ type: 'ima
 
 // From the client's SEO report: on-page problems to fix on the new page, and what already works and must not be lost.
 export interface ReportNotes { fixes: Array<{ finding: string; fix: string }>; keep: string[] }
-export interface LoopClient { facts: Facts; anchors: Record<string, any>; tel: string; name: string; trade: string; logo: string | null; ctx: LoopCtx; report: ReportNotes | null }
+export interface LoopClient { facts: Facts; anchors: Record<string, any>; tel: string; name: string; trade: string; logo: string | null; ctx: LoopCtx; report: ReportNotes | null; seed: string }
 export interface CallStat { label: string; inTok: number; outTok: number; stop: string; usd: number }
 export interface LoopResult { html: string; measured: Measured; first: Measured; calls: CallStat[]; usd: number; page1: string; page2: string | null }
 
@@ -41,20 +35,20 @@ function plain(v: unknown): unknown {
 }
 const clip = (s: unknown, n: number): string => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 
-const referencesBlock = (): string => REFERENCES.map(j => {
+const referencesBlock = (seed: string): string => pickReferences(seed).map(j => {
   const hero = (j.hero ?? {}) as { pattern?: string; notes?: string }
   return `- ${j.name} (${j.url})\n  hero: ${hero.pattern}. ${clip(hero.notes, 420)}\n  rhythm: ${clip(j.rhythm, 380)}\n  signature: ${clip(j.signatureInteraction, 260)}\n  why it feels expensive: ${clip(j.whyExpensive, 300)}`
 }).join('\n')
 
 export const SYSTEM = `You are a senior art director and front-end designer. You write one complete, self-contained HTML page. Your reply is only the HTML document, starting with <!doctype html>, with no markdown fences and no commentary before or after it.`
 
-export function clientFrom(facts: Facts, anchors: Record<string, any>, video: string | null = null, report: ReportNotes | null = null): LoopClient {
+export function clientFrom(facts: Facts, anchors: Record<string, any>, video: string | null = null, report: ReportNotes | null = null, seed: string = facts.business.domain): LoopClient {
   const digits = String((plain(facts) as Record<string, any>).phone).replace(/\D/g, '')
   const tel = '+' + (digits.length === 10 ? '1' + digits : digits)
   const url: string | null = anchors.wordmark?.imageUrl ?? null
   // a logo file has "logo" in its name; a photo thumbnail picked up as a wordmark does not count
   const logo = url && /logo|wordmark|brand/i.test(url.split('/').pop() ?? '') ? url : null
-  return { facts, anchors, tel, name: facts.business.name.value, trade: facts.business.trade, logo, report, ctx: { logo, telDigits: digits.slice(-10), accentHex: anchors.accentHex ?? null, allowedIframe: video ? video.split('?')[0] : null } }
+  return { facts, anchors, tel, name: facts.business.name.value, trade: facts.business.trade, logo, report, seed, ctx: { logo, telDigits: digits.slice(-10), accentHex: anchors.accentHex ?? null, allowedIframe: video ? video.split('?')[0] : null } }
 }
 
 // The report's findings as a prompt block. Locked rules and the head tags code adds always win over a fix.
@@ -67,6 +61,7 @@ function reportBlock(r: ReportNotes | null): string {
 
 export function prompt1(c: LoopClient): string {
   const { facts, anchors, tel, name, trade, logo } = c
+  const dir = pickDirection(traitsOf(anchors), c.seed)
   const f = plain(facts) as Record<string, any>
   const photos = [...(f.photos?.hero ? [{ ...f.photos.hero, role: 'hero' }] : []), ...(f.photos?.supporting ?? []).map((p: Record<string, unknown>) => ({ ...p, role: 'supporting' }))]
   const photoList = photos.map((p: any, i: number) => `P${i + 1} | ${p.role} | ${p.url} | ${p.width}x${p.height} | ${clip(p.alt, 120)}`).join('\n')
@@ -79,7 +74,9 @@ export function prompt1(c: LoopClient): string {
   }
   return `Design and write a one-page website concept for the business below. Facts, images and the phone action are LOCKED: use them exactly as given. Everything else is yours: concept, structure, section order, layout, typography, colour, motion, interaction and tone.
 
-Aim for something unmistakably designed and unconventional, not a typical ${trade} template: choose one distinctive idea and carry it through, and include two or three signature moments (for example oversized type, an unusual image treatment, a scroll-driven reveal, a physical-feeling interaction) that a top studio would be proud of. Keep performance light (inline vanilla JavaScript only, no libraries) and keep every piece of content readable without JavaScript.
+Aim for something unmistakably designed, not a typical ${trade} template. A layout direction for this page was chosen from the client's own look; follow it for the structure and carry one distinctive idea through the whole page. Keep performance light (inline vanilla JavaScript only, no libraries) and keep every piece of content readable without JavaScript.
+
+DIRECTION FOR THIS PAGE: ${dir.name}. ${dir.idea} It sets the layout idea only: colour, type, copy and motion stay yours to judge.
 
 LOCKED 1. FACTS. The only source of content.
 - Never invent or imply any number, price, name, credential, award, year, claim, guarantee, result, before/after, hour or testimonial that is not in the data. No superlatives such as "best", "leading" or "award-winning" unless the data says so.
@@ -112,7 +109,7 @@ CRAFT. Outcomes we measure after you write.
 - The first screen on a phone shows the name, the number and an image or striking type.
 
 REFERENCES. Real sites with strong layouts, torn down by us. Use them for layout, rhythm and motion ideas only; never copy colours, fonts, wording, imagery or distinctive artwork. Use several, one or none.
-${referencesBlock()}
+${referencesBlock(c.seed)}
 
 Now design and write the page. Keep the file under about 1000 lines.`
 }

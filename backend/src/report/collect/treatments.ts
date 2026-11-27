@@ -155,8 +155,11 @@ export async function collectTreatments(ctx: TreatmentContext, input: TreatmentI
   if (!ctx.locations.length || !cands.length) return emptyPlan('derived', 'no treatment names to search: no services on the site and no profile category')
   const asks = ctx.locations.flatMap(l => cands.map(c => ({ locationId: l.id, keyword: c.keyword, query: cityQuery(c.keyword, l.city) })))
   const got = await attempt(() => measure(ctx, asks.map(a => a.query)))
-  const checked = got.ok
   const volumes: CityVolume[] = asks.map(a => ({ ...a, volume: got.ok ? (got.value.volumes.get(a.query) ?? null) : null }))
+  // The tool answered but not one city phrase has an estimate (a small town, a niche trade): dropping every dead phrase would leave no
+  // search at all and take the rankings, grids and AI check down with it. That is the unmeasured case, so the candidates stay in order.
+  const measuredNothing = got.ok && !volumes.some(v => v.volume !== null)
+  const checked = got.ok && !measuredNothing
   const live = liveFor(ctx, cands, volumes, checked)
   const totals = live.map(l => l.reduce((a, x) => a + (x.volume ?? 0), 0))
   const pairs = pairsFor(ctx, live, allocate(live, totals))
@@ -166,6 +169,7 @@ export async function collectTreatments(ctx: TreatmentContext, input: TreatmentI
     dropped: checked ? volumes.filter(v => v.volume === null) : [], volumes,
     focusLocationId: checked && best > 0 ? ctx.locations[totals.indexOf(best)].id : null,
     volumeChecked: checked, source: got.ok ? got.value.source : null,
-    warnings: got.ok ? [] : [`keyword volumes failed (${got.error}); the list is the candidates in order, not checked for dead phrases`],
+    warnings: !got.ok ? [`keyword volumes failed (${got.error}); the list is the candidates in order, not checked for dead phrases`]
+      : measuredNothing ? ['no city phrase had a measured search volume; the list is the candidates in order (primary category first, then the site\'s services), not checked for demand'] : [],
   }
 }

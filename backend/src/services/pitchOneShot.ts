@@ -136,7 +136,7 @@ async function execute(rec: RunRecord, i: StartIn): Promise<void> {
       if (!started) { started = true; await mark(rec, 'write', siteNote); return }
       await mark(rec, step === 'end' ? null : step, note)
     }
-    const r = await runLoop({ client: clientFrom(facts, anchors as unknown as Record<string, any>, null, i.lead?.report ?? null), dna: x.dna, targetShots: shots, renderer, workDir: work, budget: { capUsd: rec.capUsd, spentUsd: ingestModelUsd }, onStep })
+    const r = await runLoop({ client: clientFrom(facts, anchors as unknown as Record<string, any>, null, i.lead?.report ?? null, `${i.host}:${i.lead ? (await listVersions(i.lead.id)).length : 0}`), dna: x.dna, targetShots: shots, renderer, workDir: work, budget: { capUsd: rec.capUsd, spentUsd: ingestModelUsd }, onStep })
     await mark(rec, 'save')
     await putObject(runKey(rec.id, 'page-1.html'), r.page1, 'text/html')
     if (r.page2) await putObject(runKey(rec.id, 'page-2.html'), r.page2, 'text/html')

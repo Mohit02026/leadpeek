@@ -18,7 +18,7 @@ export function focusLocation(m: Measured): string {
 // shows the 'nothing urgent' variant.
 export const FIX_TODAY_KINDS: ReadonlySet<FindingKind> = new Set<FindingKind>([
   'duplicate-profile', 'closed-listing', 'different-business-name',
-  'site-wrong-phone', 'site-broken-booking', 'site-duplicate-pages', 'site-thin-location-page', 'site-no-schema', 'site-test-pages',
+  'site-wrong-phone', 'site-broken-booking', 'site-duplicate-pages', 'site-thin-location-page', 'site-no-schema', 'site-test-pages', 'site-audit-issues',
   'profile-category-gap',
 ])
 
