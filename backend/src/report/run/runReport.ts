@@ -141,6 +141,10 @@ async function collectAll(env: Env, run: Runner, runDate: string): Promise<Secti
   return { standing, grids, otherNames, profiles, backlinks, volumes, aiCheck, website } as Sections
 }
 
+// Template-only narrative: no model call, the report's fixed wording from its own data. Set per run (narrativeMode) or for every run
+// with the environment variable REPORT_NARRATIVE=template, so it can be switched without a deploy.
+const templateOnly = (o: RunOptions): boolean => o.narrativeMode === 'template' || process.env.REPORT_NARRATIVE === 'template'
+
 function narrativeOptions(o: RunOptions): JsonOptions {
   return { mode: 'handoff', cacheDir: path.join(o.runDir, 'narrative-cache'), handoffDir: path.join(o.runDir, 'narrative-handoff'), ...o.narrative }
 }
@@ -154,6 +158,12 @@ async function finish(env: Env, run: Runner, sections: Sections, runDate: string
   if (!probe.ok) { run.emit('derive', 'unavailable', 'the assembled data failed its checks'); return invalid(env, probe.issues) }
   run.emit('derive', 'done', `${body.findings.length} findings`)
   run.emit('narrative', 'running')
+  if (templateOnly(o)) {
+    const narrative = fallbackNarrative(body)
+    writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), [{ attempt: 0, kind: 'fallback', slot: '*', message: 'template text only, no model call' }])
+    run.emit('narrative', 'done', 'template text only, no model call')
+    return await render(env, run, { ...body, narrative })
+  }
   try {
     const { narrative, narrativeTrail } = await writeNarrative(body, { json: narrativeOptions(o) })
     writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), narrativeTrail)

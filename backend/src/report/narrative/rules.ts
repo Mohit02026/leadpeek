@@ -2,6 +2,7 @@ import { compact, num, phoneDigits } from './corpus'
 import type { Corpus, ReportBody } from './corpus'
 import { unknownNames } from './names'
 import { normalizeQuote, scanNumbers, splitSpecials } from './scan'
+import { COMPILED } from './vocab'
 import { BANNED_PHRASES, BEST_WORD, CONTRAST_FRAMES, HEDGE, OWNER_CLAIM } from './words'
 import { isOk } from '../types'
 
@@ -12,25 +13,28 @@ type Reasons = string[]
 // A count of 1 followed by a plural noun ("1 reviews", "of the 1 city searches"). Only nouns the report counts, so a business name is never flagged.
 const ONE_PLURAL = /\b1 (?:[A-Za-z]+ )?(reviews|searches|grids|pages|links|answers|assistants|locations|profiles|treatments|words|points|listings|checks|websites|questions)\b/gi
 
-// Words that fit a clinic, spa or similar practice. A report may use them only when the client's own data shows that kind of business
-// (a name, a category, a search phrase), so a plumber's or a restaurant's report never talks about treatments or patients and a med
-// spa's still can. Identifier-style strings (plan keys such as "one-page-per-treatment-per-city") are our labels, not the client's words.
-const TRADE_WORDS = /\b(treatments?|patients?)\b/gi
-const PRACTICE = /\b(treatments?|patients?|spas?|clinics?|medical|medicine|aesthetics?|dental|dentists?|doctors?|physicians?|therapy|therapists?|skin|salons?|wellness|health|care)\b/
-const practiceCache = new WeakMap<Corpus, boolean>()
-function isPractice(c: Corpus): boolean {
-  let v = practiceCache.get(c)
-  if (v === undefined) {
-    v = PRACTICE.test(c.strings.filter(s => !/^[a-z0-9{}]+(?:-[a-z0-9{}]+)+$/.test(s)).join(' ').toLowerCase())
-    practiceCache.set(c, v)
+// Trade vocabulary (vocab.ts). A family's word may be used only when the client's own data shows that kind of business, or uses that
+// exact word. Identifier-style strings (plan keys such as "one-page-per-treatment-per-city") are our labels, not the client's words.
+const clientCache = new WeakMap<Corpus, string>()
+function clientText(c: Corpus): string {
+  let t = clientCache.get(c)
+  if (t === undefined) {
+    t = c.strings.filter(s => !/^[a-z0-9{}]+(?:-[a-z0-9{}]+)+$/.test(s)).join(' ').toLowerCase()
+    clientCache.set(c, t)
   }
-  return v
+  return t
 }
 
 function tradeWordReasons(rest: string, c: Corpus): Reasons {
-  if (isPractice(c)) return []
-  return [...new Set([...rest.matchAll(TRADE_WORDS)].map(x => x[1].toLowerCase().replace(/s$/, '')))]
-    .map(w => `uses the word "${w}", but the data does not show a clinic, spa or similar practice; say "service" or the data's own word`)
+  const out: Reasons = []
+  const own = clientText(c)
+  for (const f of COMPILED) {
+    if (f.signals.test(own)) continue
+    for (const w of new Set([...rest.matchAll(f.words)].map(m => m[1].toLowerCase()))) {
+      if (!own.includes(w)) out.push(`uses the word "${w}", which belongs to ${f.label}; the data does not show this business is one. Say "service" or use the data's own word`)
+    }
+  }
+  return out
 }
 
 export function wordingRules(text: string, rest: string, c: Corpus): Reasons {

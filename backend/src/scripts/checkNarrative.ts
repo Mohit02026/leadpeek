@@ -11,6 +11,7 @@ import { NARRATIVE_SYSTEM, narrativeUser } from '../report/narrative/prompt'
 import { STAGE, writeNarrative } from '../report/narrative/stage'
 import type { NarrativeResult } from '../report/narrative/stage'
 import { validateNarrative } from '../report/narrative/validate'
+import { ALL_VOCAB, COMPILED, FAMILIES } from '../report/narrative/vocab'
 import { CACHE_DIR, HANDOFF_DIR, allUnavailable, cleanRun, clone, loadGolden, slotValue, withSlot } from './checkNarrativeKit'
 import type { Golden } from './checkNarrativeKit'
 
@@ -98,26 +99,41 @@ function planFitChecks(g: Golden): void {
   record('p: every step has its own title from its findings', new Set(titles).size === titles.length && titles.every(t => t.length > 0), titles.join(' | '))
 }
 
-// The same report with every trade word taken out of the client's own data: what a plumber's or a restaurant's report would hold.
-const TRADE = /\b(med spas?|treatments?|patients?|spas?|clinics?|medical|medicine|aesthetics?|dental|dentists?|doctors?|physicians?|therapy|therapists?|skin|salons?|wellness|health|care)\b/gi
+// The same report with every trade word and signal taken out of the client's own data: what a business of no listed trade would hold.
 const KEY_LIKE = /^[a-z0-9{}]+(?:-[a-z0-9{}]+)+$/
 function scrub(v: unknown): unknown {
-  if (typeof v === 'string') return KEY_LIKE.test(v) ? v : v.replace(TRADE, 'service')
+  if (typeof v === 'string') return KEY_LIKE.test(v) ? v : v.replace(ALL_VOCAB, 'service')
   if (Array.isArray(v)) return v.map(scrub)
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrub(x)]))
   return v
 }
 
+function leafTexts(v: unknown, key = ''): string[] {
+  if (typeof v === 'string') return key === 'key' || key === 'id' || key === 'locationId' || key === 'questionId' ? [] : [v]
+  if (Array.isArray(v)) return v.flatMap(x => leafTexts(x, key))
+  if (v && typeof v === 'object') return Object.entries(v).flatMap(([k, x]) => leafTexts(x, k))
+  return []
+}
+
 function tradeChecks(g: Golden): void {
   const body = scrub(clone(g.body)) as ReportBody
   const fb = fallbackNarrative(body)
-  const words = JSON.stringify(fb).replace(/"key":"[^"]*"/g, '').match(/\b(treatments?|patients?)\b/gi) ?? []
-  record('t: template text for a business with no trade words in its data uses none', words.length === 0, words.slice(0, 5).join(', '))
+  const text = leafTexts(fb).join(' | ')
+  const used = COMPILED.flatMap(f => [...text.matchAll(f.words)].map(m => m[0].toLowerCase()))
+  const near = (w: string): string => { const i = text.toLowerCase().indexOf(w); return `${w}: …${text.slice(Math.max(0, i - 40), i + 40)}…` }
+  record('t: template text for a business with no trade words in its data uses none', used.length === 0, used.slice(0, 6).map(near).join(' / '))
   record('t: that template text passes the validator', validateNarrative(body, fb).length === 0, show(validateNarrative(body, fb)))
-  const bad = validateNarrative(body, withSlot(fb, 'summary.working', 'Your treatments are listed on 1 profile.'))
-  record('t: the validator rejects a clinic word when the data shows no clinic or spa', bad.some(i => i.slot === 'summary.working' && i.reason.includes('does not show a clinic')), show(bad))
-  const ok = validateNarrative(g.body, withSlot(g.narrative, 'summary.working', slotValue(g.narrative, 'summary.working')))
-  record('t: a clinic word is allowed when the data shows a clinic or spa (Spec text unchanged)', !ok.some(i => i.reason.includes('does not show a clinic')), show(ok))
+  for (const f of FAMILIES) {
+    const word = f.words[0]
+    const bad = validateNarrative(body, withSlot(fb, 'summary.working', `Our ${word} pages are listed on 1 profile.`))
+    record(`t: rejects "${word}" when the data shows no ${f.label}`, bad.some(i => i.slot === 'summary.working' && i.reason.includes(f.label)), show(bad))
+  }
+  const ok = validateNarrative(g.body, g.narrative)
+  record('t: Spec text for a spa is not flagged for clinic words (the data shows a spa)', !ok.some(i => i.reason.includes('which belongs to')), show(ok.filter(i => i.reason.includes('which belongs to'))))
+  const own = clone(body)
+  own.meta.company = { ...own.meta.company, name: 'Harbor Plumbing Co' }
+  const plumber = validateNarrative(own, withSlot(fb, 'summary.working', 'Our plumbing pages are listed on 1 profile.'))
+  record('t: a trade word is allowed once the data shows that trade (a plumber may say plumbing)', !plumber.some(i => i.slot === 'summary.working' && i.reason.includes('plumbing')), show(plumber))
 }
 
 function schemaFor(n: unknown): boolean { return Narrative.safeParse(n).success }

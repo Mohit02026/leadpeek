@@ -19,6 +19,8 @@ export interface RunOptions {
   onProgress?: (p: Progress) => void
   // Narrative stage: JSON mode (handoff by default for local runs), cache and handoff folders default to the run folder.
   narrative?: JsonOptions
+  // 'template': write the narrative from the report's fixed wording with no model call (also set for every run by REPORT_NARRATIVE=template).
+  narrativeMode?: 'ai' | 'template'
   // Tests: a fake HTTP getter and link opener keep the website stage and the service lookup off the network.
   get?: Getter
   openLinks?: LinkOpener | null
