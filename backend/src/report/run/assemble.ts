@@ -37,7 +37,7 @@ function dataCaveats(s: Sections, locations: Location[]): Note[] {
     const off = s.grids.grids.filter(g => g.offViewColumns.some(Boolean))
     const test = s.grids.offViewTest
     const where = test ? ` On a test grid centred ${test.offsetMeters} m away, ${locations.find(l => l.id === test.locationId)?.label ?? test.locationId} showed up in its ${test.appearedInColumn} column, so we read these as outside the phone’s map view.` : ''
-    if (off.length) out.push({ page: 4, text: `Edge columns came back empty on ${off.length} of ${s.grids.grids.length} grids and are left out of the counts.${where}` })
+    if (off.length) out.push({ page: 4, text: `Edge columns came back empty on ${off.length} of ${s.grids.grids.length} ${s.grids.grids.length === 1 ? 'grid' : 'grids'} and are left out of the counts.${where}` })
   }
   if (isOk(s.volumes)) {
     const none = s.volumes.rows.filter(r => r.volume === null).map(r => `“${r.query}”`)

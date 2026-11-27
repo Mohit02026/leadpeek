@@ -1,5 +1,5 @@
 import { isOk } from '../types'
-import { endSentence, listAnd, shortDate } from './format'
+import { endSentence, listAnd, plural, shortDate } from './format'
 import { placesLine, type Ctx } from './ctx'
 
 // The Source line printed in each page's footer: fixed wording built from the
@@ -85,13 +85,13 @@ function p9(c: Ctx): string {
   const w = c.d.website
   if (!isOk(w)) return withCaveats(c, 9, `Source: ${c.d.meta.company.domain} sitemap, ${c.date}.`)
   const { pagesFetched: got, urlsInSitemap: all, crawlDelayRespected } = w.sitemap
-  const urls = got === all ? `all ${all} URLs` : `${got} of ${all} URLs`
+  const urls = got === all ? `all ${all} ${plural(all, 'URL', 'URLs')}` : `${got} of ${all} ${plural(all, 'URL', 'URLs')}`
   const delay = crawlDelayRespected ? ' (crawl delay respected)' : ''
   const stop = w.sitemap.stoppedEarly ? ` The crawl stopped early: ${endSentence(w.sitemap.stoppedEarly.reason)}` : ''
   const b = w.defects.brokenBooking.evidence
   const opened = b?.openedInBrowser ? `; ${b.linkPath} opened in a browser ${c.date}` : ''
   const a = w.sitemap.audit
-  const audit = a ? ` OpenSEO audit of ${a.pages} pages from ${shortDate(a.auditedOn)} (${a.reused ? 'reused' : 'new'}).` : ''
+  const audit = a ? ` OpenSEO audit of ${a.pages} ${plural(a.pages, 'page', 'pages')} from ${shortDate(a.auditedOn)} (${a.reused ? 'reused' : 'new'}).` : ''
   const base = `Source: ${urls} in the ${c.d.meta.company.domain} sitemap fetched ${c.date}${delay}${opened}.${stop}${audit} Phone numbers from your Google profiles via ${c.via}.`
   return withCaveats(c, 9, base)
 }

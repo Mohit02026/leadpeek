@@ -1,8 +1,9 @@
 import { isOk } from '../types'
 import type { Narrative } from '../types'
 import type { ReportBody } from './corpus'
-import { findingText, FIX_ACTION } from './fallbackFindings'
-import { fit, fmt, focusOf, humanize, list, pack, plural, shareOf, unavailableLine } from './fallbackKit'
+import { entryFor, MEASURE_KEY } from '../derive/plan'
+import { findingText, FIX_ACTION, STEP_TITLE } from './fallbackFindings'
+import { count, fit, fmt, focusOf, humanize, list, pack, plural, shareOf, unavailableLine } from './fallbackKit'
 
 // Template sentences for the cover, summary, standing, grids, plan, measurements
 // and next-step slots. Each sentence prints fields of the report and nothing else.
@@ -15,8 +16,8 @@ export function coverText(r: ReportBody): Out<'cover'> {
   const n = r.meta.locations.length
   const c = r.cover
   const items = [
-    c.searchesChecked ? `${c.searchesChecked} searches` : '', c.mapGrids ? `${c.mapGrids} map grids` : '',
-    c.pagesChecked ? `${c.pagesChecked} pages of your website` : '', c.aiAssistants ? `${c.aiAssistants} AI assistants` : '',
+    c.searchesChecked ? count(c.searchesChecked, 'search', 'searches') : '', c.mapGrids ? count(c.mapGrids, 'map grid') : '',
+    c.pagesChecked ? `${count(c.pagesChecked, 'page')} of your website` : '', c.aiAssistants ? count(c.aiAssistants, 'AI assistant') : '',
   ].filter(Boolean)
   const did = items.length ? `We ran ${list(items)} for ${r.meta.company.name}.` : `We looked at ${r.meta.company.name}.`
   return {
@@ -34,7 +35,7 @@ function doorsLine(r: ReportBody): string {
   if (!hasDoors(r)) return 'We did not search from your doors this run.'
   const t = r.standing.tallies, n = r.meta.locations.length
   const from = n === 1 ? 'your address' : `your ${n} addresses`
-  return `We searched ${t.doorSearches} treatments from ${from}. You were #1 for ${t.doorNumberOne} and in the top 3 for ${t.doorTop3}.`
+  return `We searched ${t.doorSearches} ${plural(t.doorSearches, 'treatment')} from ${from}. You were #1 for ${t.doorNumberOne} and in the top 3 for ${t.doorTop3}.`
 }
 
 function cityLine(r: ReportBody): string {
@@ -50,7 +51,7 @@ function aiLine(r: ReportBody): string {
   const a = r.aiCheck
   const other = isOk(r.otherNames) ? r.otherNames.items.find(i => i.aiNamedBy.length > 0) : undefined
   const instead = other ? `${list(other.aiNamedBy)} named ${q(other.name)} instead.` : ''
-  return pack(210, [{ text: `${a.tallies.named} of ${a.tallies.asked} AI answers named you, from ${a.assistants.length} assistants.`, keep: true }, instead])
+  return pack(210, [{ text: `${a.tallies.named} of ${count(a.tallies.asked, 'AI answer')} named you, from ${count(a.assistants.length, 'assistant')}.`, keep: true }, instead])
 }
 
 function fixLines(r: ReportBody): { title: string; body: string } {
@@ -63,9 +64,9 @@ function fixLines(r: ReportBody): { title: string; body: string } {
 function workingLine(r: ReportBody): string {
   const parts: string[] = []
   if (isOk(r.profiles)) parts.push(`${fmt(r.profiles.totalReviews)} Google reviews across ${r.profiles.rows.length} ${plural(r.profiles.rows.length, 'profile')}.`)
-  if (isOk(r.standing) && r.standing.tallies.doorNumberOne > 0) parts.push(`#1 at your doors for ${r.standing.tallies.doorNumberOne} of ${r.standing.tallies.doorSearches} searches.`)
-  if (isOk(r.standing)) for (const c of r.standing.tallies.city.filter(x => x.inTop3 > 0).slice(0, 2)) parts.push(`In the map pack for ${c.inTop3} of ${c.searches} city searches in ${r.meta.locations.find(l => l.id === c.locationId)?.city ?? ''}.`)
-  if (isOk(r.aiCheck) && r.aiCheck.tallies.named > 0) parts.push(`${r.aiCheck.tallies.named} of ${r.aiCheck.tallies.asked} AI answers named you.`)
+  if (isOk(r.standing) && r.standing.tallies.doorNumberOne > 0) parts.push(`#1 at your doors for ${r.standing.tallies.doorNumberOne} of ${count(r.standing.tallies.doorSearches, 'search', 'searches')}.`)
+  if (isOk(r.standing)) for (const c of r.standing.tallies.city.filter(x => x.inTop3 > 0).slice(0, 2)) parts.push(`In the map pack for ${c.inTop3} of ${count(c.searches, 'city search', 'city searches')} in ${r.meta.locations.find(l => l.id === c.locationId)?.city ?? ''}.`)
+  if (isOk(r.aiCheck) && r.aiCheck.tallies.named > 0) parts.push(`${r.aiCheck.tallies.named} of ${count(r.aiCheck.tallies.asked, 'AI answer')} named you.`)
   return pack(440, parts) || 'The data we collected shows no strength to protect yet.'
 }
 
@@ -73,13 +74,13 @@ function notWorkingLine(r: ReportBody): string {
   const parts: string[] = []
   const focus = focusOf(r)
   const t = isOk(r.standing) ? r.standing.tallies.city.find(c => c.locationId === focus.id) : undefined
-  if (t && t.inTop3 === 0) parts.push(`${focus.city}: not in the map pack for any of the ${t.searches} city searches we checked.`)
+  if (t && t.inTop3 === 0) parts.push(t.searches === 1 ? `${focus.city}: not in the map pack for the city search we checked.` : `${focus.city}: not in the map pack for any of the ${t.searches} city searches we checked.`)
   if (isOk(r.otherNames) && r.otherNames.items.length) parts.push(`${r.otherNames.items.length} other ${plural(r.otherNames.items.length, 'name')} tied to your addresses, phone or brand.`)
   if (isOk(r.website)) {
     const n = Object.values(r.website.defects).filter(d => d.status === 'found').length
     if (n) parts.push(`${n} website ${plural(n, 'check', 'checks')} found a problem.`)
   }
-  if (isOk(r.aiCheck) && r.aiCheck.tallies.named === 0) parts.push(`None of the ${r.aiCheck.tallies.asked} AI answers named you.`)
+  if (isOk(r.aiCheck) && r.aiCheck.tallies.named === 0) parts.push(r.aiCheck.tallies.asked === 1 ? 'The AI answer we checked did not name you.' : `None of the ${r.aiCheck.tallies.asked} AI answers named you.`)
   return pack(440, parts) || 'We did not find a main problem in the data we collected.'
 }
 
@@ -87,7 +88,7 @@ export function summaryText(r: ReportBody): Out<'summary'> {
   const t = isOk(r.standing) ? r.standing.tallies : null
   const fix = fixLines(r)
   return {
-    headline: fit(t && hasDoors(r) ? `You are #1 at your doors for ${t.doorNumberOne} of ${t.doorSearches} searches.` : 'Where you stand in search and AI.', 80),
+    headline: fit(t && hasDoors(r) ? `You are #1 at your doors for ${t.doorNumberOne} of ${count(t.doorSearches, 'search', 'searches')}.` : 'Where you stand in search and AI.', 80),
     doorsText: fit(doorsLine(r), 170), cityText: fit(cityLine(r), 210), aiText: fit(aiLine(r), 210),
     fixTitle: fix.title, fixBody: fix.body, working: workingLine(r), notWorking: notWorkingLine(r),
   }
@@ -104,7 +105,7 @@ export function standingText(r: ReportBody): Out<'standing'> {
 function caption(r: ReportBody, g: Extract<ReportBody['grids'], { status: 'ok' }>['grids'][number]): string {
   const lead = g.leaders[0]
   const win = g.clientWins === 0 ? 'You win none.' : `You win ${g.clientWins}.`
-  return pack(230, [{ text: `Top 3 at ${g.top3} of ${g.counted}.`, keep: true }, `Points ${g.spacingKm} km apart.`, lead ? `${lead.name} wins ${lead.wins} of the ${g.counted} points we count.` : '', win])
+  return pack(230, [{ text: `Top 3 at ${g.top3} of ${g.counted}.`, keep: true }, `Points ${g.spacingKm} km apart.`, lead ? `${lead.name} wins ${lead.wins} of the ${count(g.counted, 'point')} we count.` : '', win])
 }
 
 export function gridsText(r: ReportBody): Out<'grids'> {
@@ -116,7 +117,7 @@ export function gridsText(r: ReportBody): Out<'grids'> {
   return {
     headline: fit(`We searched ${q(g.search)} from ${points} points around each door.`, 80),
     captions: g.grids.map(x => ({ locationId: x.locationId, text: caption(r, x) })),
-    closing: pack(440, [{ text: `Across ${g.grids.length} ${plural(g.grids.length, 'grid')} we count ${counted} points and you are in the top 3 at ${top3}.`, keep: true }, edge]),
+    closing: pack(440, [{ text: `Across ${g.grids.length} ${plural(g.grids.length, 'grid')} we count ${count(counted, 'point')} and you are in the top 3 at ${top3}.`, keep: true }, edge]),
   }
 }
 
@@ -138,28 +139,66 @@ function ownLine(key: string): string {
 // A finding's action goes to the first step that cites it, so no two steps repeat a sentence.
 function stepDetail(r: ReportBody, cites: number[], key: string, used: Set<string>): string {
   const kinds = [...new Set(cites.map(id => r.findings.find(f => f.id === id)?.kind).filter((k): k is NonNullable<typeof k> => !!k))]
-  const fresh = kinds.map(k => FIX_ACTION[k]).filter(a => !used.has(a)).slice(0, 2)
+  const fresh = kinds.map(k => FIX_ACTION[k]).filter(a => !used.has(a)).slice(0, 3)
   fresh.forEach(a => used.add(a))
   return fresh.length ? pack(260, fresh) : ownLine(key)
 }
 
+const lowerFirst = (s: string): string => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s)
+
+// For a step that carries three or more findings, or two whose titles do not fit together: one title for the whole step.
+const GROUP_TITLE: Array<[RegExp, string]> = [
+  [/^local-numbers-live-pages$/, 'Fix the website problems'],
+  [/^one-page-per-treatment-per-city$/, 'Fix the page problems'],
+  [/^one-name-everywhere$/, 'One name everywhere'],
+  [/^profiles-and-schema$/, 'Fix the profiles and schema'],
+  [/-authority$/, 'Point links and win the map pack'],
+]
+
+// Titled after the findings the step carries: its own kinds first (not the extra ones it also cites), two joined at most.
+function stepTitle(r: ReportBody, s: { key: string; cites: number[] }): string {
+  if (s.key === MEASURE_KEY) return 'Measure rankings'
+  const own = entryFor(s.key)?.primary
+  const kinds = [...new Set(s.cites.map(id => r.findings.find(f => f.id === id)?.kind).filter((k): k is NonNullable<typeof k> => !!k))]
+  const titles = (own ? kinds.filter(k => own.includes(k)) : kinds).map(k => STEP_TITLE[k])
+  if (!titles.length) return fit(humanize(s.key), 60)
+  const group = GROUP_TITLE.find(([re]) => re.test(s.key))?.[1]
+  if (titles.length === 1) return titles[0]
+  const both = `${titles[0]} and ${lowerFirst(titles[1])}`
+  return titles.length > 2 || both.length > 60 ? (group ?? titles[0]) : both
+}
+
+// The order sentence follows the plan's real order and names only phases it has: no "names first" when the website fix comes first.
+function planIntro(r: ReportBody, keys: string[], protects: boolean): string {
+  const has = (re: RegExp): boolean => keys.some(k => re.test(k))
+  const lead = keys.find(k => k !== MEASURE_KEY) ?? ''
+  const first = /^second-profile$/.test(lead) ? 'Sort out the second profile first'
+    : /^(local-numbers-live-pages|one-page-per-treatment-per-city)$/.test(lead) ? 'Fix the website problems first'
+      : /^one-name-everywhere$/.test(lead) ? 'Clean up the names first'
+        : /^profiles-and-schema$/.test(lead) ? 'Fix the profiles first' : ''
+  const city = has(/-authority$|^win-.+-ai-answers$/) && !/-authority$|^win-.+-ai-answers$/.test(lead) ? `work on ${focusOf(r).city}` : ''
+  const items = [first, protects ? 'protect what already wins' : '', city].filter(Boolean)
+  if (!items.length) return 'The steps run in the order they should be done.'
+  const text = items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')}, then ${items[items.length - 1]}`
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
+}
+
 export function planText(r: ReportBody): Out<'plan'> {
-  const focus = focusOf(r)
   const used = new Set<string>()
-  const steps = r.plan.steps.map(s => ({ key: s.key, title: fit(humanize(s.key), 60), detail: stepDetail(r, s.cites, s.key, used) }))
+  const steps = r.plan.steps.map(s => ({ key: s.key, title: stepTitle(r, s), detail: stepDetail(r, s.cites, s.key, used) }))
   const t = isOk(r.standing) ? r.standing.tallies : null
-  const wins = t && hasDoors(r) && t.doorNumberOne ? `: #1 at your doors for ${t.doorNumberOne} of ${t.doorSearches} searches` : ''
+  const wins = t && hasDoors(r) && t.doorNumberOne ? `: #1 at your doors for ${t.doorNumberOne} of ${count(t.doorSearches, 'search', 'searches')}` : ''
   const reviews = wins && isOk(r.profiles) ? `, and ${fmt(r.profiles.totalReviews)} Google reviews` : ''
   return {
     headline: 'The order matters.',
-    intro: fit(`Clean up the names first, protect what already wins, then work on ${focus.city}.`, 240),
+    intro: fit(planIntro(r, steps.map(s => s.key), wins !== ''), 240),
     steps,
-    protect: fit(`We do not touch what already wins${wins}${reviews}.`, 320),
+    protect: fit(wins ? `We do not touch what already wins${wins}${reviews}.` : 'We change only what the steps above name and leave the rest of your setup as it is.', 320),
   }
 }
 
 export function measurementsText(r: ReportBody): Out<'measurements'> {
-  const total = isOk(r.profiles) ? ` ${fmt(r.profiles.totalReviews)} reviews are worth too much to gamble with.` : ''
+  const total = isOk(r.profiles) ? ` ${count(r.profiles.totalReviews, 'review')} ${r.profiles.totalReviews === 1 ? 'is' : 'are'} worth too much to gamble with.` : ''
   const others = isOk(r.otherNames) ? r.otherNames.items.slice(0, 3).map(i => i.name) : []
   const history = others.length ? `, and the history of ${list(others)}, if they are yours` : ''
   return {

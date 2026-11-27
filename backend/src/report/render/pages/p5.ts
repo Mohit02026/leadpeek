@@ -1,6 +1,6 @@
 import { isOk, type Ok, type ReportData } from '../../types'
 import { html, type Safe } from '../esc'
-import { fmtInt } from '../format'
+import { fmtInt, plural } from '../format'
 import { labelOf, type Ctx } from '../ctx'
 import { eyebrow, headline, lead, pageShell, unavailableNotice } from '../parts'
 import { sourceFor } from '../source'
@@ -15,7 +15,7 @@ function surfaces(item: Item): string {
 
 // Used when the narrative has no card text for this item: only fields, no claims about ownership.
 function fallbackText(item: Item): string {
-  const bits = [item.address, item.phone, item.reviews === null ? null : `${fmtInt(item.reviews)} reviews`].filter((x): x is string => !!x)
+  const bits = [item.address, item.phone, item.reviews === null ? null : `${fmtInt(item.reviews)} ${plural(item.reviews, 'review', 'reviews')}`].filter((x): x is string => !!x)
   return bits.length ? `${bits.join(', ')}.` : 'Tied to your address, phone or brand.'
 }
 

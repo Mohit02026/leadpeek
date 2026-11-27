@@ -17,7 +17,7 @@ import { T } from './thresholds'
 
 const DASH = '\u2013'
 
-interface Entry { key: string; when: string; primary: FindingKind[]; also: FindingKind[] }
+export interface Entry { key: string; when: string; primary: FindingKind[]; also: FindingKind[] }
 
 export const LIBRARY: Entry[] = [
   { key: 'second-profile', when: 'Day 1', primary: ['duplicate-profile'], also: [] },
@@ -28,6 +28,13 @@ export const LIBRARY: Entry[] = [
   { key: '{focus}-authority', when: 'Month 2 onward', primary: ['authority-wrong-city', 'city-map-pack-missing', 'grid-rival-leads'], also: [] },
   { key: 'win-{focus}-ai-answers', when: 'Month 3 onward', primary: ['ai-not-naming'], also: ['different-business-name'] },
 ]
+
+// The library entry a plan step key came from ("{focus}" stands for the focus location id), so wording can tell a step's own finding
+// kinds from the extra ones it also cites.
+const escapeRe = (s: string): string => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&')
+export function entryFor(stepKey: string): Entry | undefined {
+  return LIBRARY.find(e => new RegExp(`^${e.key.split('{focus}').map(escapeRe).join('.+')}$`).test(stepKey))
+}
 
 export const MEASURE_KEY = 'measure-rankings'
 const MEASURE_WHEN = 'Month 3 onward'

@@ -19,7 +19,7 @@ export function duplicateProfile(m: Measured, f: Finding): Draft | null {
   const it = isOk(m.otherNames) ? m.otherNames.items[at(f, 'otherNames.items')] : undefined
   if (!it) return null
   const place = labelOf(m, it.locationId)
-  const facts = [it.address, it.phone, it.reviews === null ? null : `${fmt(it.reviews)} reviews`].filter(Boolean).join(', ')
+  const facts = [it.address, it.phone, it.reviews === null ? null : `${fmt(it.reviews)} ${it.reviews === 1 ? 'review' : 'reviews'}`].filter(Boolean).join(', ')
   const rank = it.rankings.find(r => r.surface === 'maps')
   const beats = rank ? `; #${rank.theirPosition} for "${rank.search}" at the ${place} door, the client ${rank.yourPosition === null ? 'is not listed' : `#${rank.yourPosition}`}` : ''
   return OFF(`A second Google profile, ${it.name}, is tied to the ${place} address or phone`, `${it.name}${facts ? `: ${facts}` : ''}${beats}. Owner not confirmed`, 'Find out who controls it, then merge it, mark it closed or report it. The page links only to the real profile')

@@ -2,7 +2,7 @@ import { isOk } from '../types'
 import type { Finding, FindingKind, Location } from '../types'
 import { resolvePath } from '../checks'
 import type { ReportBody } from './corpus'
-import { fmt, focusOf, list, locationOf, pack, shareOf } from './fallbackKit'
+import { count, fmt, focusOf, list, locationOf, pack, shareOf } from './fallbackKit'
 
 // Template title and body for each finding kind, from the data only. They feed
 // the "fix this today" slot and the website defect slots when the AI fails.
@@ -33,6 +33,26 @@ export const FIX_ACTION: Readonly<Record<FindingKind, string>> = {
   'site-test-pages': 'Pull the test and copy pages from Google.',
   'site-broken-booking': 'Fix the booking link that errors.',
   'site-audit-issues': 'Fix the page problems the site audit found, starting with the one that touches the most pages.',
+}
+
+// A step is titled after the findings it carries, so a step that fixes only the booking link never carries a title about phone numbers.
+export const STEP_TITLE: Readonly<Record<FindingKind, string>> = {
+  'duplicate-profile': 'Sort out the second profile',
+  'closed-listing': 'Correct the closed listing',
+  'different-business-name': 'One name everywhere',
+  'lookalike-domain-links': 'Check the lookalike domain',
+  'city-map-pack-missing': 'Win the map pack',
+  'ai-not-naming': 'Get named in AI answers',
+  'grid-rival-leads': 'Close the gap to the grid leader',
+  'profile-category-gap': 'Complete the profile categories',
+  'authority-wrong-city': 'Point links at your main city',
+  'site-wrong-phone': 'Fix the phone numbers on location pages',
+  'site-duplicate-pages': 'Merge the duplicate pages',
+  'site-thin-location-page': 'Fill out the thin location page',
+  'site-no-schema': 'Add business schema',
+  'site-test-pages': 'Pull the test pages',
+  'site-broken-booking': 'Fix the booking link',
+  'site-audit-issues': 'Fix the site audit problems',
 }
 
 function otherItems(r: ReportBody, f: Finding): OtherItem[] {
@@ -91,7 +111,7 @@ function lookalike(r: ReportBody): FindingText | null {
   const d = r.backlinks.lookalikeDomain
   return {
     title: 'A lookalike domain links to your site.',
-    body: pack(520, [{ text: `${d.domain} has ${fmt(d.links)} links to your site${d.since ? ` since ${d.since}` : ''}.`, keep: true }, { text: 'We have not confirmed who owns that site.', keep: true }, 'Check where it points before we link anything to it.']),
+    body: pack(520, [{ text: `${d.domain} has ${count(d.links, 'link')} to your site${d.since ? ` since ${d.since}` : ''}.`, keep: true }, { text: 'We have not confirmed who owns that site.', keep: true }, 'Check where it points before we link anything to it.']),
   }
 }
 
@@ -116,7 +136,7 @@ function aiNot(r: ReportBody, loc: Location): FindingText | null {
   const picked = [...new Set(r.aiCheck.answers.filter(a => a.questionId === qn.id).flatMap(a => a.pickedInstead))].slice(0, 3)
   return {
     title: `AI assistants do not name you in ${loc.city}.`,
-    body: pack(520, [{ text: t ? `For ${q(qn.text)}, ${t.named} of ${t.asked} answers named you.` : '', keep: true }, picked.length ? `They named ${list(picked)} instead.` : '', 'We would write one clear page per treatment in that city.']),
+    body: pack(520, [{ text: t ? `For ${q(qn.text)}, ${t.named} of ${count(t.asked, 'answer')} named you.` : '', keep: true }, picked.length ? `They named ${list(picked)} instead.` : '', 'We would write one clear page per treatment in that city.']),
   }
 }
 
@@ -127,7 +147,7 @@ function gridRival(r: ReportBody, loc: Location): FindingText | null {
   const lead = g.leaders[0]
   return {
     title: `A rival leads the ${loc.label} map grid.`,
-    body: pack(520, [lead ? `${lead.name} wins ${lead.wins} of the ${g.counted} points we count at ${loc.label}.` : '', `Top 3 at ${g.top3} of ${g.counted}. You win ${g.clientWins}.`]),
+    body: pack(520, [lead ? `${lead.name} wins ${lead.wins} of the ${count(g.counted, 'point')} we count at ${loc.label}.` : '', `Top 3 at ${g.top3} of ${g.counted}. You win ${g.clientWins}.`]),
   }
 }
 
@@ -143,7 +163,7 @@ function authority(r: ReportBody, loc: Location): FindingText | null {
   const share = isOk(r.volumes) && r.volumes.share ? shareOf(loc.city, r.volumes.share) : ''
   return {
     title: `Your authority could work harder for ${loc.city}.`,
-    body: pack(520, [`${fmt(o.referringDomains)} websites link to you, ${fmt(o.totalLinks)} links in all, with an authority score of ${o.authorityScore}.`, share, `New links should point at your ${loc.city} page.`]),
+    body: pack(520, [`${count(o.referringDomains, 'website')} ${o.referringDomains === 1 ? 'links' : 'link'} to you, ${count(o.totalLinks, 'link')} in all, with an authority score of ${o.authorityScore}.`, share, `New links should point at your ${loc.city} page.`]),
   }
 }
 
@@ -155,14 +175,14 @@ function phone(r: ReportBody): FindingText | null {
   const e = found(r, 'localPhone')
   if (!e) return null
   const site = e.sitePhone ? `The location pages show ${e.sitePhone}.` : 'The location pages show a different number.'
-  return { title: 'Your location pages show the wrong phone number.', body: pack(320, [`Your profiles use ${list(e.profilePhones)}.`, site, `Those local numbers appear on ${e.pagesWithLocalPhones} of ${e.pagesChecked} pages.`]) }
+  return { title: 'Your location pages show the wrong phone number.', body: pack(320, [`Your profiles use ${list(e.profilePhones)}.`, site, `Those local numbers appear on ${e.pagesWithLocalPhones} of ${count(e.pagesChecked, 'page')}.`]) }
 }
 
 function duplicatesText(r: ReportBody): FindingText | null {
   const e = found(r, 'duplicatePages')
   if (!e) return null
   const ex = e.example ? `, for example ${e.example.paths[0]} and ${e.example.paths[1]}${e.example.identicalText ? ', with identical text' : ''}` : ''
-  return { title: 'Duplicate pages split your treatments.', body: pack(320, [`${e.treatmentsWithDuplicates} treatments have two or more pages${ex}.`, 'Google has to pick one.']) }
+  return { title: 'Duplicate pages split your treatments.', body: pack(320, [`${count(e.treatmentsWithDuplicates, 'treatment')} ${e.treatmentsWithDuplicates === 1 ? 'has' : 'have'} two or more pages${ex}.`, 'Google has to pick one.']) }
 }
 
 function thin(r: ReportBody): FindingText | null {
@@ -170,8 +190,8 @@ function thin(r: ReportBody): FindingText | null {
   if (!e) return null
   const loc = locationOf(r, e.locationId)
   const head = e.onlyHeading ? ` whose only heading is ${q(e.onlyHeading)}` : ''
-  const above = e.othersAbove ? `Other location pages run past ${fmt(e.othersAbove.words)} words.` : ''
-  return { title: `Your ${loc.label} location page is thin.`, body: pack(320, [`Your ${loc.label} profile links to a page with ${fmt(e.words)} words${head}.`, above]) }
+  const above = e.othersAbove ? `Other location pages run past ${count(e.othersAbove.words, 'word')}.` : ''
+  return { title: `Your ${loc.label} location page is thin.`, body: pack(320, [`Your ${loc.label} profile links to a page with ${count(e.words, 'word')}${head}.`, above]) }
 }
 
 function schema(r: ReportBody): FindingText | null {
@@ -205,7 +225,7 @@ function auditIssues(r: ReportBody): FindingText | null {
   const shown = (all.some(t => t.severity !== 'notice') ? all.filter(t => t.severity !== 'notice') : all).slice(0, 3)
   if (!a || !shown.length) return null
   const rest = shown.slice(1).map(t => `${t.title.toLowerCase()} on ${fmt(t.pages)}`).join(' and ')
-  return { title: 'The site audit found page problems.', body: pack(320, [`${shown[0].title} shows on ${fmt(shown[0].pages)} of the ${fmt(a.pages)} pages we audited.`, rest ? `It also found ${rest}.` : '']) }
+  return { title: 'The site audit found page problems.', body: pack(320, [`${shown[0].title} shows on ${fmt(shown[0].pages)} of the ${count(a.pages, 'page')} we audited.`, rest ? `It also found ${rest}.` : '']) }
 }
 
 export function findingText(r: ReportBody, f: Finding): FindingText | null {

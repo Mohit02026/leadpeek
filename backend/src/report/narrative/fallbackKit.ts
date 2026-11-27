@@ -6,6 +6,8 @@ import type { ReportBody } from './corpus'
 
 export const fmt = (n: number): string => n.toLocaleString('en-US')
 export const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many)
+// "1 review", "2 reviews": a count with its noun in the right number.
+export const count = (n: number, one: string, many = `${one}s`): string => `${fmt(n)} ${plural(n, one, many)}`
 
 interface Share { focusVolume: number; measuredTotal: number }
 
