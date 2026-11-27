@@ -5,6 +5,7 @@ import { hedgeRule, nameRules, numberRules, specialRules, unconfirmedOthers, wor
 import { expectedKeys } from './slots'
 import type { ExpectedKeys } from './slots'
 import { resolvePath } from '../checks'
+import type { FindingKind } from '../types'
 import type { ZodIssue } from 'zod'
 
 // The code validator. It reads a narrative and the measured data and returns
@@ -87,6 +88,33 @@ function stepScopeIssues(n: Narrative, r: ReportBody): NarrativeIssue[] {
   return out
 }
 
+// Words that name a kind of work. A plan step may use one only when a finding it cites is about it, and the intro may talk about names
+// only when a step is about names, so the plan never describes work this client does not need.
+const TOPICS: Array<[RegExp, FindingKind[], string]> = [
+  [/\bbooking\b/i, ['site-broken-booking'], 'the booking link'],
+  [/\bschema\b/i, ['site-no-schema'], 'business schema'],
+  [/\baudit\b/i, ['site-audit-issues'], 'the site audit'],
+  [/\btest (?:and copy )?pages?\b/i, ['site-test-pages'], 'test pages'],
+  [/\bduplicate pages?\b/i, ['site-duplicate-pages'], 'duplicate pages'],
+  [/\bthin\b/i, ['site-thin-location-page'], 'a thin location page'],
+  [/\bcategor(?:y|ies)\b/i, ['profile-category-gap', 'grid-rival-leads'], 'profile categories'],
+]
+const NAME_STEP = /^(second-profile|one-name-everywhere)$/
+
+function planFitIssues(n: Narrative, r: ReportBody): NarrativeIssue[] {
+  const out: NarrativeIssue[] = []
+  n.plan.steps.forEach((s, i) => {
+    const step = r.plan.steps[i]
+    if (!step) return
+    const kinds = new Set(step.cites.map(id => r.findings.find(f => f.id === id)?.kind))
+    for (const [re, allowed, what] of TOPICS) {
+      if (re.test(`${s.title} ${s.detail}`) && !allowed.some(k => kinds.has(k))) out.push({ slot: `plan.steps[${i}]`, reason: `talks about ${what}, but none of the findings this step cites (${step.cites.join(', ')}) is about it` })
+    }
+  })
+  if (/\bnames?\b/i.test(n.plan.intro) && !r.plan.steps.some(s => NAME_STEP.test(s.key))) out.push({ slot: 'plan.intro', reason: 'talks about names, but no step in the plan is about names' })
+  return out
+}
+
 export function validateNarrative(report: ReportBody, narrative: Narrative): NarrativeIssue[] {
   const len = lengthIssues(narrative)
   if (len.structural) return len.issues
@@ -94,5 +122,5 @@ export function validateNarrative(report: ReportBody, narrative: Narrative): Nar
   const found: Array<[string, string]> = []
   leaves(narrative, '', found)
   const text = found.flatMap(([slot, t]) => textIssues(slot, t, c, others))
-  return [...len.issues, ...structureIssues(narrative, expectedKeys(report)), ...text, ...stepScopeIssues(narrative, report)]
+  return [...len.issues, ...structureIssues(narrative, expectedKeys(report)), ...text, ...stepScopeIssues(narrative, report), ...planFitIssues(narrative, report)]
 }

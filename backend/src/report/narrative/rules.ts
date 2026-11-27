@@ -9,8 +9,12 @@ import { isOk } from '../types'
 
 type Reasons = string[]
 
+// A count of 1 followed by a plural noun ("1 reviews", "of the 1 city searches"). Only nouns the report counts, so a business name is never flagged.
+const ONE_PLURAL = /\b1 (?:[A-Za-z]+ )?(reviews|searches|grids|pages|links|answers|assistants|locations|profiles|treatments|words|points|listings|checks|websites|questions)\b/gi
+
 export function wordingRules(text: string, rest: string, c: Corpus): Reasons {
   const out: Reasons = []
+  for (const m of rest.matchAll(ONE_PLURAL)) out.push(`says "${m[0]}": use the singular after a count of 1`)
   for (const b of BANNED_PHRASES) if (b.re.test(text)) out.push(`banned wording: ${b.why}`)
   if (CONTRAST_FRAMES.some(re => re.test(text))) out.push('uses a "not X but Y" or "not just X" contrast; state only what is true')
   if (/\bnumber one\b/i.test(rest) && !c.positions.has(1)) out.push('says "number one" but no position 1 is in the data')

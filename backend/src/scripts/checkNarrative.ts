@@ -68,6 +68,9 @@ const PLANTS: Plant[] = [
   { name: 'two numbers no field pairs', slot: 'profiles.intro', text: '2 of 569 reviews in Colleyville are one-star.', expect: 'no field pairs' },
   { name: 'domain not in the data', slot: 'backlinks.whatYouHave', text: 'Directories such as bestmedspas.net already list you.', expect: 'domain bestmedspas.net' },
   { name: 'step names a business its findings do not cover', slot: 'plan.steps[2].detail', text: 'Merge the duplicates, then ask Clear Image Laser Studio to stop using the pages.', expect: 'none of the findings' },
+  { name: 'a count of 1 with a plural noun', slot: 'summary.working', text: '1 reviews across 1 profile.', expect: 'singular' },
+  { name: 'of the 1 with a plural noun', slot: 'summary.notWorking', text: 'Houston: not in the map pack for any of the 1 city searches we checked.', expect: 'singular' },
+  { name: 'a step that talks about work none of its findings is about', slot: 'plan.steps[0].detail', text: 'Fix the booking link that errors.', expect: 'booking link' },
 ]
 
 function plantChecks(g: Golden): void {
@@ -80,6 +83,19 @@ function plantChecks(g: Golden): void {
   wrongOrder.grids.captions.reverse()
   const o = validateNarrative(g.body, wrongOrder)
   record('b: rejects captions out of order', o.some(i => i.slot === 'grids.captions'), show(o))
+}
+
+// A plan with no step about names must not get an intro about names, from the model or from the template.
+function planFitChecks(g: Golden): void {
+  const body = clone(g.body)
+  body.plan = { steps: body.plan.steps.filter(s => !/^(second-profile|one-name-everywhere)$/.test(s.key)) }
+  const fb = fallbackNarrative(body)
+  record('p: a plan with no name step has an intro that does not talk about names', !/\bnames?\b/i.test(fb.plan.intro) && validateNarrative(body, fb).length === 0, fb.plan.intro)
+  const bad = withSlot(fb, 'plan.intro', 'Clean up the names first, then work on Houston.')
+  const issues = validateNarrative(body, bad)
+  record('p: the validator rejects an intro about names when no step is about names', issues.some(i => i.slot === 'plan.intro' && i.reason.includes('names')), show(issues))
+  const titles = fallbackNarrative(g.body).plan.steps.map(s => s.title)
+  record('p: every step has its own title from its findings', new Set(titles).size === titles.length && titles.every(t => t.length > 0), titles.join(' | '))
 }
 
 function schemaFor(n: unknown): boolean { return Narrative.safeParse(n).success }
@@ -184,6 +200,7 @@ async function main(): Promise<void> {
   const g = loadGolden()
   specChecks(g)
   plantChecks(g)
+  planFitChecks(g)
   fallbackChecks(g)
   configChecks(g)
   await stageChecks(g)
