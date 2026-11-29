@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation, type Treatment } from './context'
 import { Standing, type Ok, type Provenance } from '../types'
 import { plainReason } from './reason'
+import { doorPosition, parseDoorReply, parseSerpReads } from './rankParsers'
+import type { SerpItem } from './rankParsers'
 
 // Card R1.2: the `standing` section (page 3). Table A reads each clinic's front
 // door (Google Maps, mobile, centred on the profile's coordinates); table B reads
@@ -14,87 +16,10 @@ type StandingOk = Ok<StandingT>
 export type DoorSearchRow = StandingOk['doorSearches'][number]
 export type CitySearchRow = StandingOk['citySearches'][number]
 
-// ---------- door rows (reused by R1.1 and R1.4) ----------
+export { doorPosition, parseDoorReply, parseDoorRows, parseSerpReads } from './rankParsers'
+export type { DoorParse, DoorRow, SerpItem, SerpRead } from './rankParsers'
 
-const DoorRowRaw = z.object({
-  rank_group: z.number().int().positive().nullish(),
-  rank_absolute: z.number().int().positive().nullish(),
-  title: z.string(),
-  cid: z.string().nullish(),
-  domain: z.string().nullish(),
-  phone: z.string().nullish(),
-  address: z.string().nullish(),
-  category: z.string().nullish(),
-  additional_categories: z.array(z.string()).nullish(),
-  is_claimed: z.boolean().nullish(),
-  latitude: z.number().nullish(),
-  longitude: z.number().nullish(),
-  rating: z.object({ value: z.number().nullish(), votes_count: z.number().nullish() }).nullish(),
-  rating_distribution: z.record(z.number()).nullish(),
-})
-const DoorReply = z.object({ results: z.array(DoorRowRaw) })
-
-export interface DoorRow {
-  rank: number
-  title: string
-  cid: string | null
-  rating: number | null
-  reviews: number | null
-  ratingDistribution: Record<string, number> | null
-  phone: string | null
-  address: string | null
-  domain: string | null
-  category: string | null
-  additionalCategories: string[]
-  isClaimed: boolean | null
-  latitude: number | null
-  longitude: number | null
-}
-
-// structuredContent of get_local_serp_results to rows. Throws on a shape the schema rejects.
-export function parseDoorRows(structured: unknown): DoorRow[] {
-  return DoorReply.parse(structured).results.map((r, i) => ({
-    rank: r.rank_group ?? r.rank_absolute ?? i + 1,
-    title: r.title,
-    cid: r.cid ?? null,
-    rating: r.rating?.value ?? null,
-    reviews: r.rating?.votes_count ?? null,
-    ratingDistribution: r.rating_distribution ?? null,
-    phone: r.phone ?? null,
-    address: r.address ?? null,
-    domain: r.domain ?? null,
-    category: r.category ?? null,
-    additionalCategories: r.additional_categories ?? [],
-    isClaimed: r.is_claimed ?? null,
-    latitude: r.latitude ?? null,
-    longitude: r.longitude ?? null,
-  }))
-}
-
-// null = the clinic is not among the rows the search returned.
-export const doorPosition = (rows: DoorRow[], cid: string): number | null =>
-  rows.find(r => r.cid === cid)?.rank ?? null
-
-const SerpItem = z.object({
-  type: z.string().nullish(),
-  organicRank: z.number().int().positive().nullish(),
-  title: z.string().nullish(),
-  domain: z.string().nullish(),
-})
-export type SerpItem = z.infer<typeof SerpItem>
-const SerpEntry = z.discriminatedUnion('ok', [
-  z.object({ keyword: z.string(), ok: z.literal(true), items: z.array(SerpItem) }),
-  z.object({ keyword: z.string(), ok: z.literal(false), error: z.string() }),
-])
-const SerpReply = z.object({ results: z.array(SerpEntry) })
-
-export interface SerpRead { keyword: string; items: SerpItem[] | null; error: string | null }
-export function parseSerpReads(structured: unknown): SerpRead[] {
-  return SerpReply.parse(structured).results.map(e =>
-    e.ok ? { keyword: e.keyword, items: e.items, error: null } : { keyword: e.keyword, items: null, error: e.error })
-}
-
-export interface Brand { site: string; token: string | null; titles: string[] }
+export interface Brand { site: string; token: string | null; titles: string[]; places: string[] }
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const host = (d: string): string => d.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')
@@ -107,15 +32,22 @@ const SKIP_TOKENS = new Set(['the', 'an', 'my', 'dr'])
 
 export function brandOf(ctx: CollectContext): Brand {
   const token = norm(ctx.company.name).split(' ').find(w => w.length >= 3 && !SKIP_TOKENS.has(w))
-  return { site: host(ctx.company.domain), token: token ?? null, titles: ctx.locations.map(l => norm(l.profileTitle)) }
+  return { site: host(ctx.company.domain), token: token ?? null, titles: ctx.locations.map(l => norm(l.profileTitle)), places: ctx.locations.flatMap(placeWords) }
 }
 
-const sameName = (a: string, b: string): boolean => {
-  const [x, y] = [norm(a), norm(b)]
-  return x === y || (Math.min(x.length, y.length) >= 8 && (x.startsWith(y) || y.startsWith(x)))
+// The words of a location's own city and state: a pack title may carry them after the name ("Glow Med Spa Houston").
+const placeWords = (l: ResolvedLocation): string[] => norm(`${l.city} ${l.region ?? ''}`).split(' ').filter(Boolean)
+
+// The same business: equal names, or one name is the other plus only place words (the city, the state, "TX"). A longer name
+// with any other word ("Glow Med Spa Dallas" against "Glow Med Spa" in Houston) is another business, often a competitor.
+function sameName(a: string, b: string, places: string[] = []): boolean {
+  const [x, y] = [norm(a).split(' '), norm(b).split(' ')]
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  if (!short.every((w, i) => long[i] === w)) return false
+  return long.slice(short.length).every(w => places.includes(w) || /^[a-z]{2}$/.test(w))
 }
 const isLookalike = (title: string, brand: Brand): boolean =>
-  brand.token !== null && !brand.titles.some(t => sameName(t, title)) && norm(title).split(' ').includes(brand.token)
+  brand.token !== null && !brand.titles.some(t => sameName(t, title, brand.places)) && norm(title).split(' ').includes(brand.token)
 
 // The map pack in order, three rows at most, paid rows ("My Ad Center") dropped.
 export function mapPack(items: SerpItem[]): string[] {
@@ -127,7 +59,7 @@ export function mapPack(items: SerpItem[]): string[] {
 
 // Rule from the Spec: leading = no winners named; behind = only the leader; not in the pack = the whole pack.
 export function mapOutcome(pack: string[], loc: ResolvedLocation, brand: Brand): Pick<CitySearchRow, 'mapPosition' | 'mapWinners'> {
-  const idx = pack.findIndex(t => sameName(t, loc.profileTitle))
+  const idx = pack.findIndex(t => sameName(t, loc.profileTitle, placeWords(loc)))
   const named = (name: string, i: number) => ({ name, position: i + 1, lookalike: isLookalike(name, brand) })
   if (idx === 0) return { mapPosition: 1, mapWinners: [] }
   if (idx > 0) return { mapPosition: idx + 1, mapWinners: [named(pack[0], 0)] }
@@ -171,14 +103,21 @@ export interface CityInput {
   location: ResolvedLocation
   treatment: Treatment
   query: string
-  // [desktop 20, mobile 20, desktop 30]; null = that read failed. The first one feeds the pack and the leader.
+  // [desktop 20, mobile 20, desktop 30]; null = that read failed. The first one that came back feeds the pack and the leader.
   reads: Array<SerpItem[] | null>
   brand: Brand
   source: Provenance
 }
 
+// The read the map pack and the leader come from: the first one that came back, preferring one that shows a map pack
+// (the reads differ in device and depth, and a pack seen in one proves there is one).
+function primaryRead(reads: Array<SerpItem[] | null>): SerpItem[] | null {
+  const live = reads.filter((r): r is SerpItem[] => r !== null)
+  return live.find(r => mapPack(r).length > 0) ?? live[0] ?? null
+}
+
 export function buildCityRow(i: CityInput): CitySearchRow | null {
-  const primary = i.reads[0]
+  const primary = primaryRead(i.reads)
   if (!primary) return null
   const ranks = i.reads.map(r => (r ? websiteRank(r, i.brand.site) : null))
   const found = ranks.filter((r): r is number => r !== null)
@@ -209,9 +148,12 @@ export function buildStanding(doors: DoorSearchRow[], cities: CitySearchRow[], l
 
 // ---------- collection ----------
 
-export type Attempt<T> = { ok: true; value: T } | { ok: false; reason: string }
+export type Attempt<T> = { ok: true; value: T } | { ok: false; reason: string; capped?: true }
 
-// One tool call plus its parse. A thrown call or a rejected shape is retried `tries - 1` times, then reported.
+// The run's call cap refuses further calls; asking again only repeats the refusal. Matched by name: this module never imports the session.
+const isCapped = (e: unknown): boolean => e instanceof Error && e.name === 'CapExceeded'
+
+// One tool call plus its parse. A thrown call or a rejected shape is retried `tries - 1` times, then reported; a call refused for the cap is not retried.
 // fresh: the call is a poll of an earlier one, so it skips the answer-from-memory rule (when the session has one).
 export async function attempt<T>(ctx: CollectContext, tool: string, args: Record<string, unknown>, parse: (s: unknown) => T, tries = 2, fresh = false): Promise<Attempt<T>> {
   let reason = 'not attempted'
@@ -221,6 +163,7 @@ export async function attempt<T>(ctx: CollectContext, tool: string, args: Record
       return { ok: true, value: parse((await send(tool, args)).structured) }
     } catch (e) {
       reason = plainReason(e)
+      if (isCapped(e)) return { ok: false, reason, capped: true }
     }
   }
   return { ok: false, reason }
@@ -241,9 +184,12 @@ async function collectDoors(ctx: CollectContext, o: StandingOptions, warn: (m: s
   const rows: DoorSearchRow[] = []
   for (const { location: l, treatment: t } of pairsFor(ctx, o, 'perDoor')) {
     const args = { keyword: t.keyword, near: { latitude: l.latitude, longitude: l.longitude }, depth: 20, device: 'mobile' }
-    const res = await attempt(ctx, 'get_local_serp_results', args, parseDoorRows)
-    if (res.ok) rows.push({ locationId: l.id, treatment: t.keyword, position: doorPosition(res.value, l.cid), source: stamp(ctx, 'get_local_serp_results', t.keyword) })
-    else warn(`front door ${l.id} / ${t.keyword}: ${res.reason}`)
+    const res = await attempt(ctx, 'get_local_serp_results', args, parseDoorReply)
+    if (!res.ok) { warn(`front door ${l.id} / ${t.keyword}: ${res.reason}`); if (res.capped) break; continue }
+    const position = doorPosition(res.value.rows, l.cid)
+    // Rows we could not read may have been the clinic's own: "not found" cannot be claimed from the rest.
+    if (position === null && res.value.unreadable) warn(`front door ${l.id} / ${t.keyword}: ${res.value.unreadable} rows could not be read and the clinic is not among the others, so its position is unknown`)
+    else rows.push({ locationId: l.id, treatment: t.keyword, position, source: stamp(ctx, 'get_local_serp_results', t.keyword) })
   }
   return rows
 }
@@ -254,7 +200,7 @@ interface Target { keyword: string; locationName: string }
 const keyOf = (t: Target): string => `${t.keyword}|${t.locationName}`
 
 // Per-keyword errors come back uncharged, so a second pass over the missing keywords is free.
-async function fetchRead(ctx: CollectContext, targets: Target[], cfg: (typeof READS)[number]): Promise<Map<string, SerpItem[]>> {
+async function fetchRead(ctx: CollectContext, targets: Target[], cfg: (typeof READS)[number], warn: (m: string) => void): Promise<Map<string, SerpItem[]>> {
   const got = new Map<string, SerpItem[]>()
   for (let pass = 0; pass < 2; pass++) {
     const todo = targets.filter(t => !got.has(keyOf(t)))
@@ -262,10 +208,12 @@ async function fetchRead(ctx: CollectContext, targets: Target[], cfg: (typeof RE
       const chunk = todo.slice(from, from + 10)
       const queries = chunk.map(t => ({ ...t, device: cfg.device }))
       const res = await attempt(ctx, 'get_serp_results', { queries, depth: cfg.depth }, parseSerpReads, 1)
+      if (!res.ok && res.capped) return got
       if (!res.ok) continue
       for (const r of res.value) {
         const t = chunk.find(c => c.keyword === r.keyword)
         if (t && r.items) got.set(keyOf(t), r.items)
+        if (t && r.dropped) warn(`city search "${r.keyword}": ${r.dropped} results of the wrong shape were left out of one read`)
       }
     }
   }
@@ -279,7 +227,7 @@ async function collectCities(ctx: CollectContext, o: StandingOptions, warn: (m: 
   }))
   const unique = [...new Map(wanted.map(w => [keyOf(w.target), w.target])).values()]
   const reads: Array<Map<string, SerpItem[]>> = []
-  for (const cfg of READS) reads.push(await fetchRead(ctx, unique, cfg))
+  for (const cfg of READS) reads.push(await fetchRead(ctx, unique, cfg, warn))
   const brand = brandOf(ctx)
   const rows: CitySearchRow[] = []
   for (const w of wanted) {

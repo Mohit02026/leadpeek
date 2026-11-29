@@ -11,6 +11,7 @@ import { buildFacts } from '../lib/seoFacts'
 import { NOT_A_SITE_MESSAGE, normalizeUrl, notBusinessSite } from '../lib/publicUrl'
 import { buildFactsFromRun, leadProfileOf, parseRunData } from '../lib/seoFactsRun'
 import { profileCategoriesOf, sectorDiffers } from '../lib/sector'
+import { workingRunIds } from '../services/seoReportRun'
 import { failStaleRuns } from '../services/seoRunStore'
 import { seoRunRouter, sendRunPdf } from './seoRuns'
 
@@ -118,7 +119,7 @@ seoRouter.get('/', async (_req, res) => {
   try {
     // A server restart mid-run would leave a row 'running' forever. 13-page runs are judged by their last progress, not their start.
     await pool.query(`UPDATE seo_reports SET status='failed', error='Run was interrupted' WHERE report_version=1 AND status='running' AND created_at < now() - interval '15 minutes'`)
-    await failStaleRuns()
+    await failStaleRuns(workingRunIds())
     const { rows } = await pool.query(`SELECT ${LIST_COLUMNS} FROM seo_reports ORDER BY created_at DESC LIMIT 100`)
     res.json(rows)
   } catch {

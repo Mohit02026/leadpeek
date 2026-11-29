@@ -3,7 +3,7 @@ import { parseRunConfig } from '../report/run/config'
 import type { RunConfig } from '../report/run/config'
 import { findBusinessByUrl, hostOf } from '../report/run/mapsLookup'
 import type { MapsRunner } from '../report/run/mapsLookup'
-import { FOUND_BY_WEBSITE, MAPS_TOOL, NO_PROFILE, locate } from '../report/run/setup'
+import { FOUND_BY_WEBSITE, MAPS_TOOL, NO_PROFILE, NO_PROFILE_NO_CITY, locate } from '../report/run/setup'
 import type { RunSession } from '../report/run/session'
 import { planRun } from '../report/run/estimate'
 
@@ -90,7 +90,8 @@ async function nameFallbackTests(): Promise<void> {
   const elsewhere = await findBusinessByUrl(URL, { token: TOKEN, name: 'Juan & Only Plumber', run: runnerFor({ 'Juan & Only Plumber': [{ ...JUAN, website: 'https://elsewhere.com', cid: '4' }] }, []) })
   check(elsewhere === null, 'name fallback rejects a different website')
 
-  const noSiteAustin = { 'Juan & Only Plumber': [{ title: 'Juan & Only Plumber', cid: '5', city: 'Austin' }] }
+  // The name search carries the entered city, so Google ranks that city's listings first.
+  const noSiteAustin = { 'Juan & Only Plumber Austin': [{ title: 'Juan & Only Plumber', cid: '5', city: 'Austin' }], 'Juan & Only Plumber Dallas': [{ title: 'Juan & Only Plumber', cid: '5', city: 'Austin' }] }
   const sameCity = await findBusinessByUrl(URL, { token: TOKEN, name: 'Juan & Only Plumber', city: 'Austin', run: runnerFor(noSiteAustin, []) })
   check(sameCity?.cid === '5', 'a place with no website needs the same name and city')
   const otherCity = await findBusinessByUrl(URL, { token: TOKEN, name: 'Juan & Only Plumber', city: 'Dallas', run: runnerFor(noSiteAustin, []) })
@@ -151,7 +152,16 @@ async function setupFallbackTests(): Promise<void> {
   } catch (e) {
     message = e instanceof Error ? e.message : String(e)
   }
-  check(message === NO_PROFILE, 'setup: no website match runs the name flow, then NO_PROFILE')
+  // A blank form has no city, so the answer asks for one; with a city entered the plain NO_PROFILE text applies.
+  check(message === NO_PROFILE_NO_CITY, 'setup: no website match runs the name flow, then asks for the city')
+  const withCity = stubSession(null)
+  let cityMessage = ''
+  try {
+    await locate(cfg('Juan & Only Plumber', [{ city: 'Austin' }]), withCity.session, { mapsToken: TOKEN, mapsRunner: runnerFor({}, []) })
+  } catch (e) {
+    cityMessage = e instanceof Error ? e.message : String(e)
+  }
+  check(cityMessage === NO_PROFILE, 'setup: no website match with a city entered ends in NO_PROFILE')
   check(miss.calls.some(c => c.args.businessName === 'Juan & Only Plumber') && miss.local.some(l => l.tool === MAPS_TOOL && !l.ok), 'setup: the name flow ran and the miss is recorded')
 }
 

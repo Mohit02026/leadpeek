@@ -13,8 +13,8 @@ import { looksLikeDomain, readSiteIdentity } from './siteIdentity'
 import type { IdentityOptions, SiteIdentity } from './siteIdentity'
 import { deriveServices } from './services'
 import type { RunSession } from './session'
-import { apifyMapsRunner, findBusinessByUrl, hostOf, needsWebsiteLookup } from './mapsLookup'
-import type { MapsBusiness, MapsRunner } from './mapsLookup'
+import { apifyMapsRunner, hostOf, lookupBusinessByUrl, needsWebsiteLookup } from './mapsLookup'
+import type { MapsBusiness, MapsLookup, MapsRunner } from './mapsLookup'
 
 export const MAPS_TOOL = 'google maps lookup (Apify)'
 export const FOUND_BY_WEBSITE = 'The Google Business Profile was found from the website address.'
@@ -106,23 +106,32 @@ export async function identifyCompany(config: RunConfig, opts: IdentityOptions =
 }
 
 export interface LocateOptions { mapsRunner?: MapsRunner; mapsToken?: string; wrapMaps?: (run: MapsRunner) => MapsRunner }
-interface WebsiteLookup { config: RunConfig; inputs: LocationInput[]; found: boolean }
+interface WebsiteLookup { config: RunConfig; inputs: LocationInput[]; found: boolean; warnings: string[] }
 
-const lookupError = (m: MapsBusiness | null): string | null => (m ? null : 'no Google Business Profile lists this website')
+const NOT_LISTED = 'no Google Business Profile lists this website'
+const SEVERAL = 'more than one Google Business Profile lists this website and the city could not tell them apart'
+
+// Why the lookup gave no business, in words: a failed search, several branches on one site, or no listing.
+const lookupError = (l: MapsLookup): string | null => (l.business ? null : l.failure ? `the search failed (${l.failure})` : l.ambiguous ? SEVERAL : NOT_LISTED)
+
+const isBlank = (l: LocationConfig): boolean => !l.name && !l.profileUrl
 
 // Before any name search, the profile is looked up by the website (Apify Google Maps). It runs only for a location
 // with no name or profile link. Entered values are kept; blanks are filled from the match; the cid pins the exact profile.
 async function websiteLookup(config: RunConfig, session: RunSession, opts: LocateOptions): Promise<WebsiteLookup> {
-  const plain: WebsiteLookup = { config, inputs: config.locations, found: false }
+  const plain: WebsiteLookup = { config, inputs: config.locations, found: false, warnings: [] }
   const token = opts.mapsToken ?? process.env.APIFY_API_TOKEN ?? ''
   if (!token || !needsWebsiteLookup(config)) return plain
   const startedAt = session.now()
   const name = looksLikeDomain(config.company.name, config.company.url) ? null : config.company.name
-  const city = config.locations.find(l => l.city)?.city ?? null
+  // The city of the location the match will fill in, so another location's city never picks this one's branch.
+  const city = config.locations.find(isBlank)?.city ?? null
   const run = opts.wrapMaps ? opts.wrapMaps(opts.mapsRunner ?? apifyMapsRunner(token)) : opts.mapsRunner
-  const match = await findBusinessByUrl(config.company.url, { token, run, name, city })
-  session.recordLocal(MAPS_TOOL, { query: hostOf(config.company.url) }, startedAt, match !== null, lookupError(match), match)
-  return match ? withMatch(config, match) : plain
+  const found = await lookupBusinessByUrl(config.company.url, { token, run, name, city })
+  const error = lookupError(found)
+  session.recordLocal(MAPS_TOOL, { query: hostOf(config.company.url) }, startedAt, found.business !== null, error, found.business)
+  if (found.business) return { ...withMatch(config, found.business), warnings: [] }
+  return { ...plain, warnings: found.failure || found.ambiguous ? [`website lookup: ${error}; the business is searched by name instead`] : [] }
 }
 
 const fillBlanks = (l: LocationConfig, m: MapsBusiness): LocationConfig => clean({
@@ -133,19 +142,19 @@ const fillBlanks = (l: LocationConfig, m: MapsBusiness): LocationConfig => clean
 
 function withMatch(config: RunConfig, m: MapsBusiness): WebsiteLookup {
   const base: LocationConfig[] = config.locations.length ? config.locations : [{}]
-  const at = base.findIndex(l => !l.name && !l.profileUrl)
-  if (at < 0) return { config, inputs: config.locations, found: false }
+  const at = base.findIndex(isBlank)
+  if (at < 0) return { config, inputs: config.locations, found: false, warnings: [] }
   const locations = base.map((l, i) => (i === at ? fillBlanks(l, m) : l))
   const inputs: LocationInput[] = locations.map((l, i) => (i === at ? { ...l, cid: m.cid } : l))
   const company = looksLikeDomain(config.company.name, config.company.url) ? { ...config.company, name: m.name } : config.company
-  return { config: { ...config, company, locations }, inputs, found: true }
+  return { config: { ...config, company, locations }, inputs, found: true, warnings: [] }
 }
 
 export async function locate(input: RunConfig, session: RunSession, opts: LocateOptions = {}): Promise<Located> {
   const web = await websiteLookup(input, session, opts)
   const config = web.config
   const resolution = await resolveLocations({ session, now: () => session.now() }, { company: config.company, locations: web.inputs })
-  const warnings = [...resolution.warnings]
+  const warnings = [...web.warnings, ...resolution.warnings]
   const links = profileLinks(session)
   const meta: Location[] = []
   const resolved: ResolvedLocation[] = []
@@ -184,8 +193,11 @@ export async function planTreatments(config: RunConfig, session: RunSession, loc
   const cats = categoriesOf(located)
   const primaries = cats.flatMap(c => (c[0] ? [c[0]] : []))
   const notes: string[] = []
-  let services = config.services ?? saved ?? []
-  const derived = !config.treatmentsOverride?.length && !config.services && !saved
+  // An empty list is "none given": a form's blank list or a first attempt that found nothing must not switch discovery off.
+  const given = config.services?.length ? config.services : null
+  const kept = saved?.length ? saved : null
+  let services = given ?? kept ?? []
+  const derived = !config.treatmentsOverride?.length && !given && !kept
   if (derived) {
     const got = await deriveServices(config.company.url, cats, located.forCity.map(l => l.city), get)
     services = got.services

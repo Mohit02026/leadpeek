@@ -25,7 +25,10 @@ export interface Discovery { doors: DoorSerp[]; serps: SerpSet[]; profiles: Loca
 export interface AiAnswerInput { assistant: string; text: string; locationId?: string; prompt?: string }
 export interface OtherNamesInputs {
   aiAnswers?: AiAnswerInput[]
-  referringDomains?: ReferringDomain[]
+  // null: the backlink check did not return its list, so no domain was checked (not the same as an empty list).
+  referringDomains?: ReferringDomain[] | null
+  // Searches that failed or were skipped, kept as notes so 'nothing found' is never read as 'nothing checked'.
+  notes?: string[]
   doorSerps?: DoorSerp[] // page 3's door SERPs; when absent one is fetched per location
   citySerps?: SerpSet[] // page 3's desktop city SERPs (kind 'city'); read for map-pack appearances, never fetched
 }
@@ -128,27 +131,36 @@ function fromRow(r: LocalRow, kind: Kind, loc: ResolvedLocation, keyword: string
 
 const locOf = (ctx: CollectContext, id: string): ResolvedLocation | undefined => ctx.locations.find(l => l.id === id)
 
+// Every one of the client's own listings: a sibling location that shares a phone is the client, not a second profile.
+const ownCids = (ctx: CollectContext): Set<string> => new Set(ctx.locations.map(l => l.cid))
+
 function doorCands(ctx: CollectContext, rules: Rules, door: DoorSerp, out: Map<string, Cand>): void {
   const loc = locOf(ctx, door.locationId)
   if (!loc) return
   const o = oursFor(loc, door.rows)
   const source = stamp(ctx, 'get_local_serp_results', door.keyword)
-  for (const r of door.rows.filter(x => x.cid !== o.cid)) {
+  const mine = ownCids(ctx)
+  for (const r of door.rows.filter(x => x.cid === null || !mine.has(x.cid))) {
     const kind: Kind | null = sharesDoor(r, o) ? 'duplicate-profile' : rules.similar(r.title) ? 'different-business' : null
     if (kind) merge(out, fromRow(r, kind, loc, door.keyword, o, source))
   }
 }
 
-// Phone-SERP pack titles that no door row explains; their profiles are looked up (capped).
-export function lookupTitles(ctx: CollectContext, doors: DoorSerp[], serps: SerpSet[]): Array<{ loc: ResolvedLocation; title: string }> {
+// Phone-SERP pack titles that no door row explains and that are not one of the client's own listings.
+function lookupCandidates(ctx: CollectContext, doors: DoorSerp[], serps: SerpSet[]): Array<{ loc: ResolvedLocation; title: string }> {
   const out: Array<{ loc: ResolvedLocation; title: string }> = []
+  const mine = ctx.locations.map(l => key(l.profileTitle))
   for (const s of serps.filter(x => x.kind === 'phone')) {
     const loc = locOf(ctx, s.locationId)
     const known = doors.filter(d => d.locationId === s.locationId).flatMap(d => d.rows.map(rowKey))
-    for (const t of packTitles(s)) if (loc && key(t) !== key(loc.profileTitle) && !known.includes(key(t))) out.push({ loc, title: t })
+    for (const t of packTitles(s)) if (loc && !mine.includes(key(t)) && !known.includes(key(t))) out.push({ loc, title: t })
   }
-  return out.slice(0, MAX_LOOKUPS)
+  return out
 }
+
+// Their profiles are looked up, capped (each lookup is a paid call).
+export const lookupTitles = (ctx: CollectContext, doors: DoorSerp[], serps: SerpSet[]): Array<{ loc: ResolvedLocation; title: string }> =>
+  lookupCandidates(ctx, doors, serps).slice(0, MAX_LOOKUPS)
 
 function phoneCands(ctx: CollectContext, d: Discovery, out: Map<string, Cand>): void {
   for (const s of d.serps.filter(x => x.kind === 'phone')) {
@@ -156,8 +168,9 @@ function phoneCands(ctx: CollectContext, d: Discovery, out: Map<string, Cand>): 
     if (!loc) continue
     const rows = [...d.doors.filter(x => x.locationId === loc.id).flatMap(x => x.rows), ...d.profiles]
     const o = oursFor(loc, rows)
+    const mine = ownCids(ctx)
     for (const t of packTitles(s).filter(x => key(x) !== o.title)) {
-      const row = rows.find(r => r.cid !== o.cid && rowKey(r) === key(t))
+      const row = rows.find(r => (r.cid === null || !mine.has(r.cid)) && rowKey(r) === key(t))
       if (row && sharesDoor(row, o)) merge(out, fromRow({ ...row, rank: null }, 'duplicate-profile', loc, s.keyword, o, stamp(ctx, 'get_serp_results', s.keyword)))
     }
   }
@@ -183,15 +196,19 @@ function brandCands(ctx: CollectContext, rules: Rules, s: SerpSet, out: Map<stri
   for (const t of packTitles(s).filter(rules.similar)) merge(out, blank(t, 'different-business', loc.id, source, 'Google Maps'))
 }
 
+// Whole words only: "1 main st" is not inside "21 main st".
+const hasStreet = (text: string, st: string): boolean => ` ${text} `.includes(` ${st} `)
+
 function closedCands(ctx: CollectContext, rules: Rules, s: SerpSet, out: Map<string, Cand>): void {
   const loc = locOf(ctx, s.locationId)
   if (!loc?.address) return
   const [st, suite] = [streetKey(loc.address), suiteOf(loc.address)]
+  if (!st) return
   const mine = s.items.find(i => i.type === 'organic' && i.domain && rules.isOwnHost(i.domain))?.organicRank ?? null
   for (const i of s.items.filter(x => x.type === 'organic' && x.title)) {
     const text = `${i.title ?? ''} ${i.description ?? ''}`
     const there = suiteOf(text)
-    if (!saysClosed(i.title ?? '', i.description ?? '') || !normAddr(text).includes(st) || (suite && there && there !== suite)) continue
+    if (!saysClosed(i.title ?? '', i.description ?? '') || !hasStreet(normAddr(text), st) || (suite && there && there !== suite)) continue
     const name = cleanName(i.title ?? '')
     if (!name || rules.isOwn(name)) continue
     const ranked = validRank(i.organicRank) ? [{ search: s.keyword, surface: 'google' as const, theirPosition: i.organicRank, yourPosition: validRank(mine) ? mine : null }] : []
@@ -232,13 +249,19 @@ export function buildOtherNames(d: Discovery, ctx: CollectContext, inputs: Other
   d.serps.filter(s => s.kind === 'address').forEach(s => closedCands(ctx, rules, s, found))
   aiCands(ctx, rules, inputs.aiAnswers ?? [], found)
   domainCands(ctx, rules, inputs.referringDomains ?? [], found)
+  const hidden = found.size - MAX_ITEMS
   const packs = d.serps.filter(s => s.kind === 'city')
   const items: Item[] = [...found.values()].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name)).slice(0, MAX_ITEMS).map(c => ({
     id: slug(c.name), name: c.name, kind: c.kind, locationId: c.locationId, surfaces: c.surfaces, address: c.address, phone: c.phone, reviews: c.reviews,
     listedAsClosed: c.closed, rankings: c.rankings.slice(0, 6), aiNamedBy: c.ai.slice(0, 4), ownership: 'unconfirmed', source: c.source,
     mapPackSearches: packs.filter(s => packTitles(s).some(t => key(t) === key(c.name))).map(s => s.keyword).slice(0, 6),
   }))
-  const checked = OtherNames.safeParse({ status: 'ok', brandSearch: `${ctx.company.name} ${ctx.locations[0]?.city ?? ''}`.trim().toLowerCase(), items })
+  const notes = [
+    ...(inputs.notes ?? []),
+    ...(inputs.referringDomains === null ? ['the backlink check did not return its list of referring domains, so no lookalike domain was searched for'] : []),
+    ...(hidden > 0 ? [`${hidden} more possible ${hidden === 1 ? 'name was' : 'names were'} found and not shown`] : []),
+  ].slice(0, 6)
+  const checked = OtherNames.safeParse({ status: 'ok', brandSearch: `${ctx.company.name} ${ctx.locations[0]?.city ?? ''}`.trim().toLowerCase(), items, ...(notes.length ? { notes } : {}) })
   return checked.success ? checked.data : unavailable(`the other-names result failed the report schema: ${checked.error.issues[0]?.message ?? 'unknown'}`)
 }
 
@@ -279,6 +302,8 @@ async function fetchSerpChunk(ctx: CollectContext, metas: SerpMeta[], failures: 
 
 async function fetchProfiles(ctx: CollectContext, doors: DoorSerp[], serps: SerpSet[], failures: string[]): Promise<LocalRow[]> {
   const out: LocalRow[] = []
+  const skipped = lookupCandidates(ctx, doors, serps).length - MAX_LOOKUPS
+  if (skipped > 0) failures.push(`${skipped} phone-search ${skipped === 1 ? 'listing was' : 'listings were'} not looked up`)
   for (const { loc, title } of lookupTitles(ctx, doors, serps)) {
     const res = await attempt(`profile "${title}"`, failures, () => ctx.session.callStructured('get_business_profile', { businessName: title, near: { latitude: loc.latitude, longitude: loc.longitude, radiusKm: 2 } }))
     const row = res ? parseProfile(res.structured) : null
@@ -295,5 +320,5 @@ export async function collectOtherNames(ctx: CollectContext, inputs: OtherNamesI
   for (let i = 0; i < metas.length; i += MAX_QUERIES_PER_CALL) serps.push(...await fetchSerpChunk(ctx, metas.slice(i, i + MAX_QUERIES_PER_CALL), failures))
   if (!doors.length && !serps.length) return unavailable(`no search discovery succeeded: ${failures[0] ?? 'nothing to search'}`)
   const profiles = await fetchProfiles(ctx, doors, serps, failures)
-  return buildOtherNames({ doors, serps: [...serps, ...(inputs.citySerps ?? [])], profiles }, ctx, inputs)
+  return buildOtherNames({ doors, serps: [...serps, ...(inputs.citySerps ?? [])], profiles }, ctx, { ...inputs, notes: [...(inputs.notes ?? []), ...failures] })
 }

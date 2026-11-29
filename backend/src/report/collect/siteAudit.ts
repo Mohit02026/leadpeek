@@ -73,15 +73,38 @@ function verdict(st: AuditStatus, rows: AuditPageRow[], total: number): string |
 
 interface Ref { id: string; url: string; date: string | null }
 
+type Tried<T> = { ok: true; value: T } | { ok: false; why: string }
+
+// The audit reads are free, so a read that throws or comes back in a shape we cannot use is asked once more (callFresh, so the
+// run's memory of the first answer is not replayed). Never a paid call.
+async function tryRead<T>(ctx: AuditContext, name: string, args: Record<string, unknown>, parse: (r: OpenSeoResult) => T | null): Promise<Tried<T>> {
+  let last = 'the answer could not be read'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const got = parse(await (attempt === 0 ? ctx.session.callStructured(name, args) : ctx.session.callFresh(name, args)))
+      if (got !== null) return { ok: true, value: got }
+    } catch (e) { last = why(e) }
+  }
+  return { ok: false, why: last }
+}
+
+// The page list says nothing when it is empty although the audit reports many pages: that is a read problem, not a failed crawl.
+const emptyList = (st: AuditStatus, pages: { rows: AuditPageRow[]; total: number }): boolean => pages.rows.length === 0 && Math.max(pages.total, st.crawled ?? 0) >= MIN_AUDIT_PAGES
+
 async function read(ctx: AuditContext, ref: Ref, reused: boolean, polled: AuditStatus | null): Promise<AuditResult> {
-  const st = polled ?? parseAuditStatus(await ctx.session.callStructured('get_audit_status', { auditId: ref.id }))
-  if (!st) return failure('unavailable', 'the audit status could not be read', reused, ref.id)
-  const pages = parseAuditPages(await ctx.session.callStructured('get_audit_pages', { auditId: ref.id, limit: PAGE_ROWS }))
-  if (!pages) return failure('unavailable', 'the audit pages could not be read', reused, ref.id)
+  const stRead = polled ? { ok: true as const, value: polled } : await tryRead(ctx, 'get_audit_status', { auditId: ref.id }, parseAuditStatus)
+  if (!stRead.ok) return failure('unavailable', `the audit status could not be read (${stRead.why})`, reused, ref.id)
+  const st = stRead.value
+  const pagesRead = await tryRead(ctx, 'get_audit_pages', { auditId: ref.id, limit: PAGE_ROWS }, parseAuditPages)
+  if (!pagesRead.ok) return failure('unavailable', `the audit pages could not be read (${pagesRead.why})`, reused, ref.id)
+  const pages = pagesRead.value
+  if (emptyList(st, pages)) return failure('unavailable', `its page list came back empty although it read ${Math.max(pages.total, st.crawled ?? 0)} pages`, reused, ref.id)
   const bad = verdict(st, pages.rows, Math.max(pages.total, st.crawled ?? 0))
   if (bad) return failure('failed', bad, reused, ref.id)
-  const issuesReply = await ctx.session.callStructured('get_audit_issues', { auditId: ref.id, limit: PAGE_ROWS })
-  return build(ctx, ref, st, pages, parseIssueCounts(issuesReply), reused, parseIssueTypes(issuesReply))
+  const issuesReply = await tryRead(ctx, 'get_audit_issues', { auditId: ref.id, limit: PAGE_ROWS }, r => r)
+  // Issues are extra detail: the audit is still used when they cannot be read.
+  const issues = issuesReply.ok ? issuesReply.value : { text: '', structured: null }
+  return build(ctx, ref, st, pages, parseIssueCounts(issues), reused, parseIssueTypes(issues))
 }
 
 function build(ctx: AuditContext, ref: Ref, st: AuditStatus, pages: { rows: AuditPageRow[]; total: number }, counts: ReturnType<typeof parseIssueCounts>, reused: boolean, types: ReturnType<typeof parseIssueTypes> = null): AuditResult {
@@ -97,12 +120,24 @@ function build(ctx: AuditContext, ref: Ref, st: AuditStatus, pages: { rows: Audi
   return { state: 'ok', evidence, rowsRead: pages.rows.length }
 }
 
+// One poll; a dropped or unreadable answer is asked again once before the audit is given up on.
+async function pollOnce(ctx: AuditContext, id: string, wait: () => Promise<void>): Promise<AuditStatus | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const st = parseAuditStatus(await ctx.session.callFresh('get_audit_status', { auditId: id }))
+      if (st) return st
+    } catch { /* retried once below */ }
+    if (attempt === 0) await wait()
+  }
+  return null
+}
+
 async function poll(ctx: AuditContext, o: AuditOptions, id: string): Promise<AuditStatus | string> {
   const sleep = o.sleep ?? realSleep
   const waits = pollWaits(o.pollLimitMs ?? POLL_LIMIT_MS)
   for (const wait of waits) {
     await sleep(wait)
-    const st = parseAuditStatus(await ctx.session.callFresh('get_audit_status', { auditId: id }))
+    const st = await pollOnce(ctx, id, () => sleep(5_000))
     if (!st) return 'the audit status could not be read'
     if (st.state === 'completed' || st.state === 'failed' || st.state.startsWith('cancel')) return st
   }
@@ -128,6 +163,17 @@ function none(list: ListedAudit[], mine: ListedAudit[], o: AuditOptions): string
   return `no completed audit of ${MIN_AUDIT_PAGES} or more pages from the last ${o.maxAgeDays} days exists${thin ? ` (${thin} thinner audit${thin === 1 ? '' : 's'} not reusable)` : ''}.${newest} A new audit is not allowed for this run.`
 }
 
+// An audit of this site started today or yesterday that has not finished: waiting for it costs nothing, a second one costs money.
+function inFlight(list: ListedAudit[], domain: string, runDate: string): ListedAudit | undefined {
+  return list.find(a => sameSite(a, domain) && ['running', 'queued', 'pending'].includes(a.status) && a.date !== null && ageDays(a.date, runDate) <= 1)
+}
+
+async function waitFor(ctx: AuditContext, o: AuditOptions, a: ListedAudit): Promise<AuditResult> {
+  const st = await poll(ctx, o, a.id)
+  if (typeof st === 'string') return failure('unavailable', `the audit ${a.id} started on ${a.date} is still running (${st}); no new audit was started so as not to pay twice`, true, a.id)
+  return read(ctx, { id: a.id, url: a.url, date: st.finishedOn ?? a.date }, true, st)
+}
+
 export async function collectSiteAudit(ctx: AuditContext, o: AuditOptions): Promise<AuditResult> {
   try {
     const list = parseAuditList(await ctx.session.callStructured('list_site_audits', {}))
@@ -139,7 +185,15 @@ export async function collectSiteAudit(ctx: AuditContext, o: AuditOptions): Prom
     if (newest && ageDays(newest.date ?? o.runDate, o.runDate) <= o.maxAgeDays) {
       const got = await read(ctx, { id: newest.id, url: newest.url, date: newest.date }, true, null)
       if (got.state === 'ok') return got
+      // An audit that exists but could not be read is not a reason to buy another: the read may work next time.
+      if (got.state === 'unavailable') return { ...got, reason: `the audit ${newest.id} from ${newest.date} could not be read (${got.reason}); no new audit was started so as not to pay twice` }
       skipped = ` The audit ${newest.id} from ${newest.date} could not be reused (${got.reason}).`
+    }
+    const pending = inFlight(list, ctx.company.domain, o.runDate)
+    if (pending) {
+      const got = await waitFor(ctx, o, pending)
+      if (got.state !== 'failed') return got
+      skipped += ` The audit ${pending.id} ended without reading the site (${got.reason}).`
     }
     if (!o.allowNew) return failure('not-run', skipped ? `${skipped.trim()} A new audit is not allowed for this run.` : none(list.filter(a => sameSite(a, ctx.company.domain)), mine, o), false)
     const fresh = await runNew(ctx, o)

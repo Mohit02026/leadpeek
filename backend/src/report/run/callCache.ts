@@ -1,4 +1,5 @@
 import type { OpenSeoResult } from '../../services/openseo'
+import { overviewWorthKeeping } from '../collect/backlinks'
 
 // A store of OpenSEO responses kept between runs, so a repeat call for the same data is not bought again.
 // The run session asks it before a live call and writes to it after a successful one. A store never throws:
@@ -24,7 +25,8 @@ const rows = (v: unknown): Obj[] | null => (Array.isArray(v) ? v.map(x => obj(x)
 
 // A kept answer is served again for days, so only a complete, usable one is kept: an empty, unfinished or partly failed answer
 // is bought again on the next run, because asking again may give a better one (a retry that returned the same empty answer for
-// three days would be no retry). Unknown shapes are not kept.
+// three days would be no retry). A grid with an errored point, an answer with no text and an overview the report cannot read are
+// partly failed answers too. Unknown shapes are not kept.
 export function worthKeeping(tool: string, result: OpenSeoResult): boolean {
   const s = obj(result.structured)
   if (!s) return false
@@ -32,10 +34,10 @@ export function worthKeeping(tool: string, result: OpenSeoResult): boolean {
     case 'get_business_profile': return obj(s.profile) !== null
     case 'get_keyword_metrics': return (rows(s.keywords)?.length ?? 0) > 0
     case 'get_serp_results': { const r = rows(s.results); return !!r && r.length > 0 && r.every(x => x.ok !== false) }
-    case 'get_local_rank_grid': return s.status !== 'processing' && Array.isArray(s.grid) && s.grid.length === 25
-    case 'explore_prompt': { const r = rows(s.results); return !!r && r.length > 0 && r.every(x => x.status === 'success') }
+    case 'get_local_rank_grid': return s.status !== 'processing' && Array.isArray(s.grid) && s.grid.length === 25 && s.grid.every(p => obj(p)?.error !== true)
+    case 'explore_prompt': { const r = rows(s.results); return !!r && r.length > 0 && r.every(x => x.status === 'success' && typeof x.text === 'string' && x.text.trim() !== '') }
     case 'get_local_serp_results': return s.error === undefined && s.ok !== false && Object.keys(s).length > 0
-    case 'get_backlinks_overview': return Object.keys(s).length > 0
+    case 'get_backlinks_overview': return overviewWorthKeeping(s)
     default: return false
   }
 }

@@ -6,6 +6,8 @@ import type { TreatmentPlan } from '../collect/treatments'
 import type { ActorRunner } from '../collect/website/apify'
 import { fallbackNarrative } from '../narrative/fallback'
 import { writeNarrative } from '../narrative/stage'
+import type { NarrativeTrailEntry } from '../narrative/stage'
+import type { ReportBody } from '../narrative/corpus'
 import { validateNarrative, vocabMode, vocabWarnings } from '../narrative/validate'
 import type { ReportData } from '../types'
 import { isOk } from '../types'
@@ -19,11 +21,13 @@ import type { Env } from './collect'
 import { companyHost } from './config'
 import type { RunConfig } from './config'
 import { readAudit, readServices, readWebsite, renderFiles, write, writeNarrativeRecord, writePartial } from './output'
+import type { Rendered } from './output'
 import type { MapsRunner } from './mapsLookup'
 import { readManifest, writeManifest } from './runStore'
-import { Notes, makeRunner, reasonOf } from './runner'
+import { Notes, makeRunner, reasonOf, sectionOf } from './runner'
 import type { Runner } from './runner'
 import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments, siteMismatchNote } from './setup'
+import type { Identified } from './setup'
 import type { Located } from './setup'
 import type { RunOptions, RunOutcome } from './types'
 import { gone } from './types'
@@ -98,15 +102,34 @@ async function auditStage(env: Env, run: Runner, runDate: string): Promise<Audit
   run.emit('siteAudit', 'running')
   const result = await stage.siteAudit(env, runDate)
   run.emit('siteAudit', result.state === 'ok' ? 'done' : 'unavailable', result.state === 'ok' ? `${result.evidence.pages} pages, ${result.evidence.reused ? 'reused' : 'new'}` : result.reason)
-  write(env.o.runDir, 'audit.json', result)
+  // The audit may have been paid for: a failed write of the scratch copy must not lose its result.
+  try { write(env.o.runDir, 'audit.json', result) } catch { /* the folder is a scratch copy */ }
   return result
 }
 
+// The audit and the crawl each fail alone: a paid audit that was started is not lost because the crawl broke, and a broken
+// saved file or a failed write in one never takes the other stages' answers with it.
+async function auditOrNull(env: Env, run: Runner, runDate: string): Promise<AuditResult | null> {
+  try { return await auditStage(env, run, runDate) } catch (e) {
+    run.emit('siteAudit', 'unavailable', reasonOf(e))
+    env.notes.add(9, `OpenSEO audit evidence is not available: ${plainReason(e, 160)}`)
+    return null
+  }
+}
+
+async function crawlOrGone(env: Env, run: Runner, audit: AuditResult | null): Promise<ReportData['website']> {
+  try { return await crawlSite(env, run, audit) } catch (e) {
+    const reason = reasonOf(e)
+    run.emit('website', 'unavailable', reason)
+    return gone(reason) as ReportData['website']
+  }
+}
+
 async function websiteStage(env: Env, run: Runner, runDate: string): Promise<ReportData['website']> {
-  const audit = await auditStage(env, run, runDate)
-  const section = await crawlSite(env, run, audit)
+  const audit = await auditOrNull(env, run, runDate)
+  const section = await crawlOrGone(env, run, audit)
   const crawl = isOk(section) ? { status: 'ok' as const, pagesFetched: section.sitemap.pagesFetched, urlsInSitemap: section.sitemap.urlsInSitemap } : null
-  auditNotes(audit, crawl, runDate).forEach(t => env.notes.add(9, t))
+  try { auditNotes(audit, crawl, runDate).forEach(t => env.notes.add(9, t)) } catch { /* the audit notes are extra; the section stands without them */ }
   return section
 }
 
@@ -142,7 +165,7 @@ async function collectAll(env: Env, run: Runner, runDate: string): Promise<Secti
     run.section('profiles', () => stage.profiles(env)),
   ])
   run.emit('backlinks', 'running')
-  const backlinks = stage.backlinks(env, fetched, otherNames as ReportData['otherNames'])
+  const backlinks = sectionOf(() => stage.backlinks(env, fetched, otherNames as ReportData['otherNames']))
   run.emit('backlinks', isOk(backlinks) ? 'done' : 'unavailable', isOk(backlinks) ? '' : backlinks.reason)
   return { standing, grids, otherNames, profiles, backlinks, volumes, aiCheck, website } as Sections
 }
@@ -155,31 +178,69 @@ function narrativeOptions(o: RunOptions): JsonOptions {
   return { mode: 'handoff', cacheDir: path.join(o.runDir, 'narrative-cache'), handoffDir: path.join(o.runDir, 'narrative-handoff'), ...o.narrative }
 }
 
+// Assembly is code over data already collected, so a throw here is a bug, not a data problem; it must come back as a reason, not a crash.
+export function assembleSafely(env: Env, sections: Sections, runDate: string): { body: ReportBody } | { reason: string } {
+  try {
+    const { session, notes, located } = env
+    const caveats = buildCaveats(sections, located.meta, notes, session)
+    return { body: assembleBody(buildMeta(env.config, located.meta, runDate, sections, caveats), sections).body }
+  } catch (e) { return { reason: `the report could not be assembled (${plainReason(e, 200)})` } }
+}
+
+function probeIssues(body: ReportBody): string[] | null {
+  try {
+    const probe = validateData({ ...body, narrative: fallbackNarrative(body) })
+    return probe.ok ? null : probe.issues
+  } catch (e) { return [`the template wording could not be built (${plainReason(e, 160)})`] }
+}
+
+interface Narrated { narrative: ReportData['narrative']; trail: NarrativeTrailEntry[]; unresolved?: Array<{ slot: string; reason: string }> }
+
+// Only HandoffPending and CacheMissError leave this function; any other failure of the narrative step leaves the report on its fixed template wording.
+async function narrate(env: Env, body: ReportBody): Promise<Narrated> {
+  if (templateOnly(env.o)) return { narrative: fallbackNarrative(body), trail: [{ attempt: 0, kind: 'fallback', slot: '*', message: 'template text only, no model call' }] }
+  try {
+    const r = await writeNarrative(body, { json: narrativeOptions(env.o) })
+    return { narrative: r.narrative, trail: r.narrativeTrail, unresolved: r.unresolved }
+  } catch (e) {
+    if (e instanceof HandoffPending || e instanceof CacheMissError) throw e
+    return { narrative: fallbackNarrative(body), trail: [{ attempt: 0, kind: 'fallback', slot: '*', message: `the narrative step failed (${plainReason(e, 160)}), every slot is template text` }] }
+  }
+}
+
+// The record is a diagnostic file; failing to write it must not fail a report whose text is fine.
+function recordNarrative(o: RunOptions, body: ReportBody, done: Narrated): void {
+  try { writeNarrativeRecord(o.runDir, validateNarrative(body, done.narrative), done.trail, vocabMode() === 'warn' ? vocabWarnings(body, done.narrative) : []) } catch { /* diagnostic only */ }
+}
+
 async function finish(env: Env, run: Runner, sections: Sections, runDate: string): Promise<RunOutcome> {
-  const { session, o, notes, located } = env
-  const caveats = buildCaveats(sections, located.meta, notes, session)
+  const { session, o, notes } = env
   run.emit('derive', 'running')
-  const { body } = assembleBody(buildMeta(env.config, located.meta, runDate, sections, caveats), sections)
-  const probe = validateData({ ...body, narrative: fallbackNarrative(body) })
-  if (!probe.ok) { run.emit('derive', 'unavailable', 'the assembled data failed its checks'); return invalid(env, probe.issues) }
+  const made = assembleSafely(env, sections, runDate)
+  if ('reason' in made) return unassembled(env, run, sections, made.reason)
+  const { body } = made
+  const issues = probeIssues(body)
+  if (issues) { run.emit('derive', 'unavailable', 'the assembled data failed its checks'); return invalid(env, issues) }
   run.emit('derive', 'done', `${body.findings.length} findings`)
   run.emit('narrative', 'running')
-  if (templateOnly(o)) {
-    const narrative = fallbackNarrative(body)
-    writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), [{ attempt: 0, kind: 'fallback', slot: '*', message: 'template text only, no model call' }], vocabMode() === 'warn' ? vocabWarnings(body, narrative) : [])
-    run.emit('narrative', 'done', 'template text only, no model call')
-    return await render(env, run, { ...body, narrative })
-  }
-  try {
-    const { narrative, narrativeTrail } = await writeNarrative(body, { json: narrativeOptions(o) })
-    writeNarrativeRecord(o.runDir, validateNarrative(body, narrative), narrativeTrail, vocabMode() === 'warn' ? vocabWarnings(body, narrative) : [])
-    run.emit('narrative', 'done', narrativeTrail[narrativeTrail.length - 1]?.message ?? '')
-    return await render(env, run, { ...body, narrative })
-  } catch (e) {
+  let done: Narrated
+  try { done = await narrate(env, body) } catch (e) {
     if (e instanceof HandoffPending) return pending(env, run, body, e)
     if (e instanceof CacheMissError) return { status: 'failed', runDir: o.runDir, reason: `narrative: ${e.message}`, calls: session.calls(), warnings: notes.warnings }
-    throw e
+    return failedAt(o, notes, `narrative: ${plainReason(e, 300)}`)
   }
+  recordNarrative(o, body, done)
+  // Text that still fails the writer's checks after repair and template is delivered, but the run says so.
+  for (const i of done.unresolved ?? []) notes.log(`narrative: ${i.slot} still fails its wording check: ${i.reason}`)
+  run.emit('narrative', 'done', done.trail[done.trail.length - 1]?.message ?? '')
+  return render(env, run, { ...body, narrative: done.narrative })
+}
+
+// What was collected is kept in the run folder; the failed outcome names why there is no report.
+function unassembled(env: Env, run: Runner, sections: Sections, reason: string): RunOutcome {
+  run.emit('derive', 'unavailable', reason)
+  try { write(env.o.runDir, 'data.measured.json', sections) } catch { /* the folder is a scratch copy */ }
+  return failedAt(env.o, env.notes, reason)
 }
 
 function invalid(env: Env, issues: string[]): RunOutcome {
@@ -194,16 +255,38 @@ function pending(env: Env, run: Runner, body: Parameters<typeof writePartial>[1]
   return { status: 'narrative-pending', runDir: env.o.runDir, requestPath: e.requestPath, responsePath: e.responsePath, calls: env.session.calls(), warnings: env.notes.warnings }
 }
 
+function checkedData(full: unknown): ReturnType<typeof validateData> {
+  try { return validateData(full) } catch (e) { return { ok: false, issues: [`the data could not be checked (${plainReason(e, 160)})`] } }
+}
+
 async function render(env: Env, run: Runner, full: unknown): Promise<RunOutcome> {
   const { session, o, notes } = env
-  const checked = validateData(full)
+  const checked = checkedData(full)
   if (!checked.ok) return invalid(env, checked.issues)
-  write(o.runDir, 'data.json', checked.data)
+  try { write(o.runDir, 'data.json', checked.data) } catch (e) { notes.log(`data.json was not written (${plainReason(e, 120)})`) }
   if (o.skipRender) { run.emit('render', 'skipped', 'skipRender'); return { status: 'complete', data: checked.data, html: '', pdf: Buffer.alloc(0), runDir: o.runDir, calls: session.calls(), warnings: notes.warnings, issues: [] } }
+  return renderStage(env, run, checked.data)
+}
+
+// Rules for the drawn report. The renderer or Chrome failing, or a page count other than 13, is a failed run: the files
+// that were written stay in the run folder for inspection, but a wrong report is never returned as complete.
+// Text that overflows a page is a layout finding on a correct page count: the run stays complete and lists it in `issues`.
+export async function renderStage(env: Env, run: Runner, data: ReportData, renderer: (d: ReportData, dir: string) => Promise<Rendered> = renderFiles): Promise<RunOutcome> {
+  const { session, o, notes } = env
   run.emit('render', 'running')
-  const out = await renderFiles(checked.data, o.runDir)
+  let out: Rendered
+  try { out = await renderer(data, o.runDir) } catch (e) {
+    const reason = `render: ${plainReason(e, 300)}`
+    run.emit('render', 'unavailable', reason)
+    return failedAt(o, notes, reason)
+  }
+  if (out.pageProblems.length) {
+    const reason = `render: ${out.pageProblems.join('; ')}`
+    run.emit('render', 'unavailable', reason)
+    return failedAt(o, notes, reason)
+  }
   run.emit('render', out.problems.length ? 'unavailable' : 'done', out.problems[0] ?? `${out.pdfPages} pages`)
-  return { status: 'complete', data: checked.data, html: out.html, pdf: out.pdf, runDir: o.runDir, calls: session.calls(), warnings: notes.warnings, issues: out.problems }
+  return { status: 'complete', data, html: out.html, pdf: out.pdf, runDir: o.runDir, calls: session.calls(), warnings: notes.warnings, issues: out.problems }
 }
 
 const failedAt = (o: RunOptions, notes: Notes, reason: string): RunOutcome => ({ status: 'failed', runDir: o.runDir, reason, calls: o.session.calls(), warnings: notes.warnings })
@@ -216,6 +299,13 @@ function reuseNote(env: Env): void {
   env.notes.add(13, `${times.length} of the answers behind this report were reused from stored results fetched ${span}. The rest were fetched while this report ran.`)
 }
 
+// Reads the site for the company's name and place. A throw is a failed run with a reason, before anything was bought.
+async function identify(given: RunConfig, o: RunOptions, wrapRun: ((r: ActorRunner) => ActorRunner) | undefined): Promise<Identified> {
+  try { return await identifyCompany(given, { get: o.get, ...(wrapRun ? { wrapRun } : {}) }) } catch (e) {
+    return { config: given, caveat: null, failure: `the company could not be identified (${plainReason(e, 200)})` }
+  }
+}
+
 export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOutcome> {
   fs.mkdirSync(o.runDir, { recursive: true })
   const { runDate } = manifestFor(o)
@@ -225,7 +315,7 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   const kept = o.apifyCache ? guarded(o.apifyCache) : undefined
   const wrapRun = kept ? (r: ActorRunner): ActorRunner => cachedActorRunner(r, kept, keptHook(o.session)) : undefined
   const wrapMaps = kept ? (r: MapsRunner): MapsRunner => cachedMapsRunner(r, kept, keptHook(o.session)) : undefined
-  const identified = await identifyCompany(given, { get: o.get, ...(wrapRun ? { wrapRun } : {}) })
+  const identified = await identify(given, o, wrapRun)
   if (identified.failure) { run.emit('locations', 'unavailable', identified.failure); return failedAt(o, notes, identified.failure) }
   if (identified.caveat) notes.add(13, identified.caveat)
   let located: Located

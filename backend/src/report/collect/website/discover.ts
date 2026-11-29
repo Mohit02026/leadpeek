@@ -16,7 +16,7 @@ const FILE = /\.(?:pdf|jpe?g|png|gif|webp|svg|ico|zip|docx?|xlsx?|pptx?|mp[34]|m
 const DEFAULT_SITEMAPS = ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml', '/sitemap-index.xml']
 
 export type Discovery =
-  | { ok: true; robots: RobotsRules; urls: string[]; totalFound: number; skippedByRobots: number; delayMs: number; sitemaps: string[] }
+  | { ok: true; robots: RobotsRules; urls: string[]; totalFound: number; skippedByRobots: number; delayMs: number; sitemaps: string[]; sitemapsFailed: string[]; sitemapsSkipped: number; truncatedSitemaps: string[] }
   | { ok: false; reason: string }
 
 const bare = (h: string): string => h.replace(/^www\./, '').toLowerCase()
@@ -39,12 +39,13 @@ async function readRobots(r: Extract<Reachable, { ok: true }>, get: Getter): Pro
   return robotsFrom(r.host, res)
 }
 
-function xmlFetcher(get: Getter, delayMs: number): (url: string) => Promise<string | null> {
+function xmlFetcher(get: Getter, delayMs: number, truncated: string[]): (url: string) => Promise<string | null> {
   let first = true
   return async url => {
     if (!first) await sleepFor(delayMs)
     first = false
     const res = await get(url, { maxBytes: 5_000_000, accept: 'application/xml,text/xml,*/*;q=0.5' })
+    if (res.truncated) truncated.push(url)
     const text = res.failure || res.httpStatus !== 200 ? '' : bodyText(res)
     return /<(?:urlset|sitemapindex)\b/i.test(text) ? text : null
   }
@@ -71,7 +72,8 @@ export async function discover(siteUrl: string, get: Getter, cap = DEFAULT_CAP, 
   if (typeof robots === 'string') return { ok: false, reason: robots }
   const site = new URL(reached.origin)
   const delayMs = robots.crawlDelaySec !== null ? Math.round(robots.crawlDelaySec * 1000) : DEFAULT_DELAY_MS
-  const fetchXml = xmlFetcher(get, delayMs)
+  const truncatedSitemaps: string[] = []
+  const fetchXml = xmlFetcher(get, delayMs, truncatedSitemaps)
   const declared = robots.sitemaps.filter(s => { try { return bare(new URL(s).hostname) === bare(site.hostname) } catch { return false } })
   const roots = declared.length ? [declared] : DEFAULT_SITEMAPS.map(p => [site.origin + p])
   for (const group of roots) {
@@ -80,7 +82,7 @@ export async function discover(siteUrl: string, get: Getter, cap = DEFAULT_CAP, 
     if (!all.length) continue
     const allowed = all.filter(u => robotsAllows(robots, new URL(u).pathname + new URL(u).search))
     const ordered = [...allowed.filter(isRoot), ...allowed.filter(u => !isRoot(u))].slice(0, cap)
-    return { ok: true, robots, urls: ordered, totalFound: all.length, skippedByRobots: all.length - allowed.length, delayMs, sitemaps: walk.sitemapsRead }
+    return { ok: true, robots, urls: ordered, totalFound: all.length, skippedByRobots: all.length - allowed.length, delayMs, sitemaps: walk.sitemapsRead, sitemapsFailed: walk.sitemapsFailed, sitemapsSkipped: walk.sitemapsSkipped, truncatedSitemaps }
   }
   return { ok: false, reason: `No sitemap with page URLs was found for ${site.hostname} (robots.txt Sitemap lines, then ${DEFAULT_SITEMAPS.join(', ')}).` }
 }

@@ -14,15 +14,17 @@ import { readJson } from '../report/run/output'
 import { selectProject } from '../report/run/project'
 import { runReport } from '../report/run/runReport'
 import { loadStored } from '../report/run/runStore'
-import { RunSession } from '../report/run/session'
+import { RunSession, RunStopped } from '../report/run/session'
 import type { Transport } from '../report/run/session'
 import type { Progress, RunOutcome } from '../report/run/types'
 import { isOk } from '../report/types'
 import type { ReportData } from '../report/types'
-import { OpenSeoError, openSeoSession } from './openseo'
+import { OpenSeoError, openSeoSession, resilientOpen } from './openseo'
 import { RequestError, StartRequest } from './seoRunConfig'
 import { makePdf } from './seoRunRender'
-import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, runIsBusy, writeProgress } from './seoRunStore'
+import type { PdfResult } from './seoRunRender'
+import { guardRun, startHeartbeat } from './seoRunGuard'
+import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, runIsBusy, touchRun, writeProgress } from './seoRunStore'
 import { pgCallCache } from './callCacheStore'
 
 // Railway runs this service with NODE_ENV=development, so the server is recognised by its Railway variable too.
@@ -34,10 +36,21 @@ const onServer = (): boolean => process.env.NODE_ENV === 'production' || Boolean
 // folder on disk is a scratch copy of the raw responses.
 
 const RUN_TIMEOUT_MS = 40 * 60_000
+// After the time limit the run is told to stop; this is how long it gets to write its own ending before its row is failed for it.
+const STOP_GRACE_MS = 2 * 60_000
+// A stage can be silent for minutes (the paid audit is polled for up to 5); the row must not look dead meanwhile.
+const HEARTBEAT_MS = 60_000
+const TIMEOUT_MESSAGE = 'The run took too long and was stopped.'
 const SECTIONS = ['standing', 'grids', 'otherNames', 'profiles', 'backlinks', 'volumes', 'aiCheck', 'website'] as const
 
 const MAX_ACTIVE = Math.min(2, Math.max(1, Number.parseInt(process.env.SEO_RUN_CONCURRENCY ?? '1', 10) || 1))
 const active = new Set<string>()
+const working = new Set<string>()
+
+// Ids of the runs this process is working on right now; the stale-run sweep must leave them alone.
+export const workingRunIds = (): string[] => [...working]
+
+interface RunHandle { abort: AbortController; session: RunSession | null }
 
 export const runsRoot = (): string => process.env.SEO_RUN_DIR ?? path.join(os.tmpdir(), 'leadpeek-seo-runs')
 
@@ -53,15 +66,10 @@ function narrativeMode(replaying: boolean): PitchMode {
 }
 
 // One HTTP/2 connection for the run; the token stays inside openSeoSession and never reaches the run.
+// A dead session is replaced and a read that cannot have been charged is re-sent once (see resilientOpen).
 async function liveTransport(): Promise<{ transport: Transport; close: () => void }> {
-  let s = await openSeoSession()
-  const transport: Transport = async (tool, args) => {
-    try { return await s.callStructured(tool, args) } catch (e) {
-      if (e instanceof OpenSeoError && /unreachable|unreadable/.test(e.message)) { s.close(); s = await openSeoSession() }
-      throw e
-    }
-  }
-  return { transport, close: () => s.close() }
+  const conn = await resilientOpen(openSeoSession)
+  return { transport: (tool, args) => conn.call(tool, args), close: () => conn.close() }
 }
 
 function seedReplay(from: string, runDir: string): void {
@@ -109,24 +117,40 @@ function templateData(runDir: string): ReportData | null {
 
 const sectionsDown = (d: ReportData): boolean => SECTIONS.some(k => !isOk(d[k]))
 
+// The narrative record says when every slot fell back to the template wording; then the text is not the AI's, whatever the mode.
+function narrativeSource(runDir: string, mode: PitchMode): 'ai' | 'handoff' | 'template' {
+  let allTemplate = false
+  try {
+    const record = readJson(runDir, 'narrative-validation.json') as { trail?: Array<{ kind?: string; slot?: string | null }> } | null
+    allTemplate = record?.trail?.some(t => t.kind === 'fallback' && t.slot === '*') ?? false
+  } catch { allTemplate = false }
+  return allTemplate ? 'template' : mode === 'live' ? 'ai' : 'handoff'
+}
+
+// A PDF that does not have 13 pages is not delivered as the report's PDF: the row says why and the HTML can be printed instead.
+export function deliverable(pdf: PdfResult): PdfResult {
+  return pdf.status === 'ready' && pdf.note !== null ? { pdf: null, status: 'unavailable', note: pdf.note } : pdf
+}
+
 async function settle(id: string, outcome: RunOutcome, runDir: string, session: RunSession, mode: PitchMode, tracker: Tracker): Promise<void> {
   const calls = scrubbed(callLog(session.calls()))
   if (outcome.status === 'invalid') return failRun(id, `The collected data failed its checks (${outcome.issues.length} issues).`, calls, session.spent())
   if (outcome.status === 'failed') return failRun(id, oneLine(outcome.reason), calls, session.spent())
   const data = outcome.status === 'complete' ? outcome.data : templateData(runDir)
   if (!data) return failRun(id, 'The narrative could not be completed.', calls, session.spent())
-  const source = outcome.status === 'complete' ? (mode === 'live' ? 'ai' : 'handoff') : 'template'
+  const source = outcome.status === 'complete' ? narrativeSource(runDir, mode) : 'template'
   tracker.push({ stage: 'narrative', state: 'done', detail: source === 'template' ? 'template wording (no AI answer)' : 'written' }, session.spent())
   tracker.push({ stage: 'render', state: 'running', detail: '' }, session.spent())
-  const pdf = await makePdf(data)
-  tracker.push({ stage: 'render', state: pdf.status === 'ready' ? 'done' : 'unavailable', detail: pdf.status === 'ready' ? '13 pages' : 'PDF not available on this server' }, session.spent())
+  const made = await makePdf(data)
+  const pdf = deliverable(made)
+  tracker.push({ stage: 'render', state: pdf.status === 'ready' ? 'done' : 'unavailable', detail: pdf.status === 'ready' ? '13 pages' : (made.note ?? 'PDF not available on this server') }, session.spent())
   await tracker.flush()
   await finishRun(id, { status: sectionsDown(data) ? 'partial' : 'complete', data: scrubbed(data), pdf: pdf.pdf, pdfStatus: pdf.status, pdfNote: pdf.note, calls, used: session.spent(), narrativeSource: source, profileCategory: profileCategoriesOf(data)[0] ?? null })
 }
 
 interface Prepared { config: RunConfig; session: RunSession; cache: CallCache | undefined; close: () => void }
 
-async function prepare(config: RunConfig, maxCalls: number, runDir: string): Promise<Prepared> {
+async function prepare(config: RunConfig, maxCalls: number, runDir: string, signal: AbortSignal): Promise<Prepared> {
   const replay = replayDir()
   if (replay) seedReplay(replay, runDir)
   const effective = replay ? parseRunConfig(JSON.parse(fs.readFileSync(path.join(runDir, 'config.json'), 'utf8')) as unknown) : config
@@ -136,36 +160,52 @@ async function prepare(config: RunConfig, maxCalls: number, runDir: string): Pro
   const cap = replay ? Math.max(1, stored.filter(s => !s.record.local).length) : maxCalls
   // Answers kept from earlier runs are reused (nothing bought, not counted). Never in a replay: that run already answers from its own saved files.
   const cache = live && cacheEnabled() ? pgCallCache() : undefined
-  const session = new RunSession({ runDir, transport: live?.transport ?? null, projectId: null, maxCalls: cap, stored, ...(cache ? { cache } : {}) })
+  const session = new RunSession({ runDir, transport: live?.transport ?? null, projectId: null, maxCalls: cap, stored, signal, ...(cache ? { cache } : {}) })
   return { config: effective, session, cache, close: () => live?.close() }
 }
 
-async function execute(id: string, config: RunConfig, maxCalls: number): Promise<void> {
+// Never rejects: whatever happens ends in the run's row being finished or failed, with the calls it made.
+async function execute(id: string, config: RunConfig, maxCalls: number, handle: RunHandle): Promise<void> {
   const runDir = path.join(runsRoot(), id)
   const tracker = new Tracker(id)
   let prepared: Prepared | null = null
+  working.add(id)
+  const stopBeat = startHeartbeat(() => { void touchRun(id) }, HEARTBEAT_MS)
   try {
     fs.mkdirSync(runDir, { recursive: true })
-    prepared = await prepare(config, maxCalls, runDir)
+    prepared = await prepare(config, maxCalls, runDir, handle.abort.signal)
     const { session } = prepared
+    handle.session = session
     const mode = narrativeMode(replayDir() !== null)
     await selectProject(session)
     const outcome = await runReport(prepared.config, { session, runDir, skipRender: true, narrative: { mode }, ...(prepared.cache ? { apifyCache: prepared.cache } : {}), onProgress: p => tracker.push(p, session.spent()) })
     await tracker.flush()
+    // Past the time limit most sections came back unavailable only because the run was stopped; that is not a report.
+    if (handle.abort.signal.aborted) throw new RunStopped('the report')
+    await session.flushCache()
     await settle(id, outcome, runDir, session, mode, tracker)
   } catch (e) {
     await tracker.flush()
-    await failRun(id, failureMessage(e), scrubbed(callLog(prepared?.session.calls() ?? [])), prepared?.session.spent() ?? 0)
+    await prepared?.session.flushCache()
+    const message = handle.abort.signal.aborted ? TIMEOUT_MESSAGE : failureMessage(e)
+    await failRun(id, message, scrubbed(callLog(prepared?.session.calls() ?? [])), prepared?.session.spent() ?? 0)
   } finally {
-    prepared?.close()
+    stopBeat()
+    working.delete(id)
+    try { prepared?.close() } catch { /* the connection is already gone */ }
     if (onServer()) fs.rmSync(runDir, { recursive: true, force: true })
   }
 }
 
-function withTimeout(id: string, work: Promise<void>): Promise<void> {
-  let timer: NodeJS.Timeout | undefined
-  const limit = new Promise<void>(resolve => { timer = setTimeout(() => { void failRun(id, 'The run took too long and was stopped.', [], 0).then(resolve) }, RUN_TIMEOUT_MS) })
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer))
+// At the time limit the run is stopped through its session, so it cannot keep buying. Its row is failed by the run itself
+// (with the calls it made); only a run that ignores the stop is failed from here, still with the calls it made.
+function startGuarded(id: string, config: RunConfig, maxCalls: number, key: string): void {
+  const handle: RunHandle = { abort: new AbortController(), session: null }
+  const work = execute(id, config, maxCalls, handle)
+  const gaveUp = (): Promise<void> => failRun(id, TIMEOUT_MESSAGE, scrubbed(callLog(handle.session?.calls() ?? [])), handle.session?.spent() ?? 0)
+  void guardRun(work, handle.abort, gaveUp, { limitMs: RUN_TIMEOUT_MS, graceMs: STOP_GRACE_MS })
+  // The business stays locked until the run has really ended, so a run that is still going cannot be joined by a second one.
+  void work.catch(() => undefined).finally(() => active.delete(key))
 }
 
 function claim(key: string): void {
@@ -190,7 +230,7 @@ export async function startRun(user: string, body: unknown): Promise<Record<stri
   try {
     if (!(await consumeEstimate(est.id))) throw new RequestError('This estimate was already used. Run the estimate again', 410)
     const row = await insertRun({ domain, targetUrl: config.company.url, businessType: est.business_type, businessName: config.company.name, city: config.locations[0]?.city ?? null, leadId: est.lead_id, config, maxCalls: est.max_calls, estimateId: est.id })
-    void withTimeout(row.id as string, execute(row.id as string, config, est.max_calls)).finally(() => active.delete(key))
+    startGuarded(row.id as string, config, est.max_calls, key)
     return row
   } catch (e) {
     active.delete(key)

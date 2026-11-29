@@ -180,7 +180,7 @@ async function stageChecks(g: Golden): Promise<void> {
   record('e: a wrong list key replaces the whole list from the template', r4.narrative.grids.captions.map(c => c.locationId).join() === 'houston,colleyville,mckinney')
   const down = fake([new Error('boom')])
   const r5 = await writeNarrative(g.body, live(down.transport))
-  record('e: an API failure gives a full template narrative after 2 calls', down.calls.length === 2 && JSON.stringify(r5.narrative) === JSON.stringify(fb), trailKinds(r5))
+  record('e: an API failure gives a full template narrative after 1 call (nothing to repair, so no second paid call)', down.calls.length === 1 && JSON.stringify(r5.narrative) === JSON.stringify(fb), trailKinds(r5))
   const junk = fake(['not json at all', 'still not json'])
   const r6 = await writeNarrative(g.body, live(junk.transport))
   record('e: unparseable replies give a full template narrative', schemaFor(r6.narrative) && validateNarrative(g.body, r6.narrative).length === 0)

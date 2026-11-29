@@ -28,6 +28,12 @@ export interface Runner {
   section<T extends { status: string }>(stage: StageName, fn: () => Promise<T | Unavailable>): Promise<T | Unavailable>
 }
 
+// A step that is not a stage of its own (it builds a section from answers already collected). A throw there must cost that
+// section only, never the answers the other stages paid for.
+export function sectionOf<T extends { status: string }>(fn: () => T | Unavailable): T | Unavailable {
+  try { return fn() } catch (e) { return gone(reasonOf(e)) }
+}
+
 export function makeRunner(onProgress?: (p: Progress) => void): Runner {
   const emit = (stage: StageName, state: StageState, detail = ''): void => onProgress?.({ stage, state, detail })
   return {

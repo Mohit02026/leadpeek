@@ -17,8 +17,11 @@ export const STAGE = 'report-narrative'
 
 export type TrailKind = 'call' | 'issues' | 'fallback' | 'accepted'
 export interface NarrativeTrailEntry { attempt: number; kind: TrailKind; slot: string | null; message: string }
-export interface NarrativeResult { narrative: Narrative; narrativeTrail: NarrativeTrailEntry[] }
-export interface NarrativeOptions { json?: JsonOptions }
+// unresolved: issues the validator still finds in the returned narrative (template text included). The text is returned anyway so the
+// run completes; the caller decides whether to warn about it.
+export interface NarrativeResult { narrative: Narrative; narrativeTrail: NarrativeTrailEntry[]; unresolved: NarrativeIssue[] }
+// template: the sentences used for slots the model got wrong; the report's own fallback unless a test supplies one.
+export interface NarrativeOptions { json?: JsonOptions; template?: (report: ReportBody) => Narrative }
 
 interface Attempt { narrative: Narrative | null; raw: unknown; issues: NarrativeIssue[] }
 
@@ -47,8 +50,8 @@ function groupBySlot(issues: NarrativeIssue[]): Map<string, string[]> {
 }
 
 // Every slot with an issue takes the template text; everything else keeps the AI text.
-function mergeFallback(report: ReportBody, best: Attempt, trail: NarrativeTrailEntry[]): Narrative {
-  const fb = fallbackNarrative(report)
+function mergeFallback(report: ReportBody, best: Attempt, trail: NarrativeTrailEntry[], template: (r: ReportBody) => Narrative): Narrative {
+  const fb = template(report)
   if (!best.narrative) {
     trail.push({ attempt: 0, kind: 'fallback', slot: '*', message: 'no usable AI reply, every slot is template text' })
     return fb
@@ -60,10 +63,18 @@ function mergeFallback(report: ReportBody, best: Attempt, trail: NarrativeTrailE
       trail.push({ attempt: 0, kind: 'fallback', slot: '*', message: `issue at unknown slot ${slot}, every slot is template text` })
       return fb
     }
-    setSlot(merged, slot, value)
+    setSlot(merged, slot, value, message => trail.push({ attempt: 0, kind: 'fallback', slot, message }))
     trail.push({ attempt: 0, kind: 'fallback', slot, message: reasons.join('; ') })
   }
   return Narrative.parse(merged)
+}
+
+// Template text for the whole narrative or the failing slots, then one last check so text that still fails is reported, not hidden.
+function finish(report: ReportBody, best: Attempt, trail: NarrativeTrailEntry[], opts: NarrativeOptions): NarrativeResult {
+  const narrative = mergeFallback(report, best, trail, opts.template ?? fallbackNarrative)
+  const unresolved = validateNarrative(report, narrative)
+  for (const i of unresolved) trail.push({ attempt: 0, kind: 'issues', slot: i.slot, message: `template text still fails: ${i.reason}` })
+  return { narrative, narrativeTrail: trail, unresolved }
 }
 
 export async function writeNarrative(report: ReportBody, opts: NarrativeOptions = {}): Promise<NarrativeResult> {
@@ -72,18 +83,17 @@ export async function writeNarrative(report: ReportBody, opts: NarrativeOptions 
   const first = await ask(user, report, 1, trail, opts)
   if (first.narrative && first.issues.length === 0) {
     trail.push({ attempt: 1, kind: 'accepted', slot: null, message: 'AI narrative accepted on the first call' })
-    return { narrative: first.narrative, narrativeTrail: trail }
+    return { narrative: first.narrative, narrativeTrail: trail, unresolved: [] }
   }
+  // A call that failed without a reply to repair (timeout, 4xx, cut-off) would only be sent again unchanged and paid for twice.
+  // The transport already retried what is worth retrying, so the template stands in.
+  if (first.narrative === null && first.raw === null) return finish(report, first, trail, opts)
   for (const i of first.issues) trail.push({ attempt: 1, kind: 'issues', slot: i.slot, message: i.reason })
-  const again = first.narrative === null && first.raw === null ? user : repairUser(user, first.raw, first.issues)
-  const second = await ask(again, report, 2, trail, opts)
+  const second = await ask(repairUser(user, first.raw, first.issues), report, 2, trail, opts)
   if (second.narrative && second.issues.length === 0) {
     trail.push({ attempt: 2, kind: 'accepted', slot: null, message: 'AI narrative accepted after one repair round' })
-    return { narrative: second.narrative, narrativeTrail: trail }
+    return { narrative: second.narrative, narrativeTrail: trail, unresolved: [] }
   }
   for (const i of second.issues) trail.push({ attempt: 2, kind: 'issues', slot: i.slot, message: i.reason })
-  const narrative = mergeFallback(report, fewer(first, second), trail)
-  const left = validateNarrative(report, narrative)
-  for (const i of left) trail.push({ attempt: 0, kind: 'issues', slot: i.slot, message: `template text still fails: ${i.reason}` })
-  return { narrative, narrativeTrail: trail }
+  return finish(report, fewer(first, second), trail, opts)
 }

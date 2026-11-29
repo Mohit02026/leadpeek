@@ -3,13 +3,15 @@ import { isReadable, unchecked, clear, found } from '../types'
 import type { Evidence, LocationRef, Outcome, PageFacts } from '../types'
 
 // Defect 2: duplicate pages. Two pages are duplicates when they share a
-// normalised title, share a normalised body hash, or one path is the other plus
+// normalised title and near-identical text, share a normalised body hash, or one path is the other plus
 // a "-2" style suffix. Pages under MIN_DUP_WORDS (thank-you screens) never match
 // on text. Clusters that include the homepage are reported as test pages instead.
 
 type E = Evidence<'duplicatePages'>
 export const MIN_DUP_WORDS = 80
 const THANKS = /thank-?you|thanks|confirmation|success|submitted/i
+// Two pages with the same title count as one page only when their text is this alike (share of the sketch hashes).
+export const SAME_TEXT = 0.8
 
 const normTitle = (t: string): string => t.toLowerCase().replace(/&[a-z]+;/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const trimPath = (p: string): string => p.replace(/\/+$/, '')
@@ -27,6 +29,29 @@ class Groups {
   union(a: string, b: string): void { this.parent.set(this.find(a), this.find(b)) }
 }
 
+// Estimated share of text two pages have in common, from their sketches; 0 when either has none.
+export function textOverlap(a: PageFacts, b: PageFacts): number {
+  const x = a.bodySketch
+  const y = b.bodySketch
+  if (!x?.length || !y?.length) return 0
+  const inY = new Set(y)
+  const inX = new Set(x)
+  const union = [...new Set([...x, ...y])].sort((m, n) => m - n).slice(0, Math.max(x.length, y.length))
+  return union.filter(h => inX.has(h) && inY.has(h)).length / union.length
+}
+
+// A shared title alone proves nothing (a site-wide title is on every page): same-title pages are joined only when their text matches too.
+function unionByTitle(g: Groups, pages: PageFacts[]): void {
+  const byTitle = new Map<string, PageFacts[]>()
+  for (const p of pages) {
+    const k = normTitle(p.title)
+    if (k) byTitle.set(k, [...(byTitle.get(k) ?? []), p])
+  }
+  for (const group of byTitle.values()) {
+    for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) if (textOverlap(group[i], group[j]) >= SAME_TEXT) g.union(group[i].url, group[j].url)
+  }
+}
+
 function unionBy(g: Groups, pages: PageFacts[], keyOf: (p: PageFacts) => string | null): void {
   const first = new Map<string, string>()
   for (const p of pages) {
@@ -41,7 +66,7 @@ export function duplicateClusters(pages: PageFacts[]): PageFacts[][] {
   const eligible = pages.filter(p => isReadable(p) && p.words >= MIN_DUP_WORDS && !THANKS.test(p.path))
   const g = new Groups()
   unionBy(g, eligible, p => p.bodyHash)
-  unionBy(g, eligible, p => normTitle(p.title) || null)
+  unionByTitle(g, eligible)
   const byPath = new Map(eligible.map(p => [trimPath(p.path), p.url]))
   for (const p of eligible) {
     const base = byPath.get(trimPath(p.path).replace(/-\d+$/, ''))

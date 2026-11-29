@@ -48,6 +48,18 @@ export function pathOf(url: string): string {
 
 const hash = (s: string): string => createHash('sha1').update(s).digest('hex')
 
+const SKETCH_SIZE = 32
+const SHINGLE_WORDS = 4
+
+// The smallest hashes of the page's 4-word runs (a bottom-k sketch): two pages with near-identical text share most of them,
+// two pages that only share a title share almost none.
+export function sketchOf(norm: string): number[] {
+  const w = norm.split(' ').filter(Boolean)
+  const hashes = new Set<number>()
+  for (let i = 0; i + SHINGLE_WORDS <= w.length; i++) hashes.add(createHash('sha1').update(w.slice(i, i + SHINGLE_WORDS).join(' ')).digest().readUInt32BE(0))
+  return [...hashes].sort((a, b) => a - b).slice(0, SKETCH_SIZE)
+}
+
 export function factsFromHtml(html: string, url: string, httpStatus: number | null): PageFacts {
   const page = cleanHtml(html, url, httpStatus)
   const readable = page.status === 'ok' || page.status === 'needs-js'
@@ -63,6 +75,7 @@ export function factsFromHtml(html: string, url: string, httpStatus: number | nu
     redirected: false,
     words: readable ? countWords(norm) : 0,
     bodyHash: readable && norm ? hash(norm) : null,
+    ...(readable && norm ? { bodySketch: sketchOf(norm) } : {}),
     headings: readable ? headingsIn(html) : [],
     phones: readable ? phonesIn(html) : [],
     schemaTypes: types,

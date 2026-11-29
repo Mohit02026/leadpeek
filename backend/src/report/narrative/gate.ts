@@ -6,7 +6,7 @@ import { COMMON_WORDS, FIXED_WORDS } from './words'
 // The vocabulary gate. Text may use a word only when it is plain English (commonWords.ts), a term the report itself needs (terms.ts), or a
 // word the client's own data holds (a name, a search phrase, a category). Anything else is a word we cannot vouch for, which is how a
 // word from the wrong trade ("balayage" in a plumber's report, "grout" in a clinic's) gets caught without a list of trades.
-// The gate returns words and never rewrites text. It is off by default in production until it has been run on real narratives.
+// The gate returns words and never rewrites text. Whether it is enforced is decided in validate.ts (vocabMode): 'enforce' unless REPORT_VOCAB_GATE is warn or off.
 
 const TOKEN = /[a-z]+(?:['’][a-z]+)*/g
 

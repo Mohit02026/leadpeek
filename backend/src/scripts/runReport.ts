@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import fs from 'node:fs'
 import path from 'node:path'
-import { OpenSeoError, openSeoSession } from '../services/openseo'
+import { openSeoSession, resilientOpen } from '../services/openseo'
 import type { PitchMode } from '../ai/provider'
 import { parseRunConfig, runFolderName } from '../report/run/config'
 import type { RunConfig } from '../report/run/config'
@@ -47,16 +47,10 @@ function parseArgs(argv: string[]): Args {
 
 const readConfig = (file: string): RunConfig => parseRunConfig(JSON.parse(fs.readFileSync(file, 'utf8')) as unknown)
 
-// One HTTP/2 connection for the run. If the gateway drops it, the next call opens a fresh one (the failed call itself is not resent here).
+// One HTTP/2 connection for the run; a dead session is replaced and a read that cannot have been charged is re-sent once (see resilientOpen).
 async function liveTransport(): Promise<{ transport: Transport; close: () => void }> {
-  let s = await openSeoSession()
-  const transport: Transport = async (tool, args) => {
-    try { return await s.callStructured(tool, args) } catch (e) {
-      if (e instanceof OpenSeoError && /unreachable|unreadable/.test(e.message)) { s.close(); s = await openSeoSession() }
-      throw e
-    }
-  }
-  return { transport, close: () => s.close() }
+  const conn = await resilientOpen(openSeoSession)
+  return { transport: (tool, args) => conn.call(tool, args), close: () => conn.close() }
 }
 
 function narrativeMode(): PitchMode {

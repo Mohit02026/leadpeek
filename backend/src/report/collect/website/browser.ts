@@ -22,6 +22,8 @@ export interface LoadedPage {
   title: string
   text: string
   navError: string | null
+  // Who loaded it: Chrome (default) or a plain HTTP request, which is what the report may claim.
+  by?: 'chrome' | 'fetch'
 }
 
 export function firstErrorLine(text: string): string | null {
@@ -32,10 +34,11 @@ export function firstErrorLine(text: string): string | null {
 // What a loaded page means for a visitor. Error pages are short, so the text
 // test only runs on short bodies; a status of 400 or more is an error whatever the text says.
 export function judgePage(p: LoadedPage): LinkResult {
-  const base = { url: p.url, finalUrl: p.finalUrl, httpStatus: p.httpStatus }
+  const base = { url: p.url, finalUrl: p.finalUrl, httpStatus: p.httpStatus, ...(p.by === 'fetch' ? { viaFetch: true } : {}) }
   if (p.navError) {
     const hard = HARD_NET_ERROR.test(p.navError)
-    return { ...base, errorText: hard ? `Chrome could not open the page (${p.navError})` : null, inconclusive: !hard }
+    const who = p.by === 'fetch' ? 'The page could not be opened' : 'Chrome could not open the page'
+    return { ...base, errorText: hard ? `${who} (${p.navError})` : null, inconclusive: !hard }
   }
   if (isChallenge({ html: p.text, httpStatus: p.httpStatus, title: p.title, textChars: p.text.length })) return { ...base, errorText: null, inconclusive: true }
   const line = p.text.length < 1500 ? firstErrorLine(p.text) : null

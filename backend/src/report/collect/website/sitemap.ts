@@ -23,6 +23,8 @@ export interface SitemapWalk {
   urls: string[]
   sitemapsRead: string[]
   sitemapsFailed: string[]
+  // Sitemaps listed by an index but never opened: the limit on sitemaps or on nesting depth was reached first.
+  sitemapsSkipped: number
   // Distinct URLs found before the cap.
   totalFound: number
 }
@@ -35,7 +37,7 @@ const MAX_DEPTH = 3
 export async function walkSitemaps(roots: string[], fetchXml: XmlFetcher, cap: number): Promise<SitemapWalk> {
   const seenMaps = new Set<string>()
   const all = new Set<string>()
-  const out: SitemapWalk = { urls: [], sitemapsRead: [], sitemapsFailed: [], totalFound: 0 }
+  const out: SitemapWalk = { urls: [], sitemapsRead: [], sitemapsFailed: [], sitemapsSkipped: 0, totalFound: 0 }
   const queue = roots.map(url => ({ url, depth: 0 }))
   while (queue.length && seenMaps.size < MAX_SITEMAPS) {
     const next = queue.shift()
@@ -45,9 +47,14 @@ export async function walkSitemaps(roots: string[], fetchXml: XmlFetcher, cap: n
     if (xml === null) { out.sitemapsFailed.push(next.url); continue }
     out.sitemapsRead.push(next.url)
     const parsed = parseSitemap(xml)
-    if (parsed.kind === 'index') { if (next.depth < MAX_DEPTH) queue.push(...parsed.locs.map(url => ({ url, depth: next.depth + 1 }))); continue }
+    if (parsed.kind === 'index') {
+      if (next.depth < MAX_DEPTH) queue.push(...parsed.locs.map(url => ({ url, depth: next.depth + 1 })))
+      else out.sitemapsSkipped += parsed.locs.length
+      continue
+    }
     for (const u of parsed.locs) if (!all.has(u)) { all.add(u); if (out.urls.length < cap) out.urls.push(u) }
   }
+  out.sitemapsSkipped += queue.filter(q => !seenMaps.has(q.url)).length
   out.totalFound = all.size
   return out
 }

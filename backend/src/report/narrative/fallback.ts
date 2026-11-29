@@ -27,13 +27,13 @@ export function fallbackNarrative(r: ReportBody): Narrative {
 type Json = Record<string, unknown>
 
 // Writes `value` into `target` at a slot path such as "grids.captions[1].text".
-// A path that names a list ("plan.steps") replaces the whole list.
-export function setSlot(target: Json, path: string, value: unknown): void {
+// A path that names a list ("plan.steps") replaces the whole list. A path whose parent is missing places nothing; onMiss says so.
+export function setSlot(target: Json, path: string, value: unknown, onMiss?: (message: string) => void): void {
   const parts = path.split(/[.[\]]+/).filter(Boolean)
   let cur: Json | unknown[] = target
   for (const p of parts.slice(0, -1)) {
     const next = (cur as Json)[p]
-    if (next === null || typeof next !== 'object') return
+    if (next === null || typeof next !== 'object') { onMiss?.(`template text for ${path} could not be placed: "${p}" is missing from the AI reply`); return }
     cur = next as Json
   }
   ;(cur as Json)[parts[parts.length - 1]] = value

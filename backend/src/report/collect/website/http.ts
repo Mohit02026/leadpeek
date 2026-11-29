@@ -17,6 +17,8 @@ export interface Fetched {
   bytes: Buffer
   // Set when no HTTP response arrived (reset, timeout, DNS, TLS).
   failure: string | null
+  // The body was longer than the byte cap and was cut: what is missing from it cannot be judged.
+  truncated?: boolean
 }
 
 export type Getter = (url: string, o?: { maxBytes?: number; accept?: string }) => Promise<Fetched>
@@ -54,19 +56,20 @@ export function describeFailure(e: unknown): string {
   return code ? `request failed (${code})` : `request failed (${(err.cause?.message ?? err.message ?? 'unknown error').slice(0, 120)})`
 }
 
-async function readCapped(res: Response, cap: number): Promise<Buffer> {
+async function readCapped(res: Response, cap: number): Promise<{ bytes: Buffer; truncated: boolean }> {
   const reader = res.body?.getReader()
-  if (!reader) return Buffer.from(await res.arrayBuffer()).subarray(0, cap)
+  if (!reader) { const all = Buffer.from(await res.arrayBuffer()); return { bytes: all.subarray(0, cap), truncated: all.length > cap } }
   const chunks: Uint8Array[] = []
   let size = 0
-  while (size < cap) {
+  // One read past the cap tells a body of exactly `cap` bytes from a longer one.
+  while (size <= cap) {
     const { done, value } = await reader.read()
     if (done || !value) break
     chunks.push(value)
     size += value.length
   }
   await reader.cancel().catch(() => undefined)
-  return Buffer.concat(chunks).subarray(0, cap)
+  return { bytes: Buffer.concat(chunks).subarray(0, cap), truncated: size > cap }
 }
 
 export function makeGetter(timeoutMs = 12_000): Getter {
@@ -74,8 +77,8 @@ export function makeGetter(timeoutMs = 12_000): Getter {
     const empty = { url, finalUrl: url, httpStatus: null, contentType: '', bytes: Buffer.alloc(0) }
     try {
       const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': USER_AGENT, Accept: o.accept ?? 'text/html,application/xml;q=0.9,*/*;q=0.5' } })
-      const bytes = await readCapped(res, o.maxBytes ?? 900_000)
-      return { ...empty, finalUrl: res.url || url, httpStatus: res.status, contentType: res.headers.get('content-type') ?? '', bytes, failure: null }
+      const { bytes, truncated } = await readCapped(res, o.maxBytes ?? 900_000)
+      return { ...empty, finalUrl: res.url || url, httpStatus: res.status, contentType: res.headers.get('content-type') ?? '', bytes, failure: null, ...(truncated ? { truncated } : {}) }
     } catch (e) {
       return { ...empty, failure: describeFailure(e) }
     }

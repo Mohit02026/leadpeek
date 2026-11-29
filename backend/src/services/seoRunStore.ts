@@ -87,11 +87,17 @@ export async function failRun(id: string, message: string, calls: unknown, used:
     [id, message, JSON.stringify(calls), used]).catch(() => undefined)
 }
 
-// A server restart mid-run leaves a row 'running'; no progress for STALE_MIN means it died.
-export async function failStaleRuns(): Promise<void> {
+// Proof of life while a stage is silent (a paid audit is polled for minutes without a stage change). Only a running row moves.
+export async function touchRun(id: string): Promise<void> {
+  await pool.query("UPDATE seo_reports SET progress_at=now() WHERE id=$1 AND status='running'", [id]).catch(() => undefined)
+}
+
+// A server restart mid-run leaves a row 'running'; no progress for STALE_MIN means it died. A run this process is still working
+// on (`working`) is never swept, however quiet its stage: failing its row would throw away the report when it finishes.
+export async function failStaleRuns(working: string[] = []): Promise<void> {
   await pool.query(
     `UPDATE seo_reports SET status='failed', error='Run was interrupted' WHERE report_version=2 AND status='running'
-       AND COALESCE(progress_at, created_at) < now() - make_interval(mins => $1)`, [STALE_MIN])
+       AND COALESCE(progress_at, created_at) < now() - make_interval(mins => $1) AND NOT (id::text = ANY($2::text[]))`, [STALE_MIN, working])
 }
 
 export interface StatusRow {

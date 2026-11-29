@@ -24,10 +24,11 @@ export function missingSchemaDefect(pages: PageFacts[], locations: LocationRef[]
   const readable = pages.filter(p => isReadable(p) && p.status === 'ok')
   const all = locations.map(l => locationPages.get(l.id) ?? null).filter((p): p is PageFacts => p !== null)
   // Schema injected by a script (tag manager) is invisible to a plain fetch, so a JS-only page cannot be judged.
-  const located = all.filter(p => p.status === 'ok')
+  // A page cut at the byte cap may hold its schema in the part that was not read, so it is not judged either way.
+  const located = all.filter(p => p.status === 'ok' && !p.truncated)
   if (!readable.length) return unchecked('No page could be read, so structured data cannot be judged.')
   if (!all.length) return unchecked('No location page could be identified in the sitemap.')
-  if (!located.length) return unchecked('The location pages only render with JavaScript, so structured data added by a script cannot be seen.')
+  if (!located.length) return unchecked(all.some(p => p.truncated) ? 'The location pages were too large to read in full, so structured data cannot be judged.' : 'The location pages only render with JavaScript, so structured data added by a script cannot be seen.')
   const withSchema = readable.filter(p => p.localBusinessTypes.length > 0)
   const evidence: E = {
     pagesWithLocalBusiness: withSchema.length,

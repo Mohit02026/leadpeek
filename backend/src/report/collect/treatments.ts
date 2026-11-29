@@ -50,19 +50,22 @@ export interface TreatmentPlan {
 const BUDGET = 8
 const BASE = 2
 const MAX_CANDIDATES = 20
+// The keyword tool refuses a phrase over 80 characters (volumes.ts filters at the same length) and refuses the whole batch for one.
+const MAX_SERVICE_CHARS = 60
+const MAX_QUERY_CHARS = 80
 const NAV_WORDS = new Set(['home', 'about', 'about us', 'contact', 'contact us', 'blog', 'faq', 'faqs', 'pricing', 'prices', 'specials',
   'gallery', 'before and after', 'reviews', 'testimonials', 'team', 'our team', 'services', 'locations', 'book now', 'book online',
   'appointments', 'schedule', 'careers', 'privacy policy', 'terms', 'shop', 'memberships', 'news', 'resources', 'login', 'sitemap'])
 const SYNONYMS: Record<string, string> = { 'medical spa': 'med spa', medspa: 'med spa', 'medi spa': 'med spa' }
 
 // "Laser Hair Removal Treatments" -> "laser hair removal"; null for navigation words,
-// prices, and anything longer than 5 words.
+// prices, and anything longer than 5 words or 60 characters.
 export function normalizeService(raw: string): string | null {
   if (/[\d$%]/.test(raw)) return null
   let s = raw.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim()
   s = s.replace(/^(our|all|the)\s+/, '').replace(/\s+(services?|treatments?|procedures?|options?)$/, '').trim()
   s = SYNONYMS[s] ?? s
-  return s.length < 3 || s.split(' ').length > 5 || NAV_WORDS.has(s) ? null : s
+  return s.length < 3 || s.length > MAX_SERVICE_CHARS || s.split(' ').length > 5 || NAV_WORDS.has(s) ? null : s
 }
 
 // headRank: 0 for the category most locations share, 1 for the next, null for a service name.
@@ -94,7 +97,10 @@ export function parseVolumes(structured: unknown): Map<string, number> {
 
 const cityQuery = (keyword: string, city: string): string => `${keyword} ${city.toLowerCase()}`
 
-async function measure(ctx: TreatmentContext, queries: string[]): Promise<{ volumes: Map<string, number>; source: Provenance }> {
+// A phrase the tool would refuse is never sent: it has no volume, so it is a dead phrase, not a reason to lose the whole measurement.
+async function measure(ctx: TreatmentContext, all: string[]): Promise<{ volumes: Map<string, number>; source: Provenance }> {
+  const queries = all.filter(q => q.length <= MAX_QUERY_CHARS)
+  if (!queries.length) return { volumes: new Map(), source: provenance(ctx, 'get_keyword_metrics', '0 city phrases') }
   const r = await ctx.session.callStructured('get_keyword_metrics', { keywords: queries, locationCode: 2840, languageCode: 'en', includeMonthlyTrends: false })
   if (r.structured === undefined) throw new Error('the tool returned no structuredContent')
   return { volumes: parseVolumes(r.structured), source: provenance(ctx, 'get_keyword_metrics', `${queries.length} city phrases`) }

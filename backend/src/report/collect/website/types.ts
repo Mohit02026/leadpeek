@@ -36,6 +36,10 @@ export interface PageFacts {
   schemaTypes: string[]
   localBusinessTypes: string[]
   links: PageLink[]
+  // The fetch was cut at the byte cap: a thing missing from this page (schema, phone) may only be missing from the part read.
+  truncated?: boolean
+  // Sketch of the body text for telling near-identical pages apart (see duplicates).
+  bodySketch?: number[]
 }
 
 // A page that was read well enough to judge its content.
@@ -60,6 +64,8 @@ export interface LinkResult {
   errorText: string | null
   // True when the page could not be judged (bot wall, timeout): neither clear nor broken.
   inconclusive: boolean
+  // Set when a plain HTTP request judged the link, not a browser: the report must not say a browser opened it.
+  viaFetch?: boolean
 }
 
 export type LinkOpener = (urls: string[]) => Promise<LinkResult[]>

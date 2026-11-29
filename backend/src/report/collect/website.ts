@@ -76,6 +76,8 @@ interface SiteRead {
   // The site's crawl-delay (direct reads only): the hosted actor sets its own pace.
   delayMs: number | null
   via: 'direct' | 'apify'
+  // Honest caveats about how complete the sitemap read was (a cut-off, unread or skipped sitemap).
+  sitemapNotes: string[]
 }
 type ReadResult = { ok: true; read: SiteRead } | { ok: false; reason: string }
 
@@ -94,19 +96,35 @@ async function openBooking(opener: LinkOpener | null, urls: string[]): Promise<{
 
 // Why a crawl stopped, short enough for the report's sentence "we read N of M pages: <reason>".
 function stopWhy(s: NonNullable<CrawlResult['stopped']>): string {
+  if (s.reason === 'run-stopped') return `the hosted read was cut short (${(s.detail ?? 'it did not finish').replace(/[.\s]+$/, '')})`
   const why = { 'bot-wall': 'a bot wall appeared', 'rate-limited': 'the server answered HTTP 429', 'host-silent': 'the host stopped answering', 'time-budget': 'the time budget ran out' }[s.reason]
   return s.reason === 'time-budget' ? why : `${why} at ${pathOf(s.url)}`
 }
 
 function stopReason(crawl: CrawlResult, fetched: number, total: number): string | null {
-  return crawl.stopped ? `The crawl stopped after ${fetched} of ${total} pages because ${stopWhy(crawl.stopped)}; we do not bypass walls or retry under another identity.` : null
+  if (!crawl.stopped) return null
+  const tail = crawl.stopped.reason === 'run-stopped' ? '.' : '; we do not bypass walls or retry under another identity.'
+  return `The crawl stopped after ${fetched} of ${total} pages because ${stopWhy(crawl.stopped)}${tail}`
 }
 
 // A read that failed outright (nothing readable, or most pages lost to a wall) is a refusal, not a clean result.
 function crawlFailure(total: number, crawl: CrawlResult, readable: number): string | null {
   const stop = stopReason(crawl, readable, total)
-  if (readable === 0) return stop ?? `${total === 1 ? 'The one sitemap page' : `None of the ${total} sitemap pages`} could not be fetched${crawl.failures[0] ? `: ${crawl.failures[0].reason}` : ''}.`
+  if (readable === 0) return stop ?? `${total === 1 ? 'The one sitemap page' : `The ${total} sitemap pages`} could not be fetched${crawl.failures[0] ? `: ${crawl.failures[0].reason}` : ''}.`
   return stop && readable < total * ENOUGH ? stop : null
+}
+
+// Every sitemap URL was behind a robots.txt rule: nothing was fetched, and that is the site's own choice.
+function noPagesAllowed(host: string, total: number): string {
+  return `The sitemap of ${host} lists ${total} page${total === 1 ? '' : 's'}, but its robots.txt does not let us fetch any of them, so no page was read.`
+}
+
+function sitemapNotes(d: Extract<Awaited<ReturnType<typeof discover>>, { ok: true }>): string[] {
+  const notes: string[] = []
+  if (d.truncatedSitemaps.length) notes.push(`${d.truncatedSitemaps.length === 1 ? 'A sitemap was' : `${d.truncatedSitemaps.length} sitemaps were`} larger than the 5 MB we read, so the count of sitemap pages is a floor.`)
+  const missed = d.sitemapsFailed.length + d.sitemapsSkipped
+  if (missed) notes.push(`${missed} sitemap${missed === 1 ? '' : 's'} listed by the site could not be read or were left unread, so the count of sitemap pages may be low.`)
+  return notes
 }
 
 function entriesOf(urls: string[], pages: PageFacts[]): SitemapEntry[] {
@@ -132,11 +150,12 @@ function fetchConfig(o: WebsiteOptions): { ok: true; cfg: FetchConfig } | { ok: 
 async function readDirect(ctx: CollectContext, opts: WebsiteOptions, get: Getter): Promise<ReadResult> {
   const d = await discover(ctx.company.url, get, opts.cap, opts.isPublic ? { isPublic: opts.isPublic } : {})
   if (!d.ok) return { ok: false, reason: d.reason }
-  const extract = (f: Awaited<ReturnType<Getter>>): PageFacts => factsFromResponse(f.url, f.finalUrl, f.httpStatus, f.contentType, bodyText(f))
+  if (!d.urls.length) return { ok: false, reason: noPagesAllowed(new URL(ctx.company.url).hostname, d.totalFound) }
+  const extract = (f: Awaited<ReturnType<Getter>>): PageFacts => ({ ...factsFromResponse(f.url, f.finalUrl, f.httpStatus, f.contentType, bodyText(f)), ...(f.truncated ? { truncated: true } : {}) })
   const crawl = await crawlUrls(d.urls, get, extract, { delayMs: d.delayMs, concurrency: opts.concurrency ?? 2, budgetMs: opts.budgetMs ?? 12 * 60_000 })
   const failure = crawlFailure(d.urls.length, crawl, crawl.pages.filter(isReadable).length)
   if (failure) return { ok: false, reason: failure }
-  return { ok: true, read: { crawl, urls: d.urls, urlsInSitemap: d.totalFound, delayMs: d.delayMs, via: 'direct' } }
+  return { ok: true, read: { crawl, urls: d.urls, urlsInSitemap: d.totalFound, delayMs: d.delayMs, via: 'direct', sitemapNotes: sitemapNotes(d) } }
 }
 
 async function readHosted(ctx: CollectContext, opts: WebsiteOptions, cfg: FetchConfig): Promise<ReadResult> {
@@ -148,7 +167,7 @@ async function readHosted(ctx: CollectContext, opts: WebsiteOptions, cfg: FetchC
   const { crawl } = hosted
   const failure = crawlFailure(crawl.attempted, crawl, crawl.pages.filter(isReadable).length)
   if (failure) return { ok: false, reason: failure }
-  return { ok: true, read: { crawl, urls: crawl.urlsRead, urlsInSitemap: crawl.urlsRead.length, delayMs: null, via: 'apify' } }
+  return { ok: true, read: { crawl, urls: crawl.urlsRead, urlsInSitemap: crawl.urlsRead.length, delayMs: null, via: 'apify', sitemapNotes: [] } }
 }
 
 // The defects read the same pages, so their source names the hosted read too.
@@ -174,6 +193,7 @@ async function finish(ctx: CollectContext, opts: WebsiteOptions, siteHost: strin
   const query = hosted ? `${siteHost} sitemap (via Apify)` : `${siteHost} sitemap`
   const { defects } = buildDefects({ ctx, pages: standalone, entries: entriesOf(read.urls, crawl.pages), booking: { candidates, ...opened }, siteHost, locationUrls: opts.locationUrls })
   if (hosted) opts.note?.(HOSTED_CAVEAT(siteHost))
+  read.sitemapNotes.forEach(n => opts.note?.(n))
   const gap = smallestGapMs(crawl.startTimes)
   return Website.parse({
     status: 'ok',

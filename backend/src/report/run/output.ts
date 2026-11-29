@@ -47,7 +47,8 @@ export function writeNarrativeRecord(runDir: string, issues: NarrativeIssue[], t
   write(runDir, 'narrative-validation.json', { issues, trail, validatorIssues: issues.length, vocabWarnings })
 }
 
-export interface Rendered { html: string; pdf: Buffer; pdfPages: number; problems: string[] }
+// `pageProblems`: the page count is wrong (a report that is not 13 pages is not a report). `problems`: those and the overflow findings.
+export interface Rendered { html: string; pdf: Buffer; pdfPages: number; problems: string[]; pageProblems: string[] }
 
 export async function renderFiles(data: ReportData, runDir: string): Promise<Rendered> {
   const { html, pages } = renderReport(data)
@@ -57,10 +58,10 @@ export async function renderFiles(data: ReportData, runDir: string): Promise<Ren
   fs.writeFileSync(path.join(runDir, 'report.pdf'), pdf)
   pngs.forEach((png, i) => fs.writeFileSync(path.join(runDir, `p${i + 1}.png`), png))
   const pdfPages = pdfPageCount(pdf)
-  const problems = [
+  const pageProblems = [
     ...(pages.length !== 13 ? [`the renderer produced ${pages.length} pages, not 13`] : []),
     ...(pdfPages !== 13 ? [`the PDF has ${pdfPages} pages, not 13`] : []),
-    ...issues.map(i => `page ${i.page} ${i.kind}: ${i.detail}`),
   ]
-  return { html, pdf, pdfPages, problems }
+  const problems = [...pageProblems, ...issues.map(i => `page ${i.page} ${i.kind}: ${i.detail}`)]
+  return { html, pdf, pdfPages, problems, pageProblems }
 }

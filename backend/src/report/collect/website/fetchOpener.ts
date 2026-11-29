@@ -13,10 +13,14 @@ const RETRIES = 1
 // Node's error codes mapped to the names Chrome prints, which judgePage already knows.
 export function netErrorName(code: string | undefined): string {
   if (!code) return 'net::ERR_FAILED'
-  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'net::ERR_NAME_NOT_RESOLVED'
+  // Only a name that does not exist (ENOTFOUND) and a certificate a visitor's browser would refuse are hard failures.
+  // A reset, a DNS timeout (EAI_AGAIN) or a TLS error from our server's own stack says little about a visitor, so those stay unjudged.
+  if (code === 'ENOTFOUND') return 'net::ERR_NAME_NOT_RESOLVED'
+  if (code === 'EAI_AGAIN') return 'net::ERR_DNS_TIMED_OUT'
   if (code === 'ECONNREFUSED') return 'net::ERR_CONNECTION_REFUSED'
-  if (code === 'ECONNRESET' || code === 'EPROTO') return 'net::ERR_SSL_HANDSHAKE_FAILED'
-  if (/^(ERR_SSL|ERR_TLS|CERT_|UNABLE_TO_VERIFY|DEPTH_ZERO|SELF_SIGNED)/.test(code)) return `net::ERR_CERT_${code}`
+  if (code === 'ECONNRESET') return 'net::ERR_CONNECTION_RESET'
+  if (/^(CERT_|UNABLE_TO_VERIFY|DEPTH_ZERO|SELF_SIGNED|ERR_TLS_CERT)/.test(code)) return `net::ERR_CERT_${code}`
+  if (/^(EPROTO|ERR_SSL|ERR_TLS)/.test(code)) return 'net::ERR_CONNECTION_CLOSED'
   return `net::ERR_${code}`
 }
 
@@ -28,12 +32,12 @@ async function load(url: string): Promise<LoadedPage> {
       const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: 'text/html,*/*;q=0.5' } })
       const body = (await res.text()).slice(0, 200_000)
       const title = /<title[^>]*>([^<]*)/i.exec(body)?.[1]?.trim() ?? ''
-      return { url, finalUrl: res.url, httpStatus: res.status, title, text: textOf(body), navError: null }
+      return { url, finalUrl: res.url, httpStatus: res.status, title, text: textOf(body), navError: null, by: 'fetch' }
     } catch (e) {
       const cause = (e as { cause?: { code?: string } }).cause
       if (attempt < RETRIES) continue
       const timedOut = (e as Error).name === 'TimeoutError'
-      return { url, finalUrl: null, httpStatus: null, title: '', text: '', navError: timedOut ? 'timeout' : netErrorName(cause?.code) }
+      return { url, finalUrl: null, httpStatus: null, title: '', text: '', navError: timedOut ? 'timeout' : netErrorName(cause?.code), by: 'fetch' }
     }
   }
 }

@@ -2,6 +2,8 @@ import { z } from 'zod'
 import type { CollectContext, ResolvedLocation } from './context'
 import type { Location, Provenance } from '../types'
 import { plainReason } from './reason'
+import { fold, namesMatch } from './nameMatch'
+import { stateName } from '../../lib/usStates'
 
 // R1.1 part 1: input locations (name or Google profile link, optional address and
 // phone) -> ResolvedLocation[]. Coordinates, cid and title always come from the
@@ -86,7 +88,7 @@ const SerpLocations = z.object({
 export const provenance = (ctx: Pick<CollectContext, 'now'>, tool: string, query?: string): Provenance =>
   ({ tool, ...(query === undefined ? {} : { query }), at: ctx.now() })
 
-export const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+export const norm = (s: string): string => fold(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
 export const slug = (s: string): string => norm(s).replace(/ /g, '-')
 const host = (s: string): string => s.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]
 const last10 = (s: string): string => s.replace(/\D/g, '').slice(-10)
@@ -132,6 +134,13 @@ export function cidFromLink(link: string): string | null {
   return hex ? BigInt(`0x${hex[1]}`).toString() : null
 }
 
+// "/maps/place/Glow+Med+Spa/@29.7,-95.4,17z" names the business even when the link carries no cid. A short link names nothing.
+export function nameFromLink(link: string): string | null {
+  const m = /\/maps\/place\/([^/@?]+)/.exec(link)
+  if (!m) return null
+  try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim() || null } catch { return null }
+}
+
 const streetKey = (a: string): string | null => {
   const m = /^\s*(\d+)\s+([a-z0-9]+)/i.exec(a)
   return m ? `${m[1]} ${m[2].toLowerCase()}` : null
@@ -141,20 +150,21 @@ const streetKey = (a: string): string | null => {
 // name search is fuzzy, so a profile for a different business must never be adopted:
 // with an address or phone in the input one of them has to match; without, the
 // profile's website must be the company's, or most of the searched name's words
-// must appear in the profile title.
+// must appear in the profile title. A profile in another city than the entered one
+// is another branch (chains share a website and a name): only a phone match overrides it.
 export function judgeMatch(input: LocationInput, wanted: string, p: BusinessProfile, companyHost: string): string | null {
   const hasPhone = !!input.phone && last10(input.phone).length === 10
   const wantStreet = input.address ? streetKey(input.address) : null
+  const phoneOk = hasPhone && !!p.phone && last10(p.phone) === last10(input.phone ?? '')
+  if (!phoneOk && input.city && p.city && norm(input.city) !== norm(p.city)) {
+    return `profile "${p.title}" found, but it is in ${p.city}, not ${input.city}`
+  }
   if (hasPhone || wantStreet) {
-    const phoneOk = hasPhone && !!p.phone && last10(p.phone) === last10(input.phone ?? '')
     const addrOk = !!wantStreet && !!p.address && streetKey(p.address) === wantStreet
     return phoneOk || addrOk ? null : `profile "${p.title}" found, but its address and phone do not match the input`
   }
   if (p.domain && p.domain === companyHost) return null
-  const want = norm(wanted).split(' ').filter(t => t.length > 2 && !['the', 'and', 'llc', 'inc'].includes(t))
-  const have = new Set(norm(p.title).split(' '))
-  const share = want.length ? want.filter(t => have.has(t)).length / want.length : 0
-  return share >= 0.6 ? null : `profile "${p.title}" found, but its name and website do not match "${wanted}"`
+  return namesMatch(p.title, wanted) ? null : `profile "${p.title}" found, but its name and website do not match "${wanted}"`
 }
 
 interface SerpLoc { name: string; code: number }
@@ -162,14 +172,16 @@ interface Run { ctx: ResolveContext; input: ResolveInput; cc: string; cities: Ma
 
 export function pickCity(list: z.infer<typeof SerpLocations>['locations'], city: string, region: string | null): SerpLoc | null {
   const cities = list.filter(l => l.locationType === 'City' && norm(l.locationName.split(',')[0]) === norm(city))
-  const hit = (region ? cities.find(l => norm(l.locationName).includes(norm(region))) : undefined) ?? (cities.length === 1 ? cities[0] : undefined)
+  // A state that was given is a filter, not a hint: a lone city of another state would put the report in the wrong market.
+  const state = region ? norm(stateName(region)) : ''
+  const hit = state ? cities.find(l => norm(l.locationName).includes(state)) : cities.length === 1 ? cities[0] : undefined
   return hit ? { name: hit.locationName, code: hit.locationCode } : null
 }
 
 async function serpLocation(run: Run, city: string, region: string | null, cc: string): Promise<SerpLoc | null> {
   const key = `${norm(city)}|${norm(region ?? '')}|${cc}`
   if (run.cities.has(key)) return run.cities.get(key) ?? null
-  const query = region ? `${city}, ${region}` : city
+  const query = region ? `${city}, ${stateName(region)}` : city
   const ask = async (): Promise<z.infer<typeof SerpLocations>> =>
     SerpLocations.parse((await run.ctx.session.callStructured('search_serp_locations', { query, countryCode: cc })).structured)
   let got = await attempt(ask)
@@ -188,12 +200,12 @@ async function fetchProfile(run: Run, args: Record<string, unknown>): Promise<Bu
   return parseBusinessProfile(r.structured, provenance(run.ctx, 'get_business_profile', String(args.cid ?? args.businessName)))
 }
 
+// A link with no cid ("maps.app.goo.gl/..." or a plain /maps/place/ link) is searched by the name in it, else by the company name.
 async function lookup(run: Run, li: LocationInput): Promise<Draft> {
   const base = { input: li, city: li.city ?? null, region: li.region ?? null }
   const cid = li.cid ?? (li.profileUrl ? cidFromLink(li.profileUrl) : null)
-  if (li.profileUrl && !cid && !li.name) return { ...base, profile: null, reason: 'the profile link has no cid and no name was given' }
   let args: Record<string, unknown> = { cid }
-  const wanted = li.name ?? run.input.company.name
+  const wanted = li.name ?? (li.profileUrl && !cid ? nameFromLink(li.profileUrl) : null) ?? run.input.company.name
   if (!cid) {
     const named = li.city && !norm(wanted).includes(norm(li.city)) ? `${wanted} ${li.city}` : wanted
     const loc = li.city ? await serpLocation(run, li.city, li.region ?? null, run.cc) : null
@@ -203,7 +215,7 @@ async function lookup(run: Run, li: LocationInput): Promise<Draft> {
   let got = await attempt(() => fetchProfile(run, args))
   if (!got.ok) got = await attempt(() => fetchProfile(run, args))
   if (!got.ok) return { ...base, profile: null, reason: `profile lookup failed: ${got.error}` }
-  if (!got.value) return { ...base, profile: null, reason: 'no Google Business Profile matched' }
+  if (!got.value) return { ...base, profile: null, reason: li.profileUrl && !cid ? 'the profile link has no cid and no profile matched its name' : 'no Google Business Profile matched' }
   const why = cid ? null : judgeMatch(li, wanted, got.value, host(run.input.company.url))
   if (why) return { ...base, profile: null, reason: why }
   return { ...base, profile: got.value, reason: null }

@@ -12,45 +12,57 @@ type BacklinksSection = z.infer<typeof Backlinks>
 const unavailable = (reason: string): Unavailable => ({ status: 'unavailable', reason })
 export const isFailure = (x: object): x is Unavailable => 'status' in x && (x as { status: unknown }).status === 'unavailable'
 
-const DomainRow = z.object({
-  domain: z.string().min(1),
+const Summary = z.object({
+  rank: z.number().min(0).max(100),
   backlinks: z.number().int().nonnegative(),
-  rank: z.number().nullable().optional(),
-  spamScore: z.number().nullable().optional(),
-  firstSeen: z.string().nullable().optional(),
+  referringDomains: z.number().int().nonnegative(),
 })
 
+// The rows are read one by one below, so one odd row cannot cost the whole overview.
 const OverviewReply = z.object({
-  overview: z.object({
-    overview: z.object({
-      summary: z.object({
-        rank: z.number().min(0).max(100),
-        backlinks: z.number().int().nonnegative(),
-        referringDomains: z.number().int().nonnegative(),
-      }),
-    }),
-  }),
-  referringDomains: z.object({ rows: z.array(DomainRow) }).optional(),
+  overview: z.object({ overview: z.object({ summary: Summary }) }),
+  referringDomains: z.object({ rows: z.unknown() }).partial().optional(),
 })
 
-export interface ReferringDomain { domain: string; links: number; rank: number; spam: number; since: number | null }
-export interface ParsedBacklinks { referringDomains: number; totalLinks: number; authorityScore: number; domains: ReferringDomain[] }
+export interface ReferringDomain { domain: string; links: number; rank: number | null; spam: number | null; since: number | null }
+// domainsRead false: the list of referring domains is absent or unreadable while domains were counted, so "no lookalike" cannot be said.
+export interface ParsedBacklinks { referringDomains: number; totalLinks: number; authorityScore: number; domains: ReferringDomain[]; domainsRead: boolean; droppedRows: number }
 export interface NameRef { id: string | null; name: string }
 
-const yearOf = (s: string | null | undefined): number | null => {
-  const y = Number(s?.slice(0, 4))
+// The spam score and rank arrive as numbers, sometimes as numeric strings; anything else is unknown, never zero.
+const numberOf = (v: unknown): number | null => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v
+  return typeof n === 'number' && Number.isFinite(n) ? n : null
+}
+
+const yearOf = (s: unknown): number | null => {
+  const y = Number(String(s ?? '').slice(0, 4))
   return Number.isInteger(y) && y >= 1990 && y <= 2100 ? y : null
+}
+
+function readRow(raw: unknown): ReferringDomain | null {
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const links = numberOf(r.backlinks)
+  if (typeof r.domain !== 'string' || !r.domain.trim() || links === null || !Number.isInteger(links) || links < 0) return null
+  return { domain: r.domain.trim().toLowerCase(), links, rank: numberOf(r.rank), spam: numberOf(r.spamScore), since: yearOf(r.firstSeen) }
 }
 
 export function parseBacklinks(structured: unknown): ParsedBacklinks | Unavailable {
   const parsed = OverviewReply.safeParse(structured)
   if (!parsed.success) return unavailable('the backlinks overview came back in a shape we could not read')
   const { summary } = parsed.data.overview.overview
-  const rows = parsed.data.referringDomains?.rows ?? []
-  const domains = rows.map(r => ({
-    domain: r.domain.toLowerCase(), links: r.backlinks, rank: r.rank ?? 0, spam: r.spamScore ?? 0, since: yearOf(r.firstSeen),
-  }))
-  return { referringDomains: summary.referringDomains, totalLinks: summary.backlinks, authorityScore: summary.rank, domains }
+  const rawRows = parsed.data.referringDomains?.rows
+  const list = Array.isArray(rawRows) ? rawRows : []
+  const domains = list.flatMap(r => readRow(r) ?? [])
+  // A list that is missing or empty while domains were counted was not read; only "none counted" makes an empty list a fact.
+  const domainsRead = summary.referringDomains === 0 || domains.length > 0
+  return { referringDomains: summary.referringDomains, totalLinks: summary.backlinks, authorityScore: summary.rank, domains, domainsRead, droppedRows: list.length - domains.length }
+}
+
+// An overview worth keeping between runs: readable, with its list, and not all zeros (a blank is bought again, since asking again may fill it).
+export function overviewWorthKeeping(structured: unknown): boolean {
+  const p = parseBacklinks(structured)
+  return !isFailure(p) && p.domainsRead && (p.totalLinks > 0 || p.referringDomains > 0)
 }
 
 // ---- similarity rules (documented in research/seo-report/log.md, card R1.5) ----
@@ -217,9 +229,16 @@ function isDirectoryLabel(label: string, brand: string[]): boolean {
 }
 
 // brand: the client's brand words (first core word of the company name), never read as a directory prefix.
+// A pattern-matched name needs a known low spam score; a national directory on the known list does not.
+const isClean = (d: ReferringDomain, brand: string[]): boolean => {
+  const labels = domainLabels(d.domain)
+  if (labels.some(l => KNOWN_DIRECTORIES.has(l))) return true
+  return d.spam !== null && d.spam <= MAX_SPAM && labels.some(l => isDirectoryLabel(l, brand))
+}
+
 export function classifyDirectories(domains: ReferringDomain[], own: string, brand: string[] = []): string[] {
   return domains
-    .filter(d => !isOwnHost(d.domain, own) && d.spam <= MAX_SPAM && domainLabels(d.domain).some(l => isDirectoryLabel(l, brand)))
+    .filter(d => !isOwnHost(d.domain, own) && (d.spam === null || d.spam <= MAX_SPAM) && isClean(d, brand))
     .sort((a, b) => b.links - a.links)
     .slice(0, 20)
     .map(d => d.domain)
@@ -227,13 +246,25 @@ export function classifyDirectories(domains: ReferringDomain[], own: string, bra
 
 // ---- section ----
 
+// The registrable domain of a host: "book.glowmedspa.com" -> "glowmedspa.com". A subdomain target must not make its own apex a lookalike.
+export function apexOf(host: string): string {
+  const parts = bare(host).split('.')
+  const last = parts[parts.length - 1] ?? ''
+  const two = parts.length > 2 && last.length === 2 && TWO_PART_SUFFIX.has(parts[parts.length - 2] ?? '')
+  return parts.slice(-(two ? 3 : 2)).join('.')
+}
+
+const HIDE_SPAM = true
+const NOT_READ = 'the backlinks overview did not include its list of referring domains, so we cannot say whether a lookalike domain or a review directory links to the site'
+
 export function buildBacklinks(parsed: ParsedBacklinks, source: Provenance, names: NameRef[], ctx: CollectContext): BacklinksSection | Unavailable {
+  if (!parsed.domainsRead) return unavailable(NOT_READ)
   const places = placeTokens(ctx.locations)
-  const own = bare(ctx.company.domain)
+  const own = apexOf(ctx.company.domain)
   const hit = findLookalike(parsed.domains, names, own, places)
   const section: BacklinksSection = {
     status: 'ok',
-    overview: { referringDomains: parsed.referringDomains, totalLinks: parsed.totalLinks, authorityScore: parsed.authorityScore, spamFiltered: true, source },
+    overview: { referringDomains: parsed.referringDomains, totalLinks: parsed.totalLinks, authorityScore: parsed.authorityScore, spamFiltered: HIDE_SPAM, source },
     lookalikeDomain: hit ? { domain: hit.domain.domain, links: hit.domain.links, since: hit.domain.since, itemId: hit.itemId, source } : null,
     directories: { domains: classifyDirectories(parsed.domains, own, coreTokens(ctx.company.name, places).slice(0, 1)), source },
   }
@@ -248,7 +279,7 @@ export interface FetchedBacklinks { parsed: ParsedBacklinks; source: Provenance 
 export async function fetchBacklinks(ctx: CollectContext): Promise<FetchedBacklinks | Unavailable> {
   const tool = 'get_backlinks_overview'
   try {
-    const res = await ctx.session.callStructured(tool, { target: ctx.company.domain, scope: 'subdomains', hideSpam: true })
+    const res = await ctx.session.callStructured(tool, { target: ctx.company.domain, scope: 'subdomains', hideSpam: HIDE_SPAM })
     const parsed = parseBacklinks(res.structured)
     return isFailure(parsed) ? parsed : { parsed, source: stamp(ctx, tool, ctx.company.domain) }
   } catch (e) {

@@ -24,7 +24,7 @@ const MAX_QUOTE = 160
 
 const RawCitation = z.object({ url: z.string(), domain: z.string().nullish(), title: z.string().nullish() })
 const RawResult = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('success'), model: z.string(), text: z.string(), citations: z.array(RawCitation).nullish() }),
+  z.object({ status: z.literal('success'), model: z.string(), text: z.string(), citations: z.array(z.unknown()).nullish() }),
   z.object({ status: z.literal('error'), model: z.string(), message: z.string().nullish() }),
 ])
 type RawCitation = z.infer<typeof RawCitation>
@@ -43,6 +43,17 @@ export type SummariseAnswer = (facts: AnswerFacts) => Promise<string>
 export interface AiCheckHooks { summariseAnswer?: SummariseAnswer }
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+const NAME_FILLER = new Set(['the', 'llc', 'inc', 'co', 'corp', 'ltd', 'company'])
+const MIN_STEM = 6
+
+// The names an answer may use for the client: each name as given, and without "the" and the company-type word ("Smith Plumbing, LLC" is
+// "Smith Plumbing" in speech). A short domain stem ("glow" from glow.com) is not a name: "Glow Medical Aesthetics" would match it.
+export function clientAliases(clientNames: readonly string[], ownDomain = ''): string[] {
+  const bare = (n: string): string => n.toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !NAME_FILLER.has(w)).join(' ')
+  const stem = ownDomain.split('.')[0] ?? ''
+  const names = [...clientNames, ...clientNames.map(bare), ...(norm(stem).length >= MIN_STEM ? [stem] : [])]
+  return [...new Set(names.filter(n => norm(n).length >= 3))]
+}
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
 const SEP = '[\\s\\-–—_.\'’&]*'
 
@@ -118,7 +129,8 @@ const lead = (name: string): string | undefined => name.toLowerCase().split(/[^a
 // A bare short form of the client ("Glow", "Juan") is the client, not a lookalike: a lookalike is a business name.
 export function looksLikeClient(name: string, clientNames: readonly string[], known: readonly string[] = []): boolean {
   const l = lead(name)
-  if (l === undefined || !isBusinessName(name, clientNames, known) || firstMatch(name, clientNames) !== null || clientNames.some(c => norm(c).startsWith(norm(name)))) return false
+  const mine = clientAliases(clientNames)
+  if (l === undefined || !isBusinessName(name, clientNames, known) || firstMatch(name, mine) !== null || mine.some(c => norm(c).startsWith(norm(name)))) return false
   return clientNames.some(c => lead(c) === l)
 }
 
@@ -132,7 +144,7 @@ function boldNames(raw: string): string[] {
 
 // Businesses named in place of the client: lookalikes always, known SERP/profile names when the client is not named.
 function otherBusinesses(raw: string, plain: string, input: JudgeInput, named: boolean): { names: string[]; lookalike: boolean } {
-  const aliases = [...input.clientNames, input.ownDomain.split('.')[0]]
+  const aliases = clientAliases(input.clientNames, input.ownDomain)
   const fromBold = boldNames(raw).filter(n => looksLikeClient(n, input.clientNames, input.knownNames))
   const fromKnown = input.knownNames.filter(n => !named || looksLikeClient(n, input.clientNames, input.knownNames))
   const at = (n: string): number => nameRegex(n)?.exec(plain)?.index ?? -1
@@ -198,7 +210,7 @@ export interface JudgeInput {
 
 export function judgeAnswer(input: JudgeInput): Verdict {
   const plain = plainText(input.text)
-  const aliases = [...input.clientNames, input.ownDomain.split('.')[0]]
+  const aliases = clientAliases(input.clientNames, input.ownDomain)
   const named = firstMatch(plain, aliases) !== null
   const others = otherBusinesses(input.text, plain, input, named)
   const target = named ? aliases : others.names.slice(0, 1)
@@ -249,20 +261,25 @@ export function buildQuestions(ctx: CollectContext, focusLocationId?: string): A
   return [q1, q2]
 }
 
+// The answer's shape (a list of results) could not be read at all. Asking again returns the same shape, so it is not asked again.
+export class ExploreShapeError extends Error {}
+
+// Each result is read on its own: one with no text or a broken citation costs that model's answer, not the other three.
 export function parseExplore(r: OpenSeoResult): z.infer<typeof RawResult>[] {
   let data: unknown = r.structured
   if (data === undefined || data === null) {
     const at = r.text.indexOf('{"prompt"')
     try { data = at >= 0 ? JSON.parse(r.text.slice(at)) : undefined } catch { data = undefined }
   }
-  const parsed = z.object({ results: z.array(RawResult) }).safeParse(data)
-  if (!parsed.success) throw new Error('explore_prompt returned an unreadable answer')
-  return parsed.data.results
+  const parsed = z.object({ results: z.array(z.unknown()) }).safeParse(data)
+  if (!parsed.success) throw new ExploreShapeError('explore_prompt returned an unreadable answer')
+  return parsed.data.results.flatMap(x => { const one = RawResult.safeParse(x); return one.success ? [one.data] : [] })
 }
 
 interface Asked { q: AiQuestion; got: Map<string, RawSuccess>; error: string | null }
 
-// One retry for models that errored or returned nothing; answers already cached cost nothing.
+// One retry for models that errored or returned nothing, asking only for those; answers already cached cost nothing.
+// A reply whose shape cannot be read is not asked for again: it would come back the same and be paid for twice.
 async function askQuestion(ctx: CollectContext, q: AiQuestion): Promise<Asked> {
   const asked: Asked = { q, got: new Map(), error: null }
   for (let attempt = 0; attempt < 2 && asked.got.size < MODELS.length; attempt++) {
@@ -270,15 +287,22 @@ async function askQuestion(ctx: CollectContext, q: AiQuestion): Promise<Asked> {
     try {
       const r = await ctx.session.callStructured('explore_prompt', { prompt: q.text, models: missing, highlightBrand: ctx.company.name, webSearch: true })
       for (const x of parseExplore(r)) if (x.status === 'success' && x.text.trim()) asked.got.set(x.model, x)
-    } catch (e) { asked.error = plainReason(e, 160) }
+    } catch (e) {
+      asked.error = plainReason(e, 160)
+      if (e instanceof ExploreShapeError) break
+    }
   }
   return asked
 }
 
+// A citation with no url is dropped on its own; the answer text and the other citations stay.
+const readCitations = (raw: readonly unknown[] | null | undefined): RawCitation[] =>
+  (raw ?? []).flatMap(c => { const one = RawCitation.safeParse(c); return one.success ? [one.data] : [] })
+
 function toAnswer(ctx: CollectContext, q: AiQuestion, label: string, r: RawSuccess, known: readonly string[]): AiAnswer {
   const clientNames = [ctx.company.name, ...ctx.locations.map(l => l.profileTitle)]
   const ownDomain = ctx.company.domain.toLowerCase().replace(/^www\./, '')
-  const v = judgeAnswer({ text: r.text, citations: r.citations ?? [], clientNames, ownDomain, knownNames: known })
+  const v = judgeAnswer({ text: r.text, citations: readCitations(r.citations), clientNames, ownDomain, knownNames: known })
   return { questionId: q.id, assistant: label, ...v, source: stamp(ctx, 'explore_prompt', q.text) }
 }
 
@@ -295,6 +319,7 @@ export async function collectAiCheck(ctx: CollectContext, options: AiCheckOption
   const answers = asked.flatMap(a => kept.map(m => toAnswer(ctx, a.q, m.label, a.got.get(m.id) as RawSuccess, options.knownNames ?? [])))
   const perQuestion = questions.map(q => ({ questionId: q.id, asked: kept.length, named: answers.filter(a => a.questionId === q.id && a.named).length }))
   const tallies = { asked: answers.length, named: answers.filter(a => a.named).length, perQuestion }
-  const checked = AiCheck.safeParse({ status: 'ok', assistants: kept.map(m => m.label), questions, answers, tallies })
+  const dropped = MODELS.filter(m => !kept.includes(m)).map(m => m.label)
+  const checked = AiCheck.safeParse({ status: 'ok', assistants: kept.map(m => m.label), questions, answers, ...(dropped.length ? { dropped } : {}), tallies })
   return checked.success ? checked.data : unavailable('The AI check result failed validation.')
 }

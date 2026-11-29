@@ -43,9 +43,9 @@ const GOOD: Record<string, unknown> = {
   get_keyword_metrics: { keywords: [{ keyword: 'a', search_volume: 5 }] },
   get_serp_results: { results: [{ keyword: 'a', ok: true, items: [] }] },
   get_local_rank_grid: { status: 'completed', grid: grid25 },
-  explore_prompt: { results: [{ status: 'success' }, { status: 'success' }] },
+  explore_prompt: { results: [{ status: 'success', text: 'Acme is a good choice.' }, { status: 'success', text: 'Try Acme.' }] },
   get_local_serp_results: { results: [{ rank: 1 }] },
-  get_backlinks_overview: { backlinks: 3 },
+  get_backlinks_overview: { overview: { overview: { summary: { rank: 30, backlinks: 3, referringDomains: 2 } } }, referringDomains: { rows: [{ domain: 'a.com', backlinks: 2 }] } },
 }
 
 const broken: CallCache = { get: () => Promise.reject(new Error('db down')), put: () => Promise.reject(new Error('db down')) }

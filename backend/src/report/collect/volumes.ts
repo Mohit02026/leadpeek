@@ -31,6 +31,9 @@ export interface VolumeOptions {
   queries?: VolumeQuery[]
   // Location the share line is about. Default: the location with the most measured searches.
   focusLocationId?: string | null
+  // Volumes the treatments plan already measured (a null is a phrase the tool had no estimate for). Phrases listed
+  // here are not asked again, so a second call that fails cannot take away numbers already in hand.
+  known?: Array<{ query: string; volume: number | null }>
 }
 
 const norm = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -77,14 +80,17 @@ export function buildVolumes(queries: VolumeQuery[], metrics: Map<string, number
 export async function collectVolumes(ctx: CollectContext, opts: VolumeOptions = {}): Promise<VolumesSection | Unavailable> {
   const queries = volumeQueries(ctx, opts.queries)
   if (!queries.length) return unavailable('no city treatment keywords to look up')
-  const askable = queries.map(q => q.query).filter(k => k.length <= MAX_KEYWORD_CHARS)
+  const known = new Map((opts.known ?? []).map(k => [norm(k.query), k.volume] as const))
+  const missing = queries.map(q => q.query).filter(q => !known.has(q))
+  const askable = missing.filter(k => k.length <= MAX_KEYWORD_CHARS)
+  if (!missing.length) return buildVolumes(queries, known, ctx, opts.focusLocationId)
   if (!askable.length) return unavailable('every keyword is longer than the tool accepts')
   try {
     const res = await ctx.session.callStructured('get_keyword_metrics', {
       keywords: askable, locationCode: opts.locationCode ?? 2840, languageCode: opts.languageCode ?? 'en', includeMonthlyTrends: false,
     })
     const metrics = parseKeywordMetrics(res.structured)
-    return 'status' in metrics ? metrics : buildVolumes(queries, metrics, ctx, opts.focusLocationId)
+    return 'status' in metrics ? metrics : buildVolumes(queries, new Map([...known, ...metrics]), ctx, opts.focusLocationId)
   } catch (e) {
     return unavailable(`the keyword metrics call failed: ${plainReason(e)}`)
   }

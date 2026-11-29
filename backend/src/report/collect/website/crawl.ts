@@ -13,13 +13,14 @@ export interface CrawlOpts {
   sleep?: (ms: number) => Promise<void>
 }
 
-export type StopReason = 'bot-wall' | 'rate-limited' | 'host-silent' | 'time-budget'
+// 'run-stopped': the hosted run was cut short (cost cap, time limit, aborted); `detail` says how.
+export type StopReason = 'bot-wall' | 'rate-limited' | 'host-silent' | 'time-budget' | 'run-stopped'
 
 export interface CrawlResult {
   pages: PageFacts[]
   // Wall-clock start of every request, in order, so the delay can be proven.
   startTimes: number[]
-  stopped: { reason: StopReason; url: string } | null
+  stopped: { reason: StopReason; url: string; detail?: string } | null
   failures: Array<{ url: string; reason: string }>
   attempted: number
 }

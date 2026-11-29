@@ -1,18 +1,18 @@
 import { z } from 'zod'
 import type { RunConfig } from './config'
+import { fold, namesMatch } from '../collect/nameMatch'
 
 // Finds a company's Google Business Profile from its website address: the Apify Google Maps
-// actor is searched by the bare host, and by the business name only when the host finds
-// nothing. A place is taken only when its website is the company's own host (or, for a
-// place with no website, the same name and city), so the first result is never adopted.
-// Never throws: a failure, a missing token or no match is null.
+// actor is searched by the bare host, and by the business name and city only when the host
+// search worked and found nothing. A place is taken only when its website is the company's own
+// host (or, for a place with no website, the same name and city); a chain's branches are told
+// apart by the entered city. Never throws: a failure, a missing token or no match is no business.
 
 const API = 'https://api.apify.com/v2'
 export const MAPS_ACTOR_PATH = 'acts/compass~crawler-google-places'
 export const MAPS_TIMEOUT_MS = 150_000
 export const MAPS_MAX_USD = 0.01
 const TERMINAL = new Set(['SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED-OUT'])
-const STOP = new Set(['the', 'and', 'llc', 'inc'])
 
 export interface MapsBusiness {
   name: string
@@ -71,15 +71,8 @@ export function hostOf(s: string): string {
   return s.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[/?#:]/)[0].replace(/\.$/, '')
 }
 
-const words = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP.has(w))
-
-// Most of the name's words appear in the title. Google's search is fuzzy, so one shared word is not enough.
-export function nameMatches(title: string, name: string): boolean {
-  const want = words(name)
-  if (!want.length) return false
-  const have = new Set(words(title))
-  return want.filter(w => have.has(w)).length / want.length >= 0.6
-}
+// Most of the name's words appear in the title (or the names match with spaces removed). Google's search is fuzzy, so one shared word is not enough.
+export const nameMatches = namesMatch
 
 // True when the form gives no name or profile link: such a location can only be found by its website.
 export const needsWebsiteLookup = (config: RunConfig): boolean =>
@@ -101,33 +94,67 @@ function toBusiness(p: Place): MapsBusiness | null {
   }
 }
 
-// The first place (in the order Google gave) that passes the test; items that do not parse are skipped.
-function pick(items: unknown[], accept: Accept): MapsBusiness | null {
+// Every distinct business (by cid, in the order Google gave) that passes the test; items that do not parse are skipped.
+function pickAll(items: unknown[], accept: Accept): MapsBusiness[] {
+  const found = new Map<string, MapsBusiness>()
   for (const raw of items) {
     const parsed = Place.safeParse(raw)
     if (!parsed.success || !accept(parsed.data)) continue
     const business = toBusiness(parsed.data)
-    if (business) return business
+    if (business && !found.has(business.cid)) found.set(business.cid, business)
   }
-  return null
+  return [...found.values()]
 }
 
-async function search(run: MapsRunner, query: string, accept: Accept): Promise<MapsBusiness | null> {
-  const r = await run(query).catch((): MapsRunResult => ({ ok: false, reason: 'the search threw' }))
-  return r.ok ? pick(r.items, accept) : null
+type Found = { ok: true; places: MapsBusiness[] } | { ok: false; reason: string }
+
+// A run that failed or errored is bought once more; one stopped for time or cost is not, it would only spend again.
+const RETRYABLE = /FAILED|HTTP \d{3}|threw|fetch failed/i
+const SPENT = /cost|limit|time/i
+
+async function runOnce(run: MapsRunner, query: string): Promise<MapsRunResult> {
+  return run(query).catch((): MapsRunResult => ({ ok: false, reason: 'the search threw' }))
+}
+
+async function search(run: MapsRunner, query: string, accept: Accept): Promise<Found> {
+  let r = await runOnce(run, query)
+  if (!r.ok && RETRYABLE.test(r.reason) && !SPENT.test(r.reason)) r = await runOnce(run, query)
+  return r.ok ? { ok: true, places: pickAll(r.items, accept) } : { ok: false, reason: r.reason }
+}
+
+const sameCity = (a: string | null | undefined, b: string): boolean => fold(a ?? '').trim() === fold(b).trim()
+
+// One business, or none. Chains share one website, so the entered city picks the branch; several distinct profiles
+// left over cannot be told apart and none is chosen.
+function choose(places: MapsBusiness[], city: string): { business: MapsBusiness | null; ambiguous: boolean } {
+  const here = city ? places.filter(p => sameCity(p.city, city)) : []
+  const pool = here.length ? here : places
+  return pool.length > 1 ? { business: null, ambiguous: true } : { business: pool[0] ?? null, ambiguous: false }
+}
+
+export interface MapsLookup { business: MapsBusiness | null; failure: string | null; ambiguous: boolean }
+const NOTHING: MapsLookup = { business: null, failure: null, ambiguous: false }
+
+// failure: why the search could not be read (a failed run is not "no match"). The name search runs only after a host search that worked and found nothing.
+export async function lookupBusinessByUrl(url: string, opts: MapsOptions = {}): Promise<MapsLookup> {
+  const token = opts.token ?? process.env.APIFY_API_TOKEN ?? ''
+  const host = hostOf(url)
+  if (!token || !host) return NOTHING
+  const run = opts.run ?? apifyMapsRunner(token)
+  const city = opts.city?.trim() ?? ''
+  const byHost = await search(run, host, p => websiteHost(p) === host)
+  if (!byHost.ok) return { ...NOTHING, failure: byHost.reason }
+  const first = choose(byHost.places, city)
+  const name = opts.name?.trim() ?? ''
+  if (first.business || first.ambiguous || !name) return { ...first, failure: null }
+  // A place with no website is adopted only on its name and the entered city: without a city any namesake would do.
+  const byName = await search(run, city ? `${name} ${city}` : name, p => websiteHost(p) === host
+    || (!p.website && !!city && nameMatches(p.title ?? '', name) && sameCity(p.city, city)))
+  return byName.ok ? { ...choose(byName.places, city), failure: null } : { ...NOTHING, failure: byName.reason }
 }
 
 export async function findBusinessByUrl(url: string, opts: MapsOptions = {}): Promise<MapsBusiness | null> {
-  const token = opts.token ?? process.env.APIFY_API_TOKEN ?? ''
-  const host = hostOf(url)
-  if (!token || !host) return null
-  const run = opts.run ?? apifyMapsRunner(token)
-  const byHost = await search(run, host, p => websiteHost(p) === host)
-  const name = opts.name?.trim() ?? ''
-  if (byHost || !name) return byHost
-  const city = opts.city?.trim().toLowerCase() ?? ''
-  return search(run, name, p => websiteHost(p) === host
-    || (!p.website && nameMatches(p.title ?? '', name) && (!city || (p.city ?? '').trim().toLowerCase() === city)))
+  return (await lookupBusinessByUrl(url, opts)).business
 }
 
 // The real runner. The token lives only in the Authorization header of this closure.

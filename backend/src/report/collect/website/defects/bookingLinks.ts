@@ -83,7 +83,7 @@ export function bookingDefect(cands: BookingCandidate[], results: LinkResult[], 
   const bad = done.find(r => r.errorText !== null)
   if (bad) {
     const cand = cands.find(c => c.url === bad.url) ?? cands[0]
-    return found({ foundOnPath: cand.foundOnPath, linkPath: linkPathOf(bad.url, siteHost), forwardsTo: forwardsTo(bad), errorText: bad.errorText ?? '', openedInBrowser: true })
+    return found({ foundOnPath: cand.foundOnPath, linkPath: linkPathOf(bad.url, siteHost), forwardsTo: forwardsTo(bad), errorText: bad.errorText ?? '', openedInBrowser: !bad.viaFetch })
   }
   if (!done.length) return unchecked('The booking links could not be opened in a browser (blocked, timed out or no browser available).')
   const skipped = results.length - done.length

@@ -115,30 +115,39 @@ async function readDirect(home: string, get: Getter): Promise<HomePage | null> {
 }
 
 // The hosted read of the homepage only. A bot wall or a failed run gives no page: nothing is worked around.
+// The page must be readable like a direct read: a hosted 404 or error page is not the homepage.
 async function readHosted(home: string, run: ActorRunner): Promise<HomePage | null> {
   const r = await run(actorInput(home, 1))
   if (!r.ok || r.usd > APIFY_MAX_USD) return null
   const page = htmlFromItems(r.items)
-  const crawl = crawlFromItems(r.items)
-  return page && crawl.pages.length ? { url: home, html: page.html, title: crawl.pages[0].title } : null
+  const first = crawlFromItems(r.items).pages[0]
+  const readable = first?.status === 'ok' || first?.status === 'needs-js'
+  return page && first && readable ? { url: home, html: page.html, title: first.title } : null
 }
 
-// On Railway our address is often refused, so the hosted read goes first (when a token is set); the direct read is the fallback.
+async function tryRead<T>(read: () => Promise<T | null>): Promise<T | null> {
+  try { return await read() } catch { return null }
+}
+
+// On Railway our address is often refused, so the hosted read goes first (when a token is set); the direct read is the fallback,
+// and runs when the hosted read fails, finds no page or throws. A page that cannot be parsed gives no identity; the run then
+// asks for the name and city instead.
 export async function readSiteIdentity(siteUrl: string, opts: IdentityOptions = {}): Promise<SiteIdentity | null> {
   const home = `${new URL(siteUrl).origin}/`
   const railway = opts.railway ?? Boolean(process.env.RAILWAY_ENVIRONMENT)
   const token = opts.apifyToken ?? process.env.APIFY_API_TOKEN ?? ''
-  try {
-    if (railway && token) {
-      const base = opts.apifyRun ?? apifyHttpRunner(token, { maxUsd: APIFY_MAX_USD, timeoutMs: APIFY_TIMEOUT_MS })
-      const run = opts.wrapRun ? opts.wrapRun(base) : base
-      const hosted = await readHosted(home, run)
-      if (hosted) return { ...identityFromPage(hosted), source: 'apify' }
-    }
-    const direct = await readDirect(home, opts.get ?? makeGetter(DIRECT_TIMEOUT_MS))
-    return direct ? { ...identityFromPage(direct), source: 'direct' } : null
-  } catch {
-    // A page that cannot be parsed gives no identity; the run then asks for the name and city instead.
-    return null
+  if (railway && token) {
+    const base = opts.apifyRun ?? apifyHttpRunner(token, { maxUsd: APIFY_MAX_USD, timeoutMs: APIFY_TIMEOUT_MS })
+    const run = opts.wrapRun ? opts.wrapRun(base) : base
+    const hosted = await tryRead(() => readHosted(home, run))
+    const named = hosted && tryIdentity(hosted)
+    if (named) return { ...named, source: 'apify' }
   }
+  const direct = await tryRead(() => readDirect(home, opts.get ?? makeGetter(DIRECT_TIMEOUT_MS)))
+  const identity = direct && tryIdentity(direct)
+  return identity ? { ...identity, source: 'direct' } : null
+}
+
+function tryIdentity(page: HomePage): Omit<SiteIdentity, 'source'> | null {
+  try { return identityFromPage(page) } catch { return null }
 }

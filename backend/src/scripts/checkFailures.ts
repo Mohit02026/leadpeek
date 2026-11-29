@@ -37,7 +37,7 @@ type Mode = typeof MODES[number]
 // The right shape with nothing in it, per tool: what a provider returns when it has no rows.
 const EMPTY_ROWS: Record<string, unknown> = {
   get_business_profile: { profile: null }, search_serp_locations: { locations: [] }, get_keyword_metrics: { keywords: [] },
-  get_local_serp_results: { results: [] }, get_serp_results: { results: [] }, get_local_rank_grid: { points: [] },
+  get_local_serp_results: { results: [] }, get_serp_results: { results: [] }, get_local_rank_grid: { status: 'completed', grid: [] },
   explore_prompt: { results: [] }, get_backlinks_overview: {},
 }
 

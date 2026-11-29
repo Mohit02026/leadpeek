@@ -12,6 +12,8 @@ const API = 'https://api.apify.com/v2'
 export const ACTOR_PATH = 'acts/apify~website-content-crawler'
 export const APIFY_TIMEOUT_MS = 300_000
 const CALL_MS = 90_000
+// The start call waits for the run to finish (waitForFinish), so its own limit has to be longer than that wait.
+const START_CALL_MS = 180_000
 const TERMINAL = new Set(['SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED-OUT'])
 
 export interface ActorInput {
@@ -28,7 +30,8 @@ export interface ActorInput {
   removeCookieWarnings: boolean
 }
 
-export type ActorRunResult = { ok: true; items: unknown[]; usd: number } | { ok: false; reason: string }
+// `stoppedEarly`: the run was cut short (cost cap, time limit, aborted, timed out); `items` are the pages it had read by then.
+export type ActorRunResult = { ok: true; items: unknown[]; usd: number; stoppedEarly?: string } | { ok: false; reason: string }
 export type ActorRunner = (input: ActorInput) => Promise<ActorRunResult>
 
 const Item = z.object({
@@ -124,52 +127,90 @@ export function crawlFromItems(items: unknown[]): HostedCrawl {
   return out
 }
 
-async function call(token: string, method: 'GET' | 'POST', url: string, body?: unknown): Promise<unknown> {
-  const res = await fetch(url, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(CALL_MS),
-  })
-  if (!res.ok) throw new Error(`Apify answered HTTP ${res.status}`)
-  return res.json()
+// The HTTP layer, injectable so the run logic can be tested without Apify.
+export type ApifyCall = (method: 'GET' | 'POST', url: string, body?: unknown, timeoutMs?: number) => Promise<unknown>
+
+export function httpCall(token: string, fetchImpl: typeof fetch = fetch): ApifyCall {
+  return async (method, url, body, timeoutMs = CALL_MS) => {
+    const res = await fetchImpl(url, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (!res.ok) throw new Error(`Apify answered HTTP ${res.status}`)
+    return res.json()
+  }
+}
+
+export interface RunLimits { maxUsd: number; timeoutMs: number; pauseMs?: number }
+
+const pause = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
+
+// One retry for a request that only reads: a dropped poll or dataset read must not lose a run that is already paid for.
+async function readTwice<T>(read: () => Promise<T>, pauseMs: number): Promise<T> {
+  try { return await read() } catch { await pause(pauseMs); return read() }
 }
 
 // A run still going past the time limit or the cost cap is aborted; the abort itself is best effort.
-async function abort(token: string, runId: string): Promise<void> {
-  await call(token, 'POST', `${API}/actor-runs/${runId}/abort`).catch(() => undefined)
+async function abort(call: ApifyCall, runId: string): Promise<void> {
+  await call('POST', `${API}/actor-runs/${runId}/abort`).catch(() => undefined)
 }
 
-async function settle(token: string, first: Run, maxUsd: number, deadline: number): Promise<{ run: Run; stop: string | null }> {
-  let run = first
-  while (!TERMINAL.has(run.status)) {
-    const overCost = (run.usageTotalUsd ?? 0) > maxUsd
-    if (overCost || Date.now() > deadline) {
-      await abort(token, run.id)
-      return { run, stop: overCost ? `the run passed the ${maxUsd} USD cost cap and was stopped` : 'the run passed the time limit and was stopped' }
-    }
-    run = RunEnvelope.parse(await call(token, 'GET', `${API}/actor-runs/${run.id}?waitForFinish=60`)).data
+const pollRun = async (call: ApifyCall, id: string): Promise<Run> => RunEnvelope.parse(await call('GET', `${API}/actor-runs/${id}?waitForFinish=60`)).data
+
+// `live.run` always holds the newest state read, so a poll that throws still leaves the run id to abort.
+async function settle(call: ApifyCall, live: { run: Run }, o: RunLimits, deadline: number): Promise<string | null> {
+  while (!TERMINAL.has(live.run.status)) {
+    const overCost = (live.run.usageTotalUsd ?? 0) > o.maxUsd
+    if (overCost || Date.now() > deadline) return overCost ? `the run passed the ${o.maxUsd} USD cost cap and was stopped` : 'the run passed the time limit and was stopped'
+    live.run = await readTwice(() => pollRun(call, live.run.id), o.pauseMs ?? 2000)
   }
-  return { run, stop: null }
+  return null
 }
 
-async function runAndRead(token: string, input: ActorInput, o: { maxUsd: number; timeoutMs: number }): Promise<ActorRunResult> {
-  const deadline = Date.now() + o.timeoutMs
-  const start = await call(token, 'POST', `${API}/${ACTOR_PATH}/runs?waitForFinish=150&timeout=${Math.ceil(o.timeoutMs / 1000)}`, input)
-  const { run, stop } = await settle(token, RunEnvelope.parse(start).data, o.maxUsd, deadline)
-  if (stop) return { ok: false, reason: stop }
-  if (run.status !== 'SUCCEEDED') return { ok: false, reason: `the run ended as ${run.status}` }
+// Why the run did not simply finish, or null when it succeeded within the cap.
+function haltReason(run: Run, stop: string | null, maxUsd: number): string | null {
+  if (stop) return stop
+  if (run.status !== 'SUCCEEDED') return `the run ended as ${run.status}`
   const usd = run.usageTotalUsd ?? 0
-  if (usd > o.maxUsd) return { ok: false, reason: `the run cost ${usd.toFixed(3)} USD, above the ${o.maxUsd} USD cap` }
-  const items = await call(token, 'GET', `${API}/datasets/${run.defaultDatasetId}/items?format=json`)
-  return Array.isArray(items) ? { ok: true, items, usd } : { ok: false, reason: 'the dataset was not a list of items' }
+  return usd > maxUsd ? `the run cost ${usd.toFixed(3)} USD, above the ${maxUsd} USD cap` : null
+}
+
+async function readItems(call: ApifyCall, datasetId: string, pauseMs: number): Promise<unknown[] | null> {
+  const items = await readTwice(() => call('GET', `${API}/datasets/${datasetId}/items?format=json`), pauseMs)
+  return Array.isArray(items) ? items : null
+}
+
+// Whatever ended the run, the pages it had already read are paid for, so they are read and returned flagged
+// `stoppedEarly`. A run left going is aborted here, whether it was stopped, timed out or a poll failed.
+export async function runAndRead(call: ApifyCall, input: ActorInput, o: RunLimits): Promise<ActorRunResult> {
+  const deadline = Date.now() + o.timeoutMs
+  const start = RunEnvelope.parse(await call('POST', `${API}/${ACTOR_PATH}/runs?waitForFinish=150&timeout=${Math.ceil(o.timeoutMs / 1000)}`, input, START_CALL_MS)).data
+  const live = { run: start }
+  let stop: string | null = null
+  let failed: unknown = null
+  try {
+    stop = await settle(call, live, o, deadline)
+  } catch (e) {
+    failed = e
+  } finally {
+    if (!TERMINAL.has(live.run.status)) await abort(call, live.run.id)
+  }
+  const reason = failed ? `the Apify request failed (${(failed instanceof Error ? failed.message : 'unknown error').slice(0, 120)}) and the run was stopped` : haltReason(live.run, stop, o.maxUsd)
+  const usd = live.run.usageTotalUsd ?? 0
+  const items = await readItems(call, start.defaultDatasetId, o.pauseMs ?? 2000).catch(() => null)
+  if (!items) return { ok: false, reason: reason ?? 'the dataset was not a list of items' }
+  if (!reason) return { ok: true, items, usd }
+  return items.length ? { ok: true, items, usd, stoppedEarly: reason } : { ok: false, reason }
 }
 
 // The real runner. The token lives only in this closure and in the Authorization header.
-export function apifyHttpRunner(token: string, o: { maxUsd: number; timeoutMs: number }): ActorRunner {
+export function apifyHttpRunner(token: string, o: RunLimits, fetchImpl: typeof fetch = fetch): ActorRunner {
+  const call = httpCall(token, fetchImpl)
   return async input => {
     try {
-      return await runAndRead(token, input, o)
+      return await runAndRead(call, input, o)
     } catch (e) {
       return { ok: false, reason: `the Apify request failed (${(e instanceof Error ? e.message : 'unknown error').slice(0, 120)})` }
     }
@@ -183,7 +224,17 @@ export async function apifyFetchSite(startUrl: string, o: HostedOpts): Promise<H
   const host = new URL(startUrl).hostname
   const r = await o.run(actorInput(startUrl, o.maxPages))
   if (!r.ok) return { ok: false, reason: `The Apify read of ${host} failed: ${r.reason}.` }
-  if (r.usd > o.maxUsd) return { ok: false, reason: `The Apify read of ${host} cost ${r.usd.toFixed(3)} USD, above the ${o.maxUsd} USD cap.` }
+  // A run that was stopped has already spent its money: the pages it read are kept, whatever it cost.
+  if (r.usd > o.maxUsd && !r.stoppedEarly) return { ok: false, reason: `The Apify read of ${host} cost ${r.usd.toFixed(3)} USD, above the ${o.maxUsd} USD cap.` }
   if (!r.items.length) return { ok: false, reason: `Apify returned no pages for ${host}.` }
-  return { ok: true, crawl: crawlFromItems(r.items), usd: r.usd }
+  const crawl = crawlFromItems(r.items)
+  if (r.stoppedEarly) crawl.stopped ??= { reason: 'run-stopped', url: startUrl, detail: r.stoppedEarly }
+  return { ok: true, crawl, usd: r.usd }
+}
+
+// A read worth keeping in the call cache: it ran to the end, no wall or 429 appeared, and at least one item names a page.
+export function isKeepable(r: ActorRunResult): boolean {
+  if (!r.ok || r.stoppedEarly || !r.items.length) return false
+  const crawl = crawlFromItems(r.items)
+  return crawl.stopped === null && crawl.pages.length + crawl.failures.filter(f => f.url).length > 0
 }

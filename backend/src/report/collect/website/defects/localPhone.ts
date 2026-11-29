@@ -15,17 +15,21 @@ function mostCommon(pages: PageFacts[], skip: Set<string>): string | null {
 export interface LocalPhoneInput { pages: PageFacts[]; locations: LocationRef[]; locationPages: LocationPages }
 
 function rowFor(l: LocationRef, page: PageFacts | null): E['locationPages'][number] {
-  const shown = page?.phones.slice(0, 6) ?? []
+  const all = page?.phones ?? []
   const mine = l.phone ? phoneDigits(l.phone) : null
-  return { locationId: l.id, url: page?.url ?? null, phonesShown: shown, showsProfilePhone: mine !== null && shown.some(s => phoneDigits(s) === mine) }
+  // The list printed in the evidence is short; the match runs over every phone found on the page.
+  return { locationId: l.id, url: page?.url ?? null, phonesShown: all.slice(0, 6), showsProfilePhone: mine !== null && all.some(s => phoneDigits(s) === mine) }
 }
 
 export function localPhoneDefect(i: LocalPhoneInput): Outcome<E> {
   const readable = i.pages.filter(isReadable)
   const withPhone = i.locations.filter(l => l.phone)
   if (!withPhone.length) return unchecked('No location has a phone number on its Google profile, so there is nothing to compare the site against.')
-  const judged = withPhone.filter(l => i.locationPages.get(l.id))
-  if (!judged.length) return unchecked('No location page could be identified in the sitemap for any location with a profile phone.')
+  const withPage = withPhone.filter(l => i.locationPages.get(l.id))
+  // A location page cut at the byte cap may show the phone past the cut, so it is not judged.
+  const judged = withPage.filter(l => !i.locationPages.get(l.id)?.truncated)
+  if (!withPage.length) return unchecked('No location page could be identified in the sitemap for any location with a profile phone.')
+  if (!judged.length) return unchecked('The location pages were too large to read in full, so their phone numbers cannot be judged.')
   const profile = new Set(withPhone.map(l => phoneDigits(l.phone ?? '')))
   const rows = i.locations.slice(0, 4).map(l => rowFor(l, i.locationPages.get(l.id) ?? null))
   const evidence: E = {
@@ -37,6 +41,6 @@ export function localPhoneDefect(i: LocalPhoneInput): Outcome<E> {
   }
   const wrong = judged.filter(l => !rows.find(r => r.locationId === l.id)?.showsProfilePhone)
   const skipped = i.locations.length - judged.length
-  const note = skipped > 0 ? `${skipped} location(s) had no page or no profile phone and were not judged.` : null
+  const note = skipped > 0 ? `${skipped} location(s) had no page, no profile phone or a page too large to read in full and were not judged.` : null
   return wrong.length ? found(evidence, note) : clear(evidence)
 }

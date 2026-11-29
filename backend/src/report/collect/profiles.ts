@@ -34,9 +34,13 @@ export interface ProfilesOptions {
 
 const host = (s: string): string => s.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]
 
-// Largest by reviews; ties go to the higher rating, then the better rank.
-export function pickRival(rows: DoorRow[], own: { cids: Set<string>; host: string }): DoorRow | null {
-  const rivals = rows.filter(r => (r.cid === null || !own.cids.has(r.cid)) && !(r.domain && host(r.domain) === own.host)
+const compact = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+// Largest by reviews; ties go to the higher rating, then the better rank. A row with no cid, or a duplicate listing, that carries the
+// client's own name is the client and never its rival.
+export function pickRival(rows: DoorRow[], own: { cids: Set<string>; host: string; names?: string[] }): DoorRow | null {
+  const mine = new Set((own.names ?? []).map(compact).filter(Boolean))
+  const rivals = rows.filter(r => (r.cid === null || !own.cids.has(r.cid)) && !(r.domain && host(r.domain) === own.host) && !mine.has(compact(r.title))
     && (r.reviews ?? 0) > 0 && r.rating !== null)
   rivals.sort((a, b) => (b.reviews ?? 0) - (a.reviews ?? 0) || (b.rating ?? 0) - (a.rating ?? 0) || a.rank - b.rank)
   return rivals[0] ?? null
@@ -84,7 +88,7 @@ async function rivalFor(ctx: CollectContext, loc: ResolvedLocation, opts: Profil
   if (!keyword) { opts.warn?.(`${loc.id}: no door search keyword, rival left out`); return null }
   const got = await attempt(() => doorRowsFor(ctx, loc, keyword, opts))
   if (!got.ok) { opts.warn?.(`${loc.id}: door search failed (${got.error}), rival left out`); return null }
-  const own = { cids: new Set(ctx.locations.map(l => l.cid)), host: host(ctx.company.domain) }
+  const own = { cids: new Set(ctx.locations.map(l => l.cid)), host: host(ctx.company.domain), names: [ctx.company.name, ...ctx.locations.map(l => l.profileTitle)] }
   const row = pickRival(got.value.rows, own)
   if (!row || row.reviews === null || row.rating === null) { opts.warn?.(`${loc.id}: no rival with reviews in "${keyword}" results`); return null }
   const area = cityOf(row.address)
@@ -113,12 +117,13 @@ export function summarize(rows: Profile[]): { totalReviews: number; mostOneStar:
 
 export async function collectProfiles(ctx: CollectContext, opts: ProfilesOptions = {}): Promise<ProfilesSection> {
   const rows: Profile[] = []
+  let firstReason = ''
   for (const loc of ctx.locations) {
     const got = await attempt(async () => rowFor(ctx, loc, await profileFor(ctx, loc, opts), await rivalFor(ctx, loc, opts)))
     if (got.ok) rows.push(got.value)
-    else opts.warn?.(`${loc.id}: profile left out (${got.error})`)
+    else { firstReason ||= got.error; opts.warn?.(`${loc.id}: profile left out (${got.error})`) }
   }
-  if (!rows.length) return { status: 'unavailable', reason: ctx.locations.length ? 'no Google Business Profile could be read for any location' : 'no location has a Google Business Profile' }
+  if (!rows.length) return { status: 'unavailable', reason: ctx.locations.length ? `no Google Business Profile could be read for any location${firstReason ? ` (${firstReason})` : ''}` : 'no location has a Google Business Profile' }
   const parsed = Profiles.safeParse({ status: 'ok', rows, ...summarize(rows) })
   return parsed.success ? parsed.data : { status: 'unavailable', reason: `profile data failed validation: ${parsed.error.issues[0]?.message ?? 'unknown'}` }
 }

@@ -41,6 +41,20 @@ export class ForbiddenTool extends Error {
   }
 }
 
+// The run's time limit passed (services/seoRunGuard.ts): nothing new may be bought, answers already held are still served.
+export class RunStopped extends Error {
+  constructor(public readonly tool: string) {
+    super(`the run was stopped at its time limit before ${tool} could run`)
+    this.name = 'RunStopped'
+  }
+}
+
+// Once this run has started a paid audit, the free reads that follow it (status polls, pages, issues; report/run/estimate.ts FREE_TOOLS)
+// are still counted but the cap does not refuse them: an audit that was paid for must be read, even when the paid calls have used the
+// cap up. Their own ceiling stops a loop. Before an audit was started the cap is hard for every call.
+const AUDIT_READS = new Set(['list_site_audits', 'get_audit_status', 'get_audit_pages', 'get_audit_issues'])
+const FREE_PAST_CAP = 60
+
 export type Transport = (tool: string, args: Record<string, unknown>) => Promise<OpenSeoResult>
 
 // Tools whose input schema has no projectId (raw/_tools.json; checked by checkRun.ts).
@@ -57,6 +71,8 @@ export interface SessionOptions {
   // Answers kept from earlier runs. Asked before a live call; a hit is not bought and not counted.
   cache?: CallCache
   clock?: () => string
+  // Set at the run's time limit: from then on no live call is sent.
+  signal?: AbortSignal
 }
 
 // A fixed number of slots; a finishing call hands its slot straight to the next waiter.
@@ -83,6 +99,10 @@ export class RunSession implements ToolSession {
   private readonly memo = new Map<string, { tool: string; args: Record<string, unknown>; result: OpenSeoResult }>()
   private readonly gate: Gate
   private readonly cache: CallCache | undefined
+  private readonly pending = new Set<Promise<void>>()
+  private readonly inflight = new Map<string, Promise<OpenSeoResult>>()
+  private freePastCap = 0
+  private auditStarted = false
   private seq = 0
   private used = 0
   private last: string | null = null
@@ -165,15 +185,48 @@ export class RunSession implements ToolSession {
     if (replayed) { this.memo.set(key, { tool, args, result: replayed }); return replayed }
     if (this.refused(tool)) throw new ForbiddenTool(tool)
     if (!this.o.transport) throw new ReplayMiss(tool)
+    if (!useMemo) return this.buy(key, tool, args, false)
+    // An identical call already on its way is shared, not sent a second time. Once it ends the entry is gone,
+    // so a caller that retries after a failure goes out again.
+    const flying = this.inflight.get(key)
+    if (flying) return flying
+    const started = this.buy(key, tool, args, true).finally(() => this.inflight.delete(key))
+    this.inflight.set(key, started)
+    return started
+  }
+
+  private async buy(key: string, tool: string, args: Record<string, unknown>, useMemo: boolean): Promise<OpenSeoResult> {
     const kept = useMemo ? await this.fromCache(key, tool, args) : null
     if (kept) { this.memo.set(key, { tool, args, result: kept }); return kept }
-    if (this.used >= this.o.maxCalls) { this.capReached = true; throw new CapExceeded(this.o.maxCalls, tool) }
-    this.used++
-    const n = ++this.seq
-    const result = await this.gate.run(() => this.live(n, tool, args))
+    // Counted when the call takes its slot, so a call that waited for a slot and then meets the stop signal costs nothing.
+    const result = await this.gate.run(() => { if (this.o.signal?.aborted) throw new RunStopped(tool); return this.live(this.charge(tool), tool, args) })
     this.memo.set(key, { tool, args, result })
-    if (this.cache && CACHEABLE_TOOLS.has(tool) && worthKeeping(tool, result)) this.cache.put(key, tool, result).catch(() => undefined)
+    if (tool === PAID_AUDIT_TOOL) this.auditStarted = true
+    if (this.cache && CACHEABLE_TOOLS.has(tool) && worthKeeping(tool, result)) this.keep(key, tool, result)
     return result
+  }
+
+  private charge(tool: string): number {
+    if (this.used < this.o.maxCalls) this.used++
+    else if (this.auditStarted && AUDIT_READS.has(tool) && this.freePastCap < FREE_PAST_CAP) { this.freePastCap++; this.used++ }
+    else { this.capReached = true; throw new CapExceeded(this.o.maxCalls, tool) }
+    return ++this.seq
+  }
+
+  private keep(key: string, tool: string, result: OpenSeoResult): void {
+    const write = (this.cache as CallCache).put(key, tool, result).catch(() => undefined)
+    this.pending.add(write)
+    void write.then(() => this.pending.delete(write))
+  }
+
+  // Waits (at most `waitMs`) for the answers still being written to the call cache, so a run that ends or fails
+  // does not lose what it paid for: the re-run reads them from the cache.
+  async flushCache(waitMs = 5000): Promise<void> {
+    if (!this.pending.size) return
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<void>(resolve => { timer = setTimeout(resolve, waitMs) })
+    await Promise.race([Promise.all([...this.pending]).then(() => undefined), late])
+    clearTimeout(timer)
   }
 
   // A kept answer is saved in the run like a local step: shown in the call log with the time it was first fetched, never counted.

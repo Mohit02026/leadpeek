@@ -10,12 +10,13 @@ import { join } from 'path'
 export type Json = Record<string, unknown>
 export interface CdpEvent { method: string; params: Json }
 
-interface WsLike {
+export interface WsLike {
   send(data: string): void
   close(): void
   onopen: (() => void) | null
   onerror: ((e: unknown) => void) | null
   onmessage: ((e: { data: unknown }) => void) | null
+  onclose?: (() => void) | null
 }
 type WsCtor = new (url: string) => WsLike
 
@@ -58,27 +59,49 @@ function fontEnv(): NodeJS.ProcessEnv {
 
 export function findChrome(): string {
   const fromEnv = process.env.CHROME_PATH
+  // A path that was set on purpose and points nowhere is a setup mistake: falling back to another browser would hide it.
+  if (fromEnv && !existsSync(fromEnv)) throw new Error(`CHROME_PATH is set to "${fromEnv}" but no file exists there. Fix or unset it.`)
   const found = [fromEnv, ...CHROME_CANDIDATES, ...onPath()].find((p) => p && existsSync(p))
   if (!found) throw new Error('No Chrome or Edge found. Set CHROME_PATH.')
   return found
 }
+
+// A command that gets no answer must not hang the caller forever; callers may pass their own limit per command.
+export const COMMAND_TIMEOUT_MS = 60_000
+const CONNECT_TIMEOUT_MS = 15_000
+const HTTP_TIMEOUT_MS = 15_000
 
 export class Cdp {
   private nextId = 1
   private pending = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void }>()
   private handlers: Array<(e: CdpEvent) => void> = []
 
-  private constructor(private ws: WsLike) {
+  private constructor(private ws: WsLike, private commandTimeoutMs: number) {
     ws.onmessage = (e) => this.dispatch(String(e.data))
+    // Chrome dying or the socket dropping answers every command still waiting, so none of them waits for ever.
+    ws.onclose = () => this.failAll(new Error('CDP connection closed'))
+    ws.onerror = () => this.failAll(new Error('CDP websocket failed'))
   }
 
-  static connect(url: string): Promise<Cdp> {
+  // For tests and callers that already hold a socket.
+  static fromSocket(ws: WsLike, commandTimeoutMs = COMMAND_TIMEOUT_MS): Cdp {
+    return new Cdp(ws, commandTimeoutMs)
+  }
+
+  static connect(url: string, o: { commandTimeoutMs?: number; connectTimeoutMs?: number } = {}): Promise<Cdp> {
     const Ctor = (globalThis as unknown as { WebSocket: WsCtor }).WebSocket
     return new Promise((resolve, reject) => {
       const ws = new Ctor(url)
-      ws.onopen = () => resolve(new Cdp(ws))
-      ws.onerror = () => reject(new Error('CDP websocket failed'))
+      const timer = setTimeout(() => { try { ws.close() } catch { /* already closed */ } reject(new Error('CDP websocket did not open in time')) }, o.connectTimeoutMs ?? CONNECT_TIMEOUT_MS)
+      ws.onopen = () => { clearTimeout(timer); resolve(new Cdp(ws, o.commandTimeoutMs ?? COMMAND_TIMEOUT_MS)) }
+      ws.onerror = () => { clearTimeout(timer); reject(new Error('CDP websocket failed')) }
     })
+  }
+
+  private failAll(e: Error): void {
+    const waiting = [...this.pending.values()]
+    this.pending.clear()
+    waiting.forEach((p) => p.reject(e))
   }
 
   private dispatch(raw: string): void {
@@ -92,11 +115,15 @@ export class Cdp {
     }
   }
 
-  send(method: string, params: Json = {}): Promise<Json> {
+  send(method: string, params: Json = {}, timeoutMs: number = this.commandTimeoutMs): Promise<Json> {
     const id = this.nextId++
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      this.ws.send(JSON.stringify({ id, method, params }))
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`CDP ${method} got no answer in ${Math.round(timeoutMs / 1000)} s`))
+      }, timeoutMs)
+      this.pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v) }, reject: (e) => { clearTimeout(timer); reject(e) } })
+      try { this.ws.send(JSON.stringify({ id, method, params })) } catch (e) { this.pending.delete(id); clearTimeout(timer); reject(e instanceof Error ? e : new Error('CDP send failed')) }
     })
   }
 
@@ -121,22 +148,40 @@ function readPort(dir: string, deadline: number): Promise<number> {
   })
 }
 
-export async function launchChrome(): Promise<Browser> {
+export interface LaunchOptions {
+  // Replace the browser binary, its arguments and the waits (tests use a stand-in browser; callers normally pass nothing).
+  chromePath?: string
+  args?: (profileDir: string) => string[]
+  readyTimeoutMs?: number
+  httpTimeoutMs?: number
+  commandTimeoutMs?: number
+}
+
+export async function launchChrome(o: LaunchOptions = {}): Promise<Browser> {
+  // Found before the profile folder is made, so a missing browser leaves nothing behind.
+  const exe = o.chromePath ?? findChrome()
   const dir = mkdtempSync(join(tmpdir(), 'ix-chrome-'))
-  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run',
+  const args = o.args?.(dir) ?? ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run',
     '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', '--mute-audio', ...containerFlags(), 'about:blank']
-  const proc: ChildProcess = spawn(findChrome(), args, { stdio: 'ignore', env: fontEnv() })
+  const proc: ChildProcess = spawn(exe, args, { stdio: 'ignore', env: fontEnv() })
   const stop = (): void => {
     proc.kill()
     setTimeout(() => { try { rmSync(dir, { recursive: true, force: true }) } catch { /* locked profile is harmless */ } }, 1500)
   }
+  // A browser that cannot start or dies on start is reported at once, not after the 20 s wait.
+  const died = new Promise<never>((_, reject) => {
+    proc.once('error', (e) => reject(new Error(`Chrome could not be started (${e.message})`)))
+    proc.once('exit', (code) => reject(new Error(`Chrome exited with code ${code} before it was ready`)))
+  })
+  died.catch(() => undefined)
   try {
-    const port = await readPort(dir, Date.now() + 20000)
-    const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })
+    const port = await Promise.race([readPort(dir, Date.now() + (o.readyTimeoutMs ?? 20000)), died])
+    const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT', signal: AbortSignal.timeout(o.httpTimeoutMs ?? HTTP_TIMEOUT_MS) })
     const target = (await res.json()) as { webSocketDebuggerUrl: string }
-    return { page: await Cdp.connect(target.webSocketDebuggerUrl), stop }
+    return { page: await Cdp.connect(target.webSocketDebuggerUrl, { commandTimeoutMs: o.commandTimeoutMs, connectTimeoutMs: o.httpTimeoutMs }), stop }
   } catch (e) {
     stop()
+    if (e instanceof Error && e.name === 'TimeoutError') throw new Error('Chrome opened its debugging port but did not answer the request for a page in time')
     throw e
   }
 }

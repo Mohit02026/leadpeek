@@ -25,10 +25,17 @@ const FLUFF = new Set(['expert', 'experts', 'affordable', 'professional', 'local
 const SERVICE_WORDS = new Set(['repair', 'repairs', 'install', 'installation', 'replacement', 'removal', 'cleaning', 'inspection', 'inspections', 'treatment', 'treatments', 'service', 'services', 'therapy', 'maintenance', 'restoration', 'remodel', 'remodeling'])
 const MAX_NAMES = 16
 
+// A stray "%" or a Latin-1 escape in a path ("/50%-off-laser/", "/caf%E9/") must not take the whole plan down: the raw segment is kept.
+const decode = (seg: string): string => { try { return decodeURIComponent(seg) } catch { return seg } }
+
 const words = (slug: string): string[] => slug.toLowerCase().split('-').filter(Boolean)
 const stem = (w: string): string => (w.length >= 5 ? w.slice(0, 5) : w)
 
 const stripPlaces = (parts: string[], places: Set<string>): string[] => parts.filter(w => !places.has(w) && !FLUFF.has(w))
+
+const pathSegments = (u: string): string[] => {
+  try { return new URL(u).pathname.split('/').filter(Boolean).map(decode) } catch { return [] }
+}
 
 // Tier 0 = a page inside a service folder. Tier 1 = a short top-level slug that names a service (a service word,
 // or a word of one of the Google profile categories). Tier 2 = any other short, clean top-level slug.
@@ -38,7 +45,7 @@ export function serviceNamesFromUrls(urls: string[], cities: string[], categorie
   const catStems = new Set(categories.flatMap(c => words(c.toLowerCase().replace(/\s+/g, '-')).filter(w => w.length >= 4).map(stem)))
   const tiers: string[][] = [[], [], []]
   for (const u of urls) {
-    const segs = new URL(u).pathname.split('/').filter(Boolean).map(s => decodeURIComponent(s))
+    const segs = pathSegments(u)
     if (!segs.length || segs.some(s => SKIP_SEGMENTS.test(s))) continue
     const folder = segs.length === 2 && SERVICE_FOLDERS.has(segs[0].toLowerCase())
     const flat = segs.length === 1
@@ -53,16 +60,25 @@ export function serviceNamesFromUrls(urls: string[], cities: string[], categorie
   return [...new Set(tiers.flat())].slice(0, MAX_NAMES)
 }
 
+// A site that cannot be read is a warning, never an empty plan: the profile categories still make a list.
+async function namesFromSite(siteUrl: string, categories: string[][], cities: string[], get: Getter, warnings: string[]): Promise<string[]> {
+  try {
+    const found = await discover(siteUrl, get, 200)
+    if (found.ok) return serviceNamesFromUrls(found.urls, cities, categories.flat())
+    warnings.push(`service pages could not be read from the site (${found.reason}); only Google profile categories were used`)
+  } catch (e) {
+    warnings.push(`service pages could not be read from the site (${e instanceof Error ? e.message : 'unknown error'}); only Google profile categories were used`)
+  }
+  return []
+}
+
 export interface ServiceSources { services: string[]; fromSite: number; fromProfiles: number; warnings: string[] }
 
 // categories: every Google category of every location, primary first.
 export async function deriveServices(siteUrl: string, categories: string[][], cities: string[], get: Getter = makeGetter()): Promise<ServiceSources> {
   const warnings: string[] = []
   const fromProfiles = categories.flatMap(c => c.slice(1))
-  let fromSite: string[] = []
-  const found = await discover(siteUrl, get, 200)
-  if (found.ok) fromSite = serviceNamesFromUrls(found.urls, cities, categories.flat())
-  else warnings.push(`service pages could not be read from the site (${found.reason}); only Google profile categories were used`)
+  const fromSite = await namesFromSite(siteUrl, categories, cities, get, warnings)
   const services = [...new Set([...fromSite, ...fromProfiles])]
   return { services, fromSite: fromSite.length, fromProfiles: fromProfiles.length, warnings }
 }

@@ -66,7 +66,9 @@ export async function volumes(e: Env): Promise<Section<'volumes'>> {
   const queries = e.plan.pairs.map(p => ({ locationId: p.locationId, query: p.cityQuery }))
   const focus = e.plan.focusLocationId
   const dropped = e.plan.dropped.filter(d => d.locationId === (focus ?? e.located.forCity[0]?.id)).map(d => ({ locationId: d.locationId, query: d.query }))
-  return collectVolumes(ctxFor(e, e.located.forCity), { queries: [...queries, ...dropped], focusLocationId: focus })
+  // The treatments stage already bought these numbers; asking again would cost a second call and could lose them if it failed.
+  const known = e.plan.volumeChecked ? e.plan.volumes.map(v => ({ query: v.query, volume: v.volume })) : []
+  return collectVolumes(ctxFor(e, e.located.forCity), { queries: [...queries, ...dropped], focusLocationId: focus, known })
 }
 
 export async function siteAudit(e: Env, runDate: string): Promise<AuditResult> {
@@ -111,7 +113,7 @@ export async function otherNames(e: Env, st: Section<'standing'>, ai: Section<'a
   const questions = isOk(ai) ? ai.questions : []
   return collectOtherNames(ctxFor(e, e.located.resolved), {
     aiAnswers: aiAnswerTexts(e.session, questions),
-    referringDomains: 'parsed' in fetched ? fetched.parsed.domains : [],
+    referringDomains: 'parsed' in fetched && fetched.parsed.domainsRead ? fetched.parsed.domains : null,
     doorSerps: doorSerps(e.session, e.located.resolved),
     citySerps: citySerps(e.session, isOk(st) ? st : null),
   })
