@@ -6,12 +6,18 @@ import { addressView, phoneDisplay } from './facts'
 // address is disputed, no rating unless it comes from Google, no image (C5 counts it unsourced), no price range,
 // founding date or any property Facts does not hold.
 
-const TYPES: Record<string, string> = {
-  electrician: 'Electrician', plumber: 'Plumber', painter: 'HousePainter', chiropractor: 'Chiropractor',
-  spa: 'DaySpa', massage: 'HealthAndBeautyBusiness', photographer: 'ProfessionalService', 'event-planner': 'ProfessionalService',
-}
+// The trade is the lead's category as typed ("Plumber", "Med spa", "Veterinary hospital"), so it is matched by word part and
+// without regard to case. First match wins, so the narrower names come before the broad ones. Anything else is a plain LocalBusiness.
+const TYPES: Array<[RegExp, string]> = [
+  [/electric/i, 'Electrician'], [/plumb/i, 'Plumber'], [/paint/i, 'HousePainter'], [/roof/i, 'RoofingContractor'],
+  [/hvac|heating|cooling|air condition/i, 'HVACBusiness'], [/chiropract/i, 'Chiropractor'], [/dentist|dental|orthodont/i, 'Dentist'],
+  [/veterinar|animal (?:hospital|clinic)|\bvet\b/i, 'VeterinaryCare'], [/locksmith/i, 'Locksmith'], [/florist/i, 'Florist'],
+  [/attorney|lawyer|law firm/i, 'LegalService'], [/auto repair|mechanic|auto body/i, 'AutoRepair'],
+  [/med(?:ical)? ?spa|massage/i, 'HealthAndBeautyBusiness'], [/\bspa\b/i, 'DaySpa'], [/nail/i, 'NailSalon'], [/salon|\bhair|barber/i, 'HairSalon'],
+  [/photograph|event[- ]?planner/i, 'ProfessionalService'],
+]
 
-export const schemaType = (trade: string): string => TYPES[trade] ?? 'LocalBusiness'
+export const schemaType = (trade: string): string => TYPES.find(([re]) => re.test(trade))?.[1] ?? 'LocalBusiness'
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const CODES = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']

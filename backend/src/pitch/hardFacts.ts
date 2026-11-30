@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LOCAL_BUSINESS_TYPE } from '../lib/localBusinessType'
 import { plain } from '../lib/siteContent'
 import { Address, sourced } from './types'
 import type { SourceKind } from './types'
@@ -43,7 +44,7 @@ const clip = (s: string, n = 240) => s.slice(0, n)
 interface LdNode { n: Json; raw: string; url: string }
 const LD_SCRIPT = /<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi
 const NOT_BUSINESS = /^(?:WebSite|WebPage|BreadcrumbList|ListItem|ImageObject|Article|BlogPosting|SearchAction|Review|Product|FAQPage|Question|Answer|ItemList|CollectionPage|AboutPage|ContactPage|SiteNavigationElement|Person|VideoObject|Offer|Service)$/i
-const NAMED = /business|organization|plumber|electrician|dentist|salon|spa|store|restaurant|clinic|physician|attorney|contractor|roofing|hvac|gym|studio|repair|cleaning|veterinar|accountant|realestate|painter|landscap|professionalservice|chiropract|photograph/i
+const NAMED = new RegExp(`organization|${LOCAL_BUSINESS_TYPE.source}`, 'i')
 
 function ldNodes(p: RawPage): LdNode[] {
   const out: LdNode[] = []

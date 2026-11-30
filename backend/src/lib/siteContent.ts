@@ -3,6 +3,8 @@
 // the HTML, so nothing here can be invented. Where a site hides content behind
 // JavaScript or a bot wall, the result says so instead of guessing.
 
+import { LOCAL_BUSINESS_TYPE } from './localBusinessType'
+
 export interface SiteContent {
   rendered: 'static' | 'needs-js' | 'blocked'
   name: string | null
@@ -37,7 +39,7 @@ function ldBlocks(html: string): Json[] {
 }
 
 const typesOf = (n: Json): string[] => [n['@type']].flat().filter((t): t is string => typeof t === 'string')
-const LOCAL = /business|plumber|electrician|dentist|salon|spa|store|restaurant|clinic|physician|attorney|contractor|roofing|hvac|gym|studio|repair|cleaning|veterinar|accountant|realestate|painter|landscap/i
+const LOCAL = LOCAL_BUSINESS_TYPE
 
 export function detectRendering(html: string): SiteContent['rendered'] {
   const text = plain(html)
