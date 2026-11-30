@@ -24,18 +24,25 @@ export const DoorSearch = measured({
 
 // One search across a city (Google desktop, city location, top 20).
 // mapPosition null = not in the map pack's top 3 or not returned; the exact rank is unknown then.
+// noMapPack true = the search showed no map pack at all: nothing to be missing from, so mapPosition is null and mapWinners empty.
+// Data saved before the field existed read as false (a pack was shown).
 export const CitySearch = measured({
   locationId: LocationId,
   treatment: z.string().min(1),
   query: z.string().min(1),
   mapPosition: Position.nullable(),
+  noMapPack: z.boolean().default(false),
   mapWinners: z.array(MapWinner).max(3),
   websiteBest: Position.nullable(),
   websiteReads: z.array(Position.nullable()).max(5).nullable(),
   organicLeader: OrganicLeader.nullable(),
 })
 
-const CityTally = z.object({ locationId: LocationId, searches: Count, inTop3: Count }).strict()
+// searches counts every city search; noPack is how many of them showed no map pack (inTop3 can only come from the rest).
+const CityTally = z.object({ locationId: LocationId, searches: Count, inTop3: Count, noPack: Count.default(0) }).strict()
+
+// The city searches of a tally that showed a map pack, the only ones the client can be missing from.
+export const packSearches = (t: { searches: number; noPack: number }): number => t.searches - t.noPack
 
 export const Standing = section({
   // Zero is allowed: a company with no Google profile has no front door to search from, only city searches.

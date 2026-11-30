@@ -24,7 +24,7 @@ import { RequestError, StartRequest } from './seoRunConfig'
 import { makePdf } from './seoRunRender'
 import type { PdfResult } from './seoRunRender'
 import { guardRun, startHeartbeat } from './seoRunGuard'
-import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, runIsBusy, touchRun, writeProgress } from './seoRunStore'
+import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, packPartial, runIsBusy, savePartial, touchRun, writeProgress } from './seoRunStore'
 import { pgCallCache } from './callCacheStore'
 
 // Railway runs this service with NODE_ENV=development, so the server is recognised by its Railway variable too.
@@ -132,10 +132,27 @@ export function deliverable(pdf: PdfResult): PdfResult {
   return pdf.status === 'ready' && pdf.note !== null ? { pdf: null, status: 'unavailable', note: pdf.note } : pdf
 }
 
+type Ended = Extract<RunOutcome, { status: 'failed' | 'invalid' }>
+
+// A run that failed after collecting: what it collected is saved so the paid data outlives the run folder. Best effort, like the
+// progress writes: a failed save is logged and never masks the failure being recorded or reaches the caller.
+export async function keepCollected(id: string, outcome: RunOutcome): Promise<void> {
+  if ((outcome.status !== 'failed' && outcome.status !== 'invalid') || !outcome.collected) return
+  try { await savePartial(id, packPartial(outcome.status, scrubbed(outcome.collected))) } catch (e) {
+    process.stderr.write(`could not keep the partial data of run ${id}: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200)}\n`)
+  }
+}
+
+// The row is failed first (that must never wait on the save); the sections are saved after it.
+export async function endFailed(id: string, outcome: Ended, calls: unknown, used: number): Promise<void> {
+  const message = outcome.status === 'invalid' ? `The collected data failed its checks (${outcome.issues.length} issues).` : oneLine(outcome.reason)
+  await failRun(id, message, calls, used)
+  await keepCollected(id, outcome)
+}
+
 async function settle(id: string, outcome: RunOutcome, runDir: string, session: RunSession, mode: PitchMode, tracker: Tracker): Promise<void> {
   const calls = scrubbed(callLog(session.calls()))
-  if (outcome.status === 'invalid') return failRun(id, `The collected data failed its checks (${outcome.issues.length} issues).`, calls, session.spent())
-  if (outcome.status === 'failed') return failRun(id, oneLine(outcome.reason), calls, session.spent())
+  if (outcome.status === 'invalid' || outcome.status === 'failed') return endFailed(id, outcome, calls, session.spent())
   const data = outcome.status === 'complete' ? outcome.data : templateData(runDir)
   if (!data) return failRun(id, 'The narrative could not be completed.', calls, session.spent())
   const source = outcome.status === 'complete' ? narrativeSource(runDir, mode) : 'template'
@@ -181,7 +198,9 @@ async function execute(id: string, config: RunConfig, maxCalls: number, handle: 
     const outcome = await runReport(prepared.config, { session, runDir, skipRender: true, narrative: { mode }, ...(prepared.cache ? { apifyCache: prepared.cache } : {}), onProgress: p => tracker.push(p, session.spent()) })
     await tracker.flush()
     // Past the time limit most sections came back unavailable only because the run was stopped; that is not a report.
-    if (handle.abort.signal.aborted) throw new RunStopped('the report')
+    if (handle.abort.signal.aborted) { await keepCollected(id, outcome); throw new RunStopped('the report') }
+    // PENDING-WRITES HOOK: the one place to wait for the cache writes still in flight (a RunSession settle/flush), before the row is
+    // finished and the run folder is removed.
     await session.flushCache()
     await settle(id, outcome, runDir, session, mode, tracker)
   } catch (e) {

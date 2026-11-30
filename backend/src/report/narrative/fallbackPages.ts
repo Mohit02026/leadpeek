@@ -47,18 +47,24 @@ export function otherNamesText(r: ReportBody): Out<'otherNames'> {
 
 const WOULD_DO = 'Give every profile the full category set for the services it offers. Match each profile’s phone on its own location page. Add photos and posts every week. Ask for a review after each visit and reply to every one-star review. No bought reviews.'
 
+// null = the profile did not say; it is neither claimed nor unclaimed.
+const claimText = (claimed: boolean | null): string => (claimed === null ? 'claim status not shown' : claimed ? 'claimed' : 'not claimed')
+
 export function profilesText(r: ReportBody): Out<'profiles'> {
   const p = r.profiles
   if (!isOk(p)) return { headline: 'Google profiles were not available this run.', intro: fit(unavailableLine('The profile check', p.reason), 280), yourProfiles: 'We make no claim about your profiles from this run.', whatWeWouldDo: WOULD_DO }
   const worst = p.mostOneStar ? p.rows.find(x => x.locationId === p.mostOneStar?.locationId) : undefined
   const one = worst && p.mostOneStar ? `${worst.label} has the most one-star reviews: ${worst.oneStar} of ${worst.reviews}, ${p.mostOneStar.pct}%.` : ''
-  const rows = p.rows.map(x => `${x.label}: ${x.reviews ? `${count(x.reviews, 'review')}, rated ${x.rating}` : 'no reviews yet'}, ${x.claimed ? 'claimed' : 'not claimed'}.`)
+  const rows = p.rows.map(x => `${x.label}: ${x.reviews ? `${count(x.reviews, 'review')}, rated ${x.rating}` : 'no reviews yet'}, ${claimText(x.claimed)}${x.oneStar === null ? ', one-star count not shown' : ''}.`)
   return {
     headline: fit(`${fmt(p.totalReviews)} Google reviews. Make each one count.`, 80),
     intro: pack(280, [{ text: 'The map runs on proximity, categories and reviews.', keep: true }, one]),
     yourProfiles: fit(rows.join(' '), 340), whatWeWouldDo: WOULD_DO,
   }
 }
+
+const LIST_UNAVAILABLE_LOOKALIKE = 'List unavailable, so we make no claim about lookalike domains.'
+const LIST_UNAVAILABLE_DIRECTORIES = 'List unavailable, so we make no claim about directories that link to you.'
 
 export function backlinksText(r: ReportBody): Out<'backlinks'> {
   const b = r.backlinks
@@ -67,11 +73,13 @@ export function backlinksText(r: ReportBody): Out<'backlinks'> {
     return { headline: 'Links were not available this run.', authorityText: line, lookalikeText: 'We make no claim about lookalike domains from this run.', whatYouHave: 'We make no claim about directories from this run.', whatsNext: 'Point new links at the page for your main city. No bought links, no directory blasts.' }
   }
   const o = b.overview, d = b.lookalikeDomain, dirs = b.directories.domains.slice(0, 3)
+  // No list was read: an empty lookalike or directory result would read as "none found".
+  const unread = b.listRead ? null : { lookalikeText: LIST_UNAVAILABLE_LOOKALIKE, whatYouHave: LIST_UNAVAILABLE_DIRECTORIES }
   return {
     headline: fit(`${count(o.referringDomains, 'website')} ${o.referringDomains === 1 ? 'links' : 'link'} to you.`, 80),
     authorityText: fit(`${count(o.referringDomains, 'website')} ${o.referringDomains === 1 ? 'links' : 'link'} to you, ${count(o.totalLinks, 'link')} in all, for a domain authority score of ${o.authorityScore}.`, 230),
-    lookalikeText: d ? fit(`${count(d.links, 'link')} ${d.links === 1 ? 'comes' : 'come'} from ${d.domain}${d.since ? ` since ${d.since}` : ''}. We have not confirmed who owns that site.`, 230) : 'We found no lookalike domain linking to you.',
-    whatYouHave: fit(dirs.length ? `Directories that already link to you include ${list(dirs)}.` : 'We found no review directories that link to you.', 300),
+    lookalikeText: unread?.lookalikeText ?? (d ? fit(`${count(d.links, 'link')} ${d.links === 1 ? 'comes' : 'come'} from ${d.domain}${d.since ? ` since ${d.since}` : ''}. We have not confirmed who owns that site.`, 230) : 'We found no lookalike domain linking to you.'),
+    whatYouHave: unread?.whatYouHave ?? fit(dirs.length ? `Directories that already link to you include ${list(dirs)}.` : 'We found no review directories that link to you.', 300),
     whatsNext: fit(`Point new links at your ${focusOf(r).city} page. Look to local press, business groups and sponsorships. No bought links, no directory blasts.`, 280),
   }
 }

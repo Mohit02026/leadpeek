@@ -179,7 +179,8 @@ async function main(): Promise<number> {
   const ctx = await glowContext(makeStub().session)
   const want = expectedAll()
   ruleChecks(placeTokens(ctx.locations))
-  await backlinksScenarios(ctx, want.backlinks as Record<string, unknown>)
+  // The Spec predates `listRead`; its list was read, which is what parsing it gives.
+  await backlinksScenarios(ctx, Backlinks.parse(want.backlinks) as Record<string, unknown>)
   noiseReport(ctx)
   await backlinksFailures(ctx)
   await volumesScenarios(ctx, want.volumes as Record<string, unknown>)

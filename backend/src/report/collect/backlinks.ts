@@ -255,16 +255,17 @@ export function apexOf(host: string): string {
 }
 
 const HIDE_SPAM = true
-const NOT_READ = 'the backlinks overview did not include its list of referring domains, so we cannot say whether a lookalike domain or a review directory links to the site'
 
+// The summary numbers are kept even when the list of referring domains did not come back. listRead false tells every reader that
+// the empty lookalike and directories are "not searched", not "none found" (an unread list has no rows, so both fall out empty).
 export function buildBacklinks(parsed: ParsedBacklinks, source: Provenance, names: NameRef[], ctx: CollectContext): BacklinksSection | Unavailable {
-  if (!parsed.domainsRead) return unavailable(NOT_READ)
   const places = placeTokens(ctx.locations)
   const own = apexOf(ctx.company.domain)
   const hit = findLookalike(parsed.domains, names, own, places)
   const section: BacklinksSection = {
     status: 'ok',
     overview: { referringDomains: parsed.referringDomains, totalLinks: parsed.totalLinks, authorityScore: parsed.authorityScore, spamFiltered: HIDE_SPAM, source },
+    listRead: parsed.domainsRead,
     lookalikeDomain: hit ? { domain: hit.domain.domain, links: hit.domain.links, since: hit.domain.since, itemId: hit.itemId, source } : null,
     directories: { domains: classifyDirectories(parsed.domains, own, coreTokens(ctx.company.name, places).slice(0, 1)), source },
   }

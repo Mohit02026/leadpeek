@@ -18,6 +18,10 @@ const value = (s: string, item: string, a: unknown, e: unknown): Row => row(s, i
 // Stable fact: equal is same, else must-explain.
 const stable = (s: string, item: string, a: unknown, e: unknown): Row => row(s, item, a, e, show(a) === show(e) ? 'same' : 'must-explain')
 const sorted = (xs: string[]): string[] => [...xs].sort()
+// A profile field the Google profile did not give (null) is printed as the page prints it.
+const orNotShown = (v: number | boolean | null): string => (v === null ? 'not shown' : String(v))
+// "houston 1/3", and "houston 1/3 (1 no pack)" when a search showed no map pack at all.
+const packTally = (c: { locationId: string; inTop3: number; searches: number; noPack: number }): string => `${c.locationId} ${c.inTop3}/${c.searches}${c.noPack ? ` (${c.noPack} no pack)` : ''}`
 const ok = <T extends { status: string }>(s: T): s is Extract<T, { status: 'ok' }> => s.status === 'ok'
 
 // When the run's section is unavailable the structure comparison stops there.
@@ -54,7 +58,7 @@ function standing(a: ReportData, e: ReportData): Row[] {
     shape('standing', 'front-door searches', x.doorSearches.length, y.doorSearches.length), shape('standing', 'city searches', x.citySearches.length, y.citySearches.length),
     shape('standing', 'front-door pairs', pairs(x.doorSearches), pairs(y.doorSearches)), shape('standing', 'city pairs', pairs(x.citySearches), pairs(y.citySearches)),
     value('standing', '#1 at the door', x.tallies.doorNumberOne, y.tallies.doorNumberOne), value('standing', 'top 3 at the door', x.tallies.doorTop3, y.tallies.doorTop3),
-    value('standing', 'city in map pack', x.tallies.city.map(c => `${c.locationId} ${c.inTop3}/${c.searches}`), y.tallies.city.map(c => `${c.locationId} ${c.inTop3}/${c.searches}`)),
+    value('standing', 'city in map pack', x.tallies.city.map(packTally), y.tallies.city.map(packTally)),
     ...y.doorSearches.map(r => value('standing', `door ${r.locationId} ${r.treatment}`, x.doorSearches.find(d => d.locationId === r.locationId && d.treatment === r.treatment)?.position ?? 'absent', r.position)),
   ]
 }
@@ -90,8 +94,8 @@ function profiles(a: ReportData, e: ReportData): Row[] {
   const rows = [shape('profiles', 'rows', x.rows.length, y.rows.length), stable('profiles', 'total reviews', x.totalReviews, y.totalReviews)]
   for (const w of y.rows) {
     const m = x.rows.find(r => r.locationId === w.locationId)
-    rows.push(value('profiles', `${w.locationId} reviews / rating / one-star`, m ? `${m.reviews}/${m.rating}/${m.oneStar}` : 'absent', `${w.reviews}/${w.rating}/${w.oneStar}`))
-    rows.push(shape('profiles', `${w.locationId} claimed, rival present`, m ? `${m.claimed}/${!!m.rival}` : 'absent', `${w.claimed}/${!!w.rival}`))
+    rows.push(value('profiles', `${w.locationId} reviews / rating / one-star`, m ? `${m.reviews}/${m.rating}/${orNotShown(m.oneStar)}` : 'absent', `${w.reviews}/${w.rating}/${orNotShown(w.oneStar)}`))
+    rows.push(shape('profiles', `${w.locationId} claimed, rival present`, m ? `${orNotShown(m.claimed)}/${!!m.rival}` : 'absent', `${orNotShown(w.claimed)}/${!!w.rival}`))
     if (w.phone) rows.push(stable('profiles', `${w.locationId} phone`, m?.phone ?? null, w.phone))
     rows.push(value('profiles', `${w.locationId} rival`, m?.rival ? `${m.rival.name} ${m.rival.reviews}` : null, w.rival ? `${w.rival.name} ${w.rival.reviews}` : null))
   }
@@ -104,6 +108,7 @@ function backlinks(a: ReportData, e: ReportData): Row[] {
   const [x, y] = [a.backlinks, e.backlinks]
   return [
     value('backlinks', 'referring domains / links / authority', `${x.overview.referringDomains}/${x.overview.totalLinks}/${x.overview.authorityScore}`, `${y.overview.referringDomains}/${y.overview.totalLinks}/${y.overview.authorityScore}`),
+    shape('backlinks', 'referring-domain list read', x.listRead, y.listRead),
     stable('backlinks', 'lookalike domain', x.lookalikeDomain?.domain ?? null, y.lookalikeDomain?.domain ?? null),
     value('backlinks', 'lookalike links', x.lookalikeDomain?.links ?? null, y.lookalikeDomain?.links ?? null),
     value('backlinks', 'directories', x.directories.domains, y.directories.domains),

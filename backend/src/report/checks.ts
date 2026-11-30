@@ -43,6 +43,10 @@ function standingIssues(d: ReportData): Issues {
     const rows = s.citySearches.filter(r => r.locationId === c.locationId)
     expectEq(out, `standing.tallies.city[${i}].searches`, c.searches, rows.length)
     expectEq(out, `standing.tallies.city[${i}].inTop3`, c.inTop3, rows.filter(r => top3(r.mapPosition)).length)
+    expectEq(out, `standing.tallies.city[${i}].noPack`, c.noPack, rows.filter(r => r.noMapPack).length)
+  })
+  s.citySearches.forEach((r, i) => {
+    if (r.noMapPack && (r.mapPosition !== null || r.mapWinners.length)) out.push(`standing.citySearches[${i}]: marked as showing no map pack but holds a position or winners`)
   })
   for (const l of d.meta.locations) {
     const n = s.doorSearches.filter(r => r.locationId === l.id).length
@@ -70,11 +74,13 @@ function profileIssues(d: ReportData): Issues {
   if (isOk(d.profiles)) {
     const p = d.profiles
     expectEq(out, 'profiles.totalReviews', p.totalReviews, sum(p.rows.map(r => r.reviews)))
-    const worst = [...p.rows].sort((a, b) => b.oneStar - a.oneStar)[0]
+    // A row with an unknown (null) one-star count cannot be the one with the most.
+    const worst = p.rows.flatMap(r => (r.oneStar === null ? [] : [{ ...r, oneStar: r.oneStar }])).sort((a, b) => b.oneStar - a.oneStar)[0]
     if (p.mostOneStar && worst) {
       expectEq(out, 'profiles.mostOneStar.locationId', p.mostOneStar.locationId, worst.locationId)
       expectEq(out, 'profiles.mostOneStar.pct', p.mostOneStar.pct, Math.round((worst.oneStar / worst.reviews) * 1000) / 10)
     }
+    if (p.mostOneStar && !worst) out.push('profiles.mostOneStar: set, but no row has a known one-star count')
   }
   if (isOk(d.volumes) && d.volumes.share) {
     const { rows, share } = d.volumes

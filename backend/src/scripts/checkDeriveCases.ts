@@ -23,7 +23,7 @@ function recountStanding(d: ReportData): void {
     doorSearches: s.doorSearches.length,
     doorNumberOne: s.doorSearches.filter(r => r.position === 1).length,
     doorTop3: s.doorSearches.filter(r => top3(r.position)).length,
-    city: ids.map(id => { const rows = s.citySearches.filter(r => r.locationId === id); return { locationId: id, searches: rows.length, inTop3: rows.filter(r => top3(r.mapPosition)).length } }),
+    city: ids.map(id => { const rows = s.citySearches.filter(r => r.locationId === id); return { locationId: id, searches: rows.length, inTop3: rows.filter(r => top3(r.mapPosition)).length, noPack: rows.filter(r => r.noMapPack).length } }),
   }
 }
 
@@ -50,8 +50,8 @@ function recountProfilesAndVolumes(d: ReportData): void {
   const p = d.profiles
   if (isOk(p)) {
     p.totalReviews = sum(p.rows.map(r => r.reviews))
-    const worst = [...p.rows].sort((x, y) => y.oneStar - x.oneStar)[0]
-    p.mostOneStar = worst && worst.oneStar > 0 ? { locationId: worst.locationId, pct: Math.round((worst.oneStar / worst.reviews) * 1000) / 10 } : null
+    const worst = p.rows.flatMap(r => (r.oneStar === null ? [] : [{ ...r, oneStar: r.oneStar }])).sort((x, y) => y.oneStar - x.oneStar)[0]
+    p.mostOneStar = worst && worst.oneStar > 0 ?{ locationId: worst.locationId, pct: Math.round((worst.oneStar / worst.reviews) * 1000) / 10 } : null
   }
   const v = d.volumes
   if (isOk(v) && v.share) {

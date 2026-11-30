@@ -1,4 +1,4 @@
-import { isOk, type Ok, type ReportData } from '../../types'
+import { isOk, packSearches, type Ok, type ReportData } from '../../types'
 import { auditRows, groupAudit, kindsLine, type AuditGroup } from '../auditGroups'
 import { html, type Safe } from '../esc'
 import { endSentence, fmtInt, listAnd } from '../format'
@@ -30,6 +30,8 @@ function cityCard(c: Ctx): Card {
   if (!isOk(s)) return missing(label, s.reason)
   const t = s.tallies.city.find(x => x.locationId === focus?.id)
   if (!t) return missing(label, `no city searches ran for ${focus?.label ?? 'this location'}`)
+  // No search showed a pack: "0 of 4" would read as a pack that was lost.
+  if (packSearches(t) === 0) return { num: '—', bad: false, label, body: c.d.narrative.summary.cityText }
   return { num: ratio(t.inTop3, t.searches), bad: t.inTop3 === 0, label, body: c.d.narrative.summary.cityText }
 }
 
@@ -73,7 +75,9 @@ function fixPanel(c: Ctx, tight: boolean): Safe {
     return html`<div class="${cls}"><span class="label">Fix this today</span><div class="ft">${n.fixTitle}</div><p class="body">${n.fixBody}</p></div>`
   }
   const gaps = unavailableNames(c)
-  const tail = gaps.length ? ` ${gaps.join(', ')} could not be read, so those checks are open.` : ''
+  const open = gaps.length ? ` ${gaps.join(', ')} could not be read, so those checks are open.` : ''
+  const list = isOk(c.d.backlinks) && !c.d.backlinks.listRead ? ' The list of sites linking to you was unavailable, so lookalike domains and directories are unchecked.' : ''
+  const tail = open + list
   return html`<div class="${cls}"><span class="label">Fix this today</span><div class="ft">Nothing urgent to fix today.</div><p class="body">${`The checks in this report found nothing that needs fixing today. The plan keeps what is working in place.${tail}`}</p></div>`
 }
 

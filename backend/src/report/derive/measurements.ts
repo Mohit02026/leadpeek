@@ -19,10 +19,14 @@ const CITY_ROWS = 2
 
 type Row = Measurement
 
+// A search that showed no map pack is no map pack gap: there is no pack to win, so only the website can be tracked.
+const hasMapGap = (r: CityRow): boolean => r.mapPosition === null && !r.noMapPack
+const hasSiteGap = (r: CityRow): boolean => r.websiteBest === null || r.websiteBest > T.pageOne
+
 function cityRow(r: CityRow, i: number): Row {
-  const mapGap = r.mapPosition === null
-  const siteGap = r.websiteBest === null || r.websiteBest > T.pageOne
-  const map = mapGap ? 'Not in the map pack' : `Map pack #${r.mapPosition}`
+  const mapGap = hasMapGap(r)
+  const siteGap = hasSiteGap(r)
+  const map = r.noMapPack ? 'No map pack shown' : mapGap ? 'Not in the map pack' : `Map pack #${r.mapPosition}`
   const site = r.websiteBest === null ? ', site not ranked' : siteGap ? `, site at #${r.websiteBest}` : ''
   const target = mapGap && siteGap ? 'Map pack, site on page one' : mapGap ? 'Map pack' : 'Site on page one'
   const rule = mapGap && siteGap ? 'map-pack-and-page-one' : mapGap ? 'map-pack' : 'page-one'
@@ -34,7 +38,7 @@ function cityRows(m: Measured, focusId: string): Row[] {
   if (!isOk(m.standing)) return []
   const volume = (q: string): number => (isOk(m.volumes) ? m.volumes.rows.find(v => v.locationId === focusId && v.query === q)?.volume ?? 0 : 0)
   return m.standing.citySearches.map((r, i) => ({ r, i }))
-    .filter(x => x.r.locationId === focusId && (x.r.mapPosition === null || x.r.websiteBest === null || x.r.websiteBest > T.pageOne))
+    .filter(x => x.r.locationId === focusId && (hasMapGap(x.r) || hasSiteGap(x.r)))
     .sort((a, b) => volume(b.r.query) - volume(a.r.query) || a.i - b.i)
     .slice(0, CITY_ROWS).map(x => cityRow(x.r, x.i))
 }

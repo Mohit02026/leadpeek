@@ -121,9 +121,11 @@ export function buildCityRow(i: CityInput): CitySearchRow | null {
   if (!primary) return null
   const ranks = i.reads.map(r => (r ? websiteRank(r, i.brand.site) : null))
   const found = ranks.filter((r): r is number => r !== null)
+  // primaryRead prefers a read with a pack, so an empty pack here means no read that came back showed one.
+  const pack = mapPack(primary)
   return {
     locationId: i.location.id, treatment: i.treatment.keyword, query: i.query,
-    ...mapOutcome(mapPack(primary), i.location, i.brand),
+    ...mapOutcome(pack, i.location, i.brand), noMapPack: pack.length === 0,
     websiteBest: found.length ? Math.min(...found) : null,
     websiteReads: ranks,
     organicLeader: organicLeader(primary, i.treatment.keyword, i.brand.site),
@@ -136,7 +138,7 @@ export function buildStanding(doors: DoorSearchRow[], cities: CitySearchRow[], l
   const top3 = (p: number | null): boolean => p !== null && p <= 3
   const city = locationIds.map(id => {
     const rows = cities.filter(c => c.locationId === id)
-    return { locationId: id, searches: rows.length, inTop3: rows.filter(r => top3(r.mapPosition)).length }
+    return { locationId: id, searches: rows.length, inTop3: rows.filter(r => top3(r.mapPosition)).length, noPack: rows.filter(r => r.noMapPack).length }
   }).filter(c => c.searches > 0)
   const tallies = {
     doorSearches: doors.length, doorNumberOne: doors.filter(d => d.position === 1).length,

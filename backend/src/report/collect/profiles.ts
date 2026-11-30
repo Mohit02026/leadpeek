@@ -96,8 +96,6 @@ async function rivalFor(ctx: CollectContext, loc: ResolvedLocation, opts: Profil
 }
 
 function rowFor(ctx: CollectContext, loc: ResolvedLocation, p: BusinessProfile, rival: Profile['rival']): Profile {
-  if (p.claimed === null) throw new Error('the profile does not say whether it is claimed')
-  if (p.oneStar === null) throw new Error('the profile has reviews but no rating breakdown')
   if (p.rating === null && p.reviews > 0) throw new Error('the profile has reviews but no rating')
   return {
     locationId: loc.id, label: `${companyShort(ctx.company.name)} ${loc.label}`, reviews: p.reviews,
@@ -106,8 +104,10 @@ function rowFor(ctx: CollectContext, loc: ResolvedLocation, p: BusinessProfile, 
   }
 }
 
+// A row whose one-star count is unknown cannot be the one with the most; it is left out of that pick and still counts in the total.
 export function summarize(rows: Profile[]): { totalReviews: number; mostOneStar: { locationId: string; pct: number } | null } {
-  const worst = [...rows].sort((a, b) => b.oneStar - a.oneStar)[0]
+  const known = rows.flatMap(r => (r.oneStar === null ? [] : [{ ...r, oneStar: r.oneStar }]))
+  const worst = known.sort((a, b) => b.oneStar - a.oneStar)[0]
   const pct = worst && worst.reviews > 0 ? Math.round((worst.oneStar / worst.reviews) * 1000) / 10 : 0
   return {
     totalReviews: rows.reduce((a, r) => a + r.reviews, 0),

@@ -20,8 +20,7 @@ import { aiAnswerTexts, citySerps, doorRows, doorSerps, knownNames } from './rec
 import { Notes } from './runner'
 import type { Located } from './setup'
 import { makeContext } from './setup'
-import { cachedActorRunner, keptHook } from './apifyCache'
-import { guarded } from './callCache'
+import { cachedActorRunner, keptHook, withStopSignal } from './apifyCache'
 import type { CallCache } from './callCache'
 import type { RunSession } from './session'
 import { gone } from './types'
@@ -88,7 +87,7 @@ export async function website(e: Env, audit: AuditResult | null): Promise<Sectio
     ...(e.o.get ? { get: e.o.get } : {}), ...(e.o.isPublic ? { isPublic: e.o.isPublic } : {}), ...(e.o.openLinks !== undefined ? { openLinks: e.o.openLinks } : {}),
     note: text => e.notes.add(9, text),
     ...(e.o.apifyRun ? { apifyRun: e.o.apifyRun, apifyToken: 'test-token', fetcher: 'apify' as const } : {}),
-    ...(e.o.apifyCache ? { wrapRun: run => cachedActorRunner(run, guarded(e.o.apifyCache as CallCache), keptHook(e.session)) } : {}),
+    wrapRun: run => withStopSignal(e.o.apifyCache ? cachedActorRunner(run, e.session.guard(e.o.apifyCache as CallCache), keptHook(e.session)) : run, e.session.stopSignal()),
   })
 }
 

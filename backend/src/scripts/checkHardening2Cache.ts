@@ -29,7 +29,7 @@ function cacheRules(): void {
   check(worthKeeping('explore_prompt', res({ results: [ok, { ...ok, model: 'claude' }] })), 'b: answers that all carry text are kept')
   check(!worthKeeping('get_backlinks_overview', res(overview([row('a.com')], { rank: null, backlinks: 120, referringDomains: 30 }))), 'c: an overview whose rank cannot be read is not kept')
   check(!worthKeeping('get_backlinks_overview', res({ backlinks: 3 })), 'c: an overview in an unknown shape is not kept')
-  check(!worthKeeping('get_backlinks_overview', res(overview([], { rank: 0, backlinks: 0, referringDomains: 0 }))), 'c: an all-zero overview is not kept (a brand-new site, or a provider blank)')
+  check(worthKeeping('get_backlinks_overview', res(overview([], { rank: 0, backlinks: 0, referringDomains: 0 }))), 'c: an all-zero overview is kept (a brand-new site; it is served for one hour only, see checkHardening5Cache)')
   check(!worthKeeping('get_backlinks_overview', res(overview(undefined))), 'c: an overview with referring domains counted but no list is not kept')
   check(worthKeeping('get_backlinks_overview', res(overview([row('a.com')]))), 'c: a readable overview is kept')
 }
@@ -73,7 +73,7 @@ async function sectionBuild(ctx: CollectContext): Promise<void> {
   check(!isFailure(unread) && !unread.parsed.domainsRead, 'e: fetchBacklinks passes the "not read" signal on')
   if (!isFailure(unread)) {
     const built = buildBacklinks(unread.parsed, unread.source, brandNames(ctx), ctx)
-    check(built.status === 'unavailable' && /referring/.test(built.status === 'unavailable' ? built.reason : ''), 'e: no list means no "we found no lookalike" claim: the section says the list was not read')
+    check(built.status === 'ok' && !built.listRead && built.overview.referringDomains === 30 && built.lookalikeDomain === null, 'e: no list means no "we found no lookalike" claim: the section keeps the numbers and says the list was not read (listRead false)')
   }
   const lenient = await fetchBacklinks({ ...ctx, session: replay({ get_backlinks_overview: () => res(overview([row('good.com'), row('bad.com', { backlinks: -1 })])) }) })
   if (!isFailure(lenient)) {

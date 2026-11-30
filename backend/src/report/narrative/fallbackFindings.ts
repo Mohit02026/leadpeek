@@ -2,7 +2,7 @@ import { isOk } from '../types'
 import type { Finding, FindingKind, Location } from '../types'
 import { resolvePath } from '../checks'
 import type { ReportBody } from './corpus'
-import { count, fmt, focusOf, list, locationOf, pack, shareOf } from './fallbackKit'
+import { count, fmt, focusOf, list, locationOf, noPackNote, pack, shareOf } from './fallbackKit'
 
 // Template title and body for each finding kind, from the data only. They feed
 // the "fix this today" slot and the website defect slots when the AI fails.
@@ -123,7 +123,7 @@ function mapPack(r: ReportBody, loc: Location, f: Finding): FindingText | null {
   return {
     title: `You are missing from the ${loc.city} map pack.`,
     body: pack(520, [
-      { text: t ? `In ${loc.city}, you make the map pack for ${t.inTop3} of the ${t.searches} city searches we checked.` : '', keep: true },
+      { text: t ? `In ${loc.city}, you make the map pack for ${t.inTop3} of the ${t.searches} city searches we checked.${t.noPack ? ` ${noPackNote(t)}` : ''}` : '', keep: true },
       rows.length ? `You are not in the top 3 for ${list(rows.slice(0, 3).map(x => q(x.query)))}.` : '', share,
     ]),
   }

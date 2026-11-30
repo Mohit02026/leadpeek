@@ -53,9 +53,12 @@ export function cityMapPack(m: Measured, f: Finding): Draft | null {
   if (!isOk(m.standing)) return null
   const s = m.standing
   const place = labelOf(m, f.locationId ?? '')
-  const total = s.citySearches.filter(r => r.locationId === f.locationId).length
+  const here = s.citySearches.filter(r => r.locationId === f.locationId)
+  const total = here.filter(r => !r.noMapPack).length
+  const noPack = here.length - total
   const queries = indexes(f, 'standing.citySearches').flatMap(i => s.citySearches[i]?.query ?? [])
-  return OFF(`Not in the map pack for ${queries.length} of ${total} ${place} city searches`, queries.map(q => `"${q}"`).join(', '), 'Profile categories, reviews and one page per service per city decide the pack. Link the redesign to the right location page')
+  const unshown = noPack ? ` (${noPack} more showed no map pack)` : ''
+  return OFF(`Not in the map pack for ${queries.length} of ${total} ${place} city searches${unshown}`, queries.map(q => `"${q}"`).join(', '),'Profile categories, reviews and one page per service per city decide the pack. Link the redesign to the right location page')
 }
 
 export function aiNotNaming(m: Measured, f: Finding): Draft | null {

@@ -17,11 +17,17 @@ function backlinkCards(c: Ctx): Safe {
   const n = c.d.narrative.backlinks
   if (!isOk(b)) return html`<div style="margin-bottom:18pt">${unavailableNotice('Backlinks', b.reason)}</div>`
   const look = b.lookalikeDomain
-  const second = look
-    ? numberCard(fmtInt(look.links), 'coral', n.lookalikeText)
-    : numberCard('0', 'mint', `We found no lookalike domain among the sites linking to ${c.d.meta.company.domain}.`)
+  const second = !b.listRead
+    ? numberCard('—', 'mute', `List unavailable. We could not read the list of sites linking to ${c.d.meta.company.domain}, so we make no claim about lookalike domains.`)
+    : look
+      ? numberCard(fmtInt(look.links), 'coral', n.lookalikeText)
+      : numberCard('0', 'mint', `We found no lookalike domain among the sites linking to ${c.d.meta.company.domain}.`)
   return html`<div class="bigcards">${numberCard(fmtInt(b.overview.referringDomains), 'gold', n.authorityText)}${second}</div>`
 }
+
+// Written text can say "none found"; with no list read that is not something we know, so the page says so itself.
+const whatYouHave = (c: Ctx, listRead: boolean): string =>
+  listRead ? c.d.narrative.backlinks.whatYouHave : 'List unavailable, so we make no claim about directories that link to you.'
 
 function volumeBars(c: Ctx): { bars: Bar[]; hidden: number } {
   const v = c.d.volumes
@@ -52,7 +58,7 @@ export function page7(c: Ctx): Safe {
   const eb = eyebrow('Your backlinks and where the searches are')
   const head = bothMissing(c) ? 'We could not read backlinks or searches.' : n.headline
   const next = isOk(c.d.backlinks)
-    ? html`<div class="pair"><div><div class="t3">What you have</div><p class="body">${n.whatYouHave}</p></div><div><div class="t3">What’s next</div><p class="body">${n.whatsNext}</p></div></div>`
+    ? html`<div class="pair"><div><div class="t3">What you have</div><p class="body">${isOk(c.d.backlinks) ? whatYouHave(c, c.d.backlinks.listRead) : ''}</p></div><div><div class="t3">What’s next</div><p class="body">${n.whatsNext}</p></div></div>`
     : ''
   const body = html`${eb}${headline(head)}${backlinkCards(c)}${volumeChart(c)}${next}`
   return pageShell(c, 7, 'navy', body, sourceFor(c, 7))

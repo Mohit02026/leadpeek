@@ -48,8 +48,9 @@ export const Profile = measured({
   label: z.string().min(1),
   reviews: Count,
   rating: Rating,
-  oneStar: Count,
-  claimed: z.boolean(),
+  // null = the profile did not say (no star breakdown, no claimed flag). Unknown, never zero or false; page 6 prints "not shown".
+  oneStar: Count.nullable(),
+  claimed: z.boolean().nullable(),
   categories: z.array(z.string().min(1)).max(10),
   phone: z.string().nullable(),
   // Largest profile in this clinic's door search; read by its own call.
@@ -76,6 +77,9 @@ export const Backlinks = section({
     authorityScore: z.number().min(0).max(100),
     spamFiltered: z.boolean(),
   }),
+  // false = the overview's list of referring domains did not come back, so the numbers above are real but the lookalike
+  // domain (null) and the directories (empty) were never searched for: neither means "none found". Older data reads as true.
+  listRead: z.boolean().default(true),
   lookalikeDomain: LookalikeDomain.nullable(),
   directories: measured({ domains: z.array(z.string().min(1)).max(20) }),
 })

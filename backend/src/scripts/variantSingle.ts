@@ -17,7 +17,7 @@ function trimStanding(d: ReportData): void {
     doorSearches: s.doorSearches.length,
     doorNumberOne: s.doorSearches.filter(r => r.position === 1).length,
     doorTop3: s.doorSearches.filter(r => r.position !== null && r.position <= 3).length,
-    city: [{ locationId: KEEP, searches: s.citySearches.length, inTop3: s.citySearches.filter(r => r.mapPosition !== null && r.mapPosition <= 3).length }],
+    city: [{ locationId: KEEP, searches: s.citySearches.length, inTop3: s.citySearches.filter(r => r.mapPosition !== null && r.mapPosition <= 3).length, noPack: s.citySearches.filter(r => r.noMapPack).length }],
   }
 }
 
@@ -28,7 +28,7 @@ function trimPresence(d: ReportData): void {
     d.profiles.rows = d.profiles.rows.filter(r => at(r.locationId))
     const row = d.profiles.rows[0]
     d.profiles.totalReviews = row?.reviews ?? 0
-    d.profiles.mostOneStar = row && row.reviews ? { locationId: KEEP, pct: Math.round((row.oneStar / row.reviews) * 1000) / 10 } : null
+    d.profiles.mostOneStar = row && row.reviews && row.oneStar !== null ? { locationId: KEEP, pct: Math.round((row.oneStar / row.reviews) * 1000) / 10 } : null
   }
   if (isOk(d.volumes)) {
     d.volumes.rows = d.volumes.rows.filter(r => at(r.locationId))

@@ -1,5 +1,5 @@
 import type { OpenSeoResult } from '../../services/openseo'
-import { overviewWorthKeeping } from '../collect/backlinks'
+import { isFailure, overviewWorthKeeping, parseBacklinks } from '../collect/backlinks'
 
 // A store of OpenSEO responses kept between runs, so a repeat call for the same data is not bought again.
 // The run session asks it before a live call and writes to it after a successful one. A store never throws:
@@ -37,31 +37,50 @@ export function worthKeeping(tool: string, result: OpenSeoResult): boolean {
     case 'get_local_rank_grid': return s.status !== 'processing' && Array.isArray(s.grid) && s.grid.length === 25 && s.grid.every(p => obj(p)?.error !== true)
     case 'explore_prompt': { const r = rows(s.results); return !!r && r.length > 0 && r.every(x => x.status === 'success' && typeof x.text === 'string' && x.text.trim() !== '') }
     case 'get_local_serp_results': return s.error === undefined && s.ok !== false && Object.keys(s).length > 0
-    case 'get_backlinks_overview': return overviewWorthKeeping(s)
+    case 'get_backlinks_overview': return overviewWorthKeeping(s) || isAllZeroOverview(s)
     default: return false
   }
 }
+
+// A brand-new site really has no backlinks, and the provider answers with a readable overview of zeros and an empty list. Only that exact
+// shape counts: a rank that cannot be read, zeros that come with a list of domains, or domains counted without a list are failures.
+function isAllZeroOverview(structured: unknown): boolean {
+  const p = parseBacklinks(structured)
+  return !isFailure(p) && p.domainsRead && p.domains.length === 0 && p.droppedRows === 0 && p.referringDomains === 0 && p.totalLinks === 0 && p.authorityScore === 0
+}
+
+// An all-zero overview is kept for one hour only: the site may get its first links, and a blank from the provider should not stand for days.
+export const SHORT_TTL_HOURS = 1
+const shortLived = (tool: string, result: OpenSeoResult): boolean => tool === 'get_backlinks_overview' && isAllZeroOverview(obj(result.structured))
 
 export const CACHE_WAIT_MS = 4000
 
 // A cache is a convenience, never a dependency. A read or write that fails or takes longer than CACHE_WAIT_MS counts as a miss, and
 // the first such failure switches the cache off for the rest of the run (a stuck database would otherwise cost the wait on every call).
 // Applied per run, around whatever store the run was given.
-export function guarded(cache: CallCache, waitMs: number = CACHE_WAIT_MS): CallCache {
+// `onFailure` hears about each failed or timed-out call once (the run session counts the failed writes).
+export function guarded(cache: CallCache, waitMs: number = CACHE_WAIT_MS, onFailure?: (op: 'get' | 'put') => void): CallCache {
   let down = false
-  const limit = <T>(work: Promise<T>, onFail: T): Promise<T> => {
+  const limit = <T>(work: Promise<T>, onFail: T, op: 'get' | 'put'): Promise<T> => {
     let timer: NodeJS.Timeout | undefined
-    const late = new Promise<T>(resolve => { timer = setTimeout(() => { down = true; resolve(onFail) }, waitMs) })
-    return Promise.race([work.catch((): T => { down = true; return onFail }), late]).finally(() => clearTimeout(timer))
+    let told = false
+    const fail = (): void => { down = true; if (!told) { told = true; onFailure?.(op) } }
+    const late = new Promise<T>(resolve => { timer = setTimeout(() => { fail(); resolve(onFail) }, waitMs) })
+    return Promise.race([work.catch((): T => { fail(); return onFail }), late]).finally(() => clearTimeout(timer))
   }
   return {
-    get: key => (down ? Promise.resolve(null) : limit(cache.get(key), null)),
-    put: (key, tool, result) => (down ? Promise.resolve() : limit(cache.put(key, tool, result), undefined)),
+    get: key => (down ? Promise.resolve(null) : limit(cache.get(key), null, 'get')),
+    put: (key, tool, result) => (down ? Promise.resolve() : limit(cache.put(key, tool, result), undefined, 'put')),
   }
 }
 
-// A kept answer is used only if it still passes the rules it was kept under and carries a real date.
-export const usable = (tool: string, hit: CachedCall): boolean => worthKeeping(tool, hit.result) && !Number.isNaN(Date.parse(hit.cachedAt))
+// A kept answer is used only if it still passes the rules it was kept under, carries a real date, and is not older than its own life.
+// The store enforces the one global life (CALL_CACHE_TTL_HOURS); a short-lived answer is cut off here, so no store needs a per-entry TTL.
+export function usable(tool: string, hit: CachedCall): boolean {
+  const at = Date.parse(hit.cachedAt)
+  if (Number.isNaN(at) || !worthKeeping(tool, hit.result)) return false
+  return !shortLived(tool, hit.result) || Date.now() - at < SHORT_TTL_HOURS * 3_600_000
+}
 
 export const DEFAULT_TTL_HOURS = 72
 

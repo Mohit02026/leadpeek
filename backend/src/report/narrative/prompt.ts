@@ -57,6 +57,7 @@ In priority order. Each rule says why.
 10. Respect each slot's maximum length in <slots>. Shorter is fine. The layout is fixed and longer text is cut.
 11. A count agrees with its noun: "1 review", "1 search", "1 of 1 search", "1 website links to you", never "1 reviews" or "of the 1 city searches". With a count of 1, a plain sentence reads better ("the one city search we checked"). Small counts stay small: say "1 city search" plainly and draw no wider conclusion from it. The validator rejects a plural noun after a count of 1.
 12. Write for this client only. Every sentence must be true of this business and its findings. Use no stock line that would fit any business, and when a plan phase, a check or a section has nothing for this client, leave it out instead of filling the space.
+13. Unknown is not zero and not absent. A city search with noMapPack true showed no map pack at all: say "no map pack showed", never "not in the map pack", "missing from the pack" or a rank, and count it apart from the searches that did show a pack (noPack on the tally). A profile field that is null (claimed, oneStar) is "not shown": say it was not shown, never "unclaimed" or "no one-star reviews". Backlinks with listRead false have summary numbers only: say the list of linking sites was unavailable and make no claim about lookalike domains or directories.
 </rules>`
 
 const FORMAT = `<output_format>

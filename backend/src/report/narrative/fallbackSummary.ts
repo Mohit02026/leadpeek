@@ -3,7 +3,7 @@ import type { Narrative } from '../types'
 import type { ReportBody } from './corpus'
 import { entryFor, MEASURE_KEY } from '../derive/plan'
 import { findingText, FIX_ACTION, STEP_TITLE } from './fallbackFindings'
-import { count, fit, fmt, focusOf, humanize, list, pack, plural, shareOf, unavailableLine } from './fallbackKit'
+import { allNoPack, cityPackLine, count, fit, fmt, focusOf, humanize, list, noPackNote, ofSearches, pack, plural, shareOf, unavailableLine } from './fallbackKit'
 
 // Template sentences for the cover, summary, standing, grids, plan, measurements
 // and next-step slots. Each sentence prints fields of the report and nothing else.
@@ -42,8 +42,8 @@ function cityLine(r: ReportBody): string {
   const focus = focusOf(r)
   const share = isOk(r.volumes) && r.volumes.share ? shareOf(focus.label, r.volumes.share) : ''
   const t = isOk(r.standing) ? r.standing.tallies.city.find(c => c.locationId === focus.id) : undefined
-  const pack3 = t ? `Across ${focus.city}, you make the map pack for ${t.inTop3} of the ${t.searches} we checked.` : ''
-  return pack(210, [share, pack3]) || 'City search results were not available this run.'
+  const pack3 = t ? (allNoPack(t) ? `Across ${focus.city}, no map pack showed for ${ofSearches(t.searches)} we checked.` : `Across ${focus.city}, you make the map pack for ${t.inTop3} of the ${t.searches} we checked.`) : ''
+  return pack(210, [share, pack3, t && !allNoPack(t) ? noPackNote(t) : '']) || 'City search results were not available this run.'
 }
 
 function aiLine(r: ReportBody): string {
@@ -70,16 +70,22 @@ function workingLine(r: ReportBody): string {
   return pack(440, parts) || 'The data we collected shows no strength to protect yet.'
 }
 
+function notInPack(city: string, t: { searches: number; noPack: number }): string {
+  if (t.noPack) return `${city}: not in the map pack for any search that showed one. ${noPackNote(t)}`
+  return t.searches === 1 ? `${city}: not in the map pack for the city search we checked.` : `${city}: not in the map pack for any of the ${t.searches} city searches we checked.`
+}
+
 function notWorkingLine(r: ReportBody): string {
   const parts: string[] = []
   const focus = focusOf(r)
   const t = isOk(r.standing) ? r.standing.tallies.city.find(c => c.locationId === focus.id) : undefined
-  if (t && t.inTop3 === 0) parts.push(t.searches === 1 ? `${focus.city}: not in the map pack for the city search we checked.` : `${focus.city}: not in the map pack for any of the ${t.searches} city searches we checked.`)
+  if (t && t.inTop3 === 0 && !allNoPack(t)) parts.push(notInPack(focus.city, t))
   if (isOk(r.otherNames) && r.otherNames.items.length) parts.push(`${r.otherNames.items.length} other ${plural(r.otherNames.items.length, 'name')} tied to your addresses, phone or brand.`)
   if (isOk(r.website)) {
     const n = Object.values(r.website.defects).filter(d => d.status === 'found').length
     if (n) parts.push(`${n} website ${plural(n, 'check', 'checks')} found a problem.`)
   }
+  if (isOk(r.backlinks) && !r.backlinks.listRead) parts.push('The list of sites linking to you was unavailable, so lookalike domains and directories are unchecked.')
   if (isOk(r.aiCheck) && r.aiCheck.tallies.named === 0) parts.push(r.aiCheck.tallies.asked === 1 ? 'The AI answer we checked did not name you.' : `None of the ${r.aiCheck.tallies.asked} AI answers named you.`)
   return pack(440, parts) || 'We did not find a main problem in the data we collected.'
 }
@@ -96,7 +102,7 @@ export function summaryText(r: ReportBody): Out<'summary'> {
 
 export function standingText(r: ReportBody): Out<'standing'> {
   if (!isOk(r.standing)) return { headline: 'Positions were not available this run.', callout: fit(unavailableLine('The search check', r.standing.reason), 380) }
-  const rows = r.standing.tallies.city.map(c => `${r.meta.locations.find(l => l.id === c.locationId)?.label ?? ''}: in the map pack for ${c.inTop3} of ${c.searches} city searches.`)
+  const rows = r.standing.tallies.city.map(c => cityPackLine(r.meta.locations.find(l => l.id === c.locationId)?.label ?? '', c))
   const share = isOk(r.volumes) && r.volumes.share ? shareOf(focusOf(r).label, r.volumes.share) : ''
   const headline = hasDoors(r) ? 'Where you stand at the door and across each city.' : 'Where you stand across each city.'
   return { headline, callout: pack(380, [{ text: rows.join(' '), keep: true }, share]) }

@@ -10,6 +10,8 @@ type City = St['citySearches'][number]
 
 const BAD_PACK = (): Safe => pill('Not in top 3', 'bad', true)
 const BAD_SITE = (): Safe => pill('Not ranked', 'bad', true)
+// The search showed no map pack: nothing was lost, so this is gold rather than the red of a miss.
+const NO_PACK = (): Safe => pill('No map pack', 'mid', true)
 
 // "Who wins instead": the map winners, then the organic leader, in the Spec's wording.
 export function winsText(c: Ctx, r: City): string {
@@ -47,7 +49,7 @@ function doorRow(c: Ctx, r: St['doorSearches'][number], dense: boolean): Safe {
 }
 
 function cityRow(c: Ctx, r: City): Safe {
-  const pack = r.mapPosition === null ? BAD_PACK() : rankPill(r.mapPosition)
+  const pack = r.noMapPack ? NO_PACK() : r.mapPosition === null ? BAD_PACK() : rankPill(r.mapPosition)
   const site = r.websiteBest === null ? BAD_SITE() : pill(`#${r.websiteBest}`, r.websiteBest <= 3 ? 'good' : 'mid')
   return html`<div class="tr pad"><div class="cc1"><span class="nm">${r.query}</span></div><div class="cc2">${pack}</div><div class="cc3">${site}</div><div class="cc4 wins">${winsText(c, r)}</div></div>`
 }

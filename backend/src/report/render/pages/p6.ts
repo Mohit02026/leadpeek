@@ -23,10 +23,11 @@ function reviewBars(rows: Rows): Bar[] {
   return bars.sort((a, b) => b.value - a.value)
 }
 
+// An unknown count (null) has no bar to draw: it sits last with "not shown", never as a zero.
 function oneStarBars(rows: Rows): Bar[] {
-  return rows
-    .map(r => ({ label: r.label, value: r.oneStar, text: fmtInt(r.oneStar), kind: 'you', you: true }))
-    .sort((a, b) => b.value - a.value)
+  const known = rows.flatMap(r => (r.oneStar === null ? [] : [{ label: r.label, value: r.oneStar, text: fmtInt(r.oneStar), kind: 'you', you: true }]))
+  const unknown = rows.filter(r => r.oneStar === null).map(r => ({ label: r.label, value: 0, text: 'not shown', kind: 'you', you: true }))
+  return [...known.sort((a, b) => b.value - a.value), ...unknown]
 }
 
 function chartLabel(rows: Rows): string {

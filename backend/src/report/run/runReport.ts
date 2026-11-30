@@ -13,8 +13,7 @@ import type { ReportData } from '../types'
 import { isOk } from '../types'
 import { auditNotes } from '../collect/siteAudit/notes'
 import type { AuditResult } from '../collect/siteAudit/types'
-import { cachedActorRunner, cachedMapsRunner, keptHook } from './apifyCache'
-import { guarded } from './callCache'
+import { cachedActorRunner, cachedMapsRunner, keptHook, withStopSignal } from './apifyCache'
 import { assembleBody, buildCaveats, buildMeta, validateData } from './assemble'
 import * as stage from './collect'
 import type { Env } from './collect'
@@ -30,7 +29,7 @@ import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments, siteMismatch
 import type { Identified } from './setup'
 import type { Located } from './setup'
 import type { RunOptions, RunOutcome } from './types'
-import { gone } from './types'
+import { collectedOf, gone } from './types'
 import { plainReason } from '../collect/reason'
 
 // The orchestrator (card R3.2): runs the stages in dependency order, never lets one
@@ -184,7 +183,11 @@ export function assembleSafely(env: Env, sections: Sections, runDate: string): {
     const { session, notes, located } = env
     const caveats = buildCaveats(sections, located.meta, notes, session)
     return { body: assembleBody(buildMeta(env.config, located.meta, runDate, sections, caveats), sections).body }
-  } catch (e) { return { reason: `the report could not be assembled (${plainReason(e, 200)})` } }
+  } catch (e) {
+    // The exception text is for the log only: the reason reaches the report list and must stay generic.
+    env.notes.log(`assembly failed: ${plainReason(e, 300)}`)
+    return { reason: 'The report could not be put together from the collected data. The data was kept; try again or ask for a fix.' }
+  }
 }
 
 function probeIssues(body: ReportBody): string[] | null {
@@ -220,14 +223,14 @@ async function finish(env: Env, run: Runner, sections: Sections, runDate: string
   if ('reason' in made) return unassembled(env, run, sections, made.reason)
   const { body } = made
   const issues = probeIssues(body)
-  if (issues) { run.emit('derive', 'unavailable', 'the assembled data failed its checks'); return invalid(env, issues) }
+  if (issues) { run.emit('derive', 'unavailable', 'the assembled data failed its checks'); return invalid(env, issues, sections) }
   run.emit('derive', 'done', `${body.findings.length} findings`)
   run.emit('narrative', 'running')
   let done: Narrated
   try { done = await narrate(env, body) } catch (e) {
     if (e instanceof HandoffPending) return pending(env, run, body, e)
-    if (e instanceof CacheMissError) return { status: 'failed', runDir: o.runDir, reason: `narrative: ${e.message}`, calls: session.calls(), warnings: notes.warnings }
-    return failedAt(o, notes, `narrative: ${plainReason(e, 300)}`)
+    if (e instanceof CacheMissError) return failedAt(o, notes, `narrative: ${e.message}`, sections)
+    return failedAt(o, notes, `narrative: ${plainReason(e, 300)}`, sections)
   }
   recordNarrative(o, body, done)
   // Text that still fails the writer's checks after repair and template is delivered, but the run says so.
@@ -240,12 +243,13 @@ async function finish(env: Env, run: Runner, sections: Sections, runDate: string
 function unassembled(env: Env, run: Runner, sections: Sections, reason: string): RunOutcome {
   run.emit('derive', 'unavailable', reason)
   try { write(env.o.runDir, 'data.measured.json', sections) } catch { /* the folder is a scratch copy */ }
-  return failedAt(env.o, env.notes, reason)
+  return failedAt(env.o, env.notes, reason, sections)
 }
 
-function invalid(env: Env, issues: string[]): RunOutcome {
+function invalid(env: Env, issues: string[], held: unknown): RunOutcome {
   write(env.o.runDir, 'data.invalid.issues.json', issues)
-  return { status: 'invalid', runDir: env.o.runDir, issues, calls: env.session.calls(), warnings: env.notes.warnings }
+  const collected = collectedOf(held)
+  return { status: 'invalid', runDir: env.o.runDir, issues, calls: env.session.calls(), warnings: env.notes.warnings, ...(collected ? { collected } : {}) }
 }
 
 function pending(env: Env, run: Runner, body: Parameters<typeof writePartial>[1], e: HandoffPending): RunOutcome {
@@ -262,7 +266,7 @@ function checkedData(full: unknown): ReturnType<typeof validateData> {
 async function render(env: Env, run: Runner, full: unknown): Promise<RunOutcome> {
   const { session, o, notes } = env
   const checked = checkedData(full)
-  if (!checked.ok) return invalid(env, checked.issues)
+  if (!checked.ok) return invalid(env, checked.issues, full)
   try { write(o.runDir, 'data.json', checked.data) } catch (e) { notes.log(`data.json was not written (${plainReason(e, 120)})`) }
   if (o.skipRender) { run.emit('render', 'skipped', 'skipRender'); return { status: 'complete', data: checked.data, html: '', pdf: Buffer.alloc(0), runDir: o.runDir, calls: session.calls(), warnings: notes.warnings, issues: [] } }
   return renderStage(env, run, checked.data)
@@ -278,18 +282,32 @@ export async function renderStage(env: Env, run: Runner, data: ReportData, rende
   try { out = await renderer(data, o.runDir) } catch (e) {
     const reason = `render: ${plainReason(e, 300)}`
     run.emit('render', 'unavailable', reason)
-    return failedAt(o, notes, reason)
+    return failedAt(o, notes, reason, data)
   }
   if (out.pageProblems.length) {
     const reason = `render: ${out.pageProblems.join('; ')}`
     run.emit('render', 'unavailable', reason)
-    return failedAt(o, notes, reason)
+    return failedAt(o, notes, reason, data)
   }
   run.emit('render', out.problems.length ? 'unavailable' : 'done', out.problems[0] ?? `${out.pdfPages} pages`)
   return { status: 'complete', data, html: out.html, pdf: out.pdf, runDir: o.runDir, calls: session.calls(), warnings: notes.warnings, issues: out.problems }
 }
 
-const failedAt = (o: RunOptions, notes: Notes, reason: string): RunOutcome => ({ status: 'failed', runDir: o.runDir, reason, calls: o.session.calls(), warnings: notes.warnings })
+// `held`: what the run holds at this point (sections, body or data), kept on the outcome so a caller can save what was collected.
+function failedAt(o: RunOptions, notes: Notes, reason: string, held?: unknown): RunOutcome {
+  const collected = collectedOf(held)
+  return { status: 'failed', runDir: o.runDir, reason, calls: o.session.calls(), warnings: notes.warnings, ...(collected ? { collected } : {}) }
+}
+
+const FINISH_FAILED = 'The report could not be finished after its data was collected.'
+
+// Anything that throws after collection (a write to the scratch folder, a stage bug) is a failed outcome that still carries the paid sections.
+async function finishSafely(env: Env, run: Runner, sections: Sections, runDate: string): Promise<RunOutcome> {
+  try { return await finish(env, run, sections, runDate) } catch (e) {
+    env.notes.log(`the report could not be finished (${plainReason(e, 200)})`)
+    return failedAt(env.o, env.notes, FINISH_FAILED, sections)
+  }
+}
 
 // Answers taken from the call cache were fetched before this run; the report says so, with the dates, so no figure passes as measured today.
 function reuseNote(env: Env): void {
@@ -312,8 +330,8 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   const notes = new Notes()
   const run = makeRunner(o.onProgress)
   run.emit('locations', 'running')
-  const kept = o.apifyCache ? guarded(o.apifyCache) : undefined
-  const wrapRun = kept ? (r: ActorRunner): ActorRunner => cachedActorRunner(r, kept, keptHook(o.session)) : undefined
+  const kept = o.apifyCache ? o.session.guard(o.apifyCache) : undefined
+  const wrapRun = kept ? (r: ActorRunner): ActorRunner => cachedActorRunner(withStopSignal(r, o.session.stopSignal()), kept, keptHook(o.session)) : undefined
   const wrapMaps = kept ? (r: MapsRunner): MapsRunner => cachedMapsRunner(r, kept, keptHook(o.session)) : undefined
   const identified = await identify(given, o, wrapRun)
   if (identified.failure) { run.emit('locations', 'unavailable', identified.failure); return failedAt(o, notes, identified.failure) }
@@ -334,5 +352,5 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   const env: Env = { config, located, plan: plans, session: o.session, o, notes }
   const sections = await collectAll(env, run, runDate)
   reuseNote(env)
-  return finish(env, run, sections, runDate)
+  return finishSafely(env, run, sections, runDate)
 }

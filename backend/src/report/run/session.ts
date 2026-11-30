@@ -1,6 +1,6 @@
 import type { OpenSeoResult } from '../../services/openseo'
 import type { ToolSession } from '../collect/context'
-import { CACHEABLE_TOOLS, guarded, usable, worthKeeping } from './callCache'
+import { CACHEABLE_TOOLS, CACHE_WAIT_MS, guarded, usable, worthKeeping } from './callCache'
 import type { CallCache } from './callCache'
 import { callKey, rawName, writeCalls, writeRaw } from './runStore'
 import type { CallRecord, StoredCall } from './runStore'
@@ -102,6 +102,7 @@ export class RunSession implements ToolSession {
   private readonly pending = new Set<Promise<void>>()
   private readonly inflight = new Map<string, Promise<OpenSeoResult>>()
   private freePastCap = 0
+  private failedCacheWrites = 0
   private auditStarted = false
   private seq = 0
   private used = 0
@@ -115,7 +116,7 @@ export class RunSession implements ToolSession {
     this.maxCalls = o.maxCalls
     this.projectId = o.projectId
     this.gate = new Gate(o.maxConcurrent ?? 3)
-    this.cache = o.cache ? guarded(o.cache) : undefined
+    this.cache = o.cache ? this.guard(o.cache) : undefined
     for (const s of o.stored ?? []) this.load(s)
   }
 
@@ -214,13 +215,28 @@ export class RunSession implements ToolSession {
   }
 
   private keep(key: string, tool: string, result: OpenSeoResult): void {
-    const write = (this.cache as CallCache).put(key, tool, result).catch(() => undefined)
-    this.pending.add(write)
-    void write.then(() => this.pending.delete(write))
+    this.track((this.cache as CallCache).put(key, tool, result))
   }
 
-  // Waits (at most `waitMs`) for the answers still being written to the call cache, so a run that ends or fails
-  // does not lose what it paid for: the re-run reads them from the cache.
+  // A cache write for a paid answer (OpenSEO or Apify) that flushCache waits for. A failed write is counted, never thrown.
+  track(write: Promise<void>): void {
+    const settled = write.catch(() => { this.failedCacheWrites++ })
+    this.pending.add(settled)
+    void settled.then(() => this.pending.delete(settled))
+  }
+
+  failedWrites(): number { return this.failedCacheWrites }
+
+  // A store guarded for this run (a failure or a stall is a miss, then the store is off) that counts its failed writes here.
+  guard(store: CallCache): CallCache {
+    return guarded(store, CACHE_WAIT_MS, op => { if (op === 'put') this.failedCacheWrites++ })
+  }
+
+  // The run's stop signal, for paid work that does not go through this session's calls (the Apify crawl).
+  stopSignal(): AbortSignal | undefined { return this.o.signal }
+
+  // Waits (at most `waitMs`) for the answers still being written to the call cache (OpenSEO and Apify alike), so a run that ends
+  // or fails does not lose what it paid for: the re-run reads them from the cache. seoReportRun calls it on the success and the failure path.
   async flushCache(waitMs = 5000): Promise<void> {
     if (!this.pending.size) return
     let timer: NodeJS.Timeout | undefined

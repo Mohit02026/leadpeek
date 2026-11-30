@@ -1,4 +1,4 @@
-import { isOk } from '../../types'
+import { isOk, packSearches } from '../../types'
 import type { Draft, Measured, ProfileRow } from '../types'
 import { T } from '../thresholds'
 import { keptSquares, norm, refs } from '../util'
@@ -12,7 +12,8 @@ export function cityMapPackMissing(m: Measured, focusId: string): Draft[] {
   if (!isOk(m.standing)) return []
   const s = m.standing
   return m.meta.locations.flatMap(l => {
-    const rows = s.citySearches.map((r, i) => ({ r, i })).filter(x => x.r.locationId === l.id)
+    // A search that showed no map pack has nothing to be missing from, so it is neither in nor out of the pack.
+    const rows = s.citySearches.map((r, i) => ({ r, i })).filter(x => x.r.locationId === l.id && !x.r.noMapPack)
     const missing = rows.filter(x => x.r.mapPosition === null)
     const inPack = rows.length - missing.length
     if (!rows.length || inPack * 2 >= rows.length) return []
@@ -64,7 +65,7 @@ export function profileCategoryGap(m: Measured): Draft[] {
 
 // WHY info: it explains why the focus city is not won (links exist, the city map pack is lost), but nothing
 // is "broken". Fires only with enough links to compete, most of the measured searches in the focus city,
-// and fewer than half of that city's searches in the map pack.
+// and fewer than half of that city's searches that showed a map pack in it (none showed one: no finding).
 export function authorityWrongCity(m: Measured, focusId: string): Draft[] {
   if (!isOk(m.backlinks) || !isOk(m.volumes) || !isOk(m.standing) || !m.volumes.share) return []
   const { overview } = m.backlinks
@@ -72,7 +73,8 @@ export function authorityWrongCity(m: Measured, focusId: string): Draft[] {
   const at = m.standing.tallies.city.findIndex(c => c.locationId === focusId)
   const tally = m.standing.tallies.city[at]
   if (!tally || share.focusLocationId !== focusId) return []
+  const withPack = packSearches(tally)
   const strong = overview.referringDomains >= T.authorityMinDomains && overview.authorityScore >= T.authorityMinScore
-  if (!strong || share.focusPct < T.authorityMinFocusSharePct || tally.inTop3 * 2 >= tally.searches) return []
+  if (!strong || share.focusPct < T.authorityMinFocusSharePct || withPack === 0 || tally.inTop3 * 2 >= withPack) return []
   return [{ kind: 'authority-wrong-city', severity: 'info', locationId: focusId, evidence: refs(['backlinks.overview', 'volumes.share', `standing.tallies.city[${at}]`]) }]
 }

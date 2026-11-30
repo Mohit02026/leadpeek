@@ -87,6 +87,53 @@ export async function failRun(id: string, message: string, calls: unknown, used:
     [id, message, JSON.stringify(calls), used]).catch(() => undefined)
 }
 
+// What a run that failed after collecting had collected (seo_reports.partial_json). The typed sections only: no call log, no raw
+// response, no narrative. Kept so the paid data outlives the run folder; resume and people read it with loadPartial.
+// 1 MB of JSON text: a whole Glow report's sections are about 60 KB, so this leaves a wide margin and bounds the row.
+export const PARTIAL_CAP_BYTES = 1_000_000
+const WRAPPER_BYTES = 1_000
+
+export interface StoredPartial { savedAt: string; status: 'failed' | 'invalid'; sections: Record<string, unknown>; omitted: string[] }
+
+// Sections are kept whole or left out whole, smallest first, so one oversize section cannot push out the others. Omitted ones are named.
+export function packPartial(status: StoredPartial['status'], sections: Record<string, unknown>, now: Date = new Date()): StoredPartial {
+  const sized = Object.entries(sections).map(([name, value]) => ({ name, value, bytes: Buffer.byteLength(JSON.stringify(value) ?? 'null') }))
+  const kept = new Set<string>()
+  let total = WRAPPER_BYTES
+  for (const s of [...sized].sort((a, b) => a.bytes - b.bytes)) {
+    if (total + s.bytes > PARTIAL_CAP_BYTES) continue
+    total += s.bytes
+    kept.add(s.name)
+  }
+  return {
+    savedAt: now.toISOString(), status,
+    sections: Object.fromEntries(sized.filter(s => kept.has(s.name)).map(s => [s.name, s.value])),
+    omitted: sized.filter(s => !kept.has(s.name)).map(s => s.name),
+  }
+}
+
+// The app adds the column itself on first use, as the call cache does its table, so a deploy does not wait for the migration file.
+let columnReady: Promise<void> | null = null
+function ensureColumn(): Promise<void> {
+  columnReady ??= pool.query('ALTER TABLE seo_reports ADD COLUMN IF NOT EXISTS partial_json JSONB').then(() => undefined).catch((e: unknown) => { columnReady = null; throw e })
+  return columnReady
+}
+
+export async function savePartial(id: string, partial: StoredPartial): Promise<void> {
+  await ensureColumn()
+  await pool.query('UPDATE seo_reports SET partial_json=$2::jsonb WHERE id=$1', [id, JSON.stringify(partial)])
+}
+
+export async function loadPartial(id: string): Promise<StoredPartial | null> {
+  try {
+    const { rows } = await pool.query<{ partial_json: StoredPartial | null }>('SELECT partial_json FROM seo_reports WHERE id=$1', [id])
+    return rows[0]?.partial_json ?? null
+  } catch (e) {
+    if ((e as { code?: string } | null)?.code === '42703') return null
+    throw e
+  }
+}
+
 // Proof of life while a stage is silent (a paid audit is polled for minutes without a stage change). Only a running row moves.
 export async function touchRun(id: string): Promise<void> {
   await pool.query("UPDATE seo_reports SET progress_at=now() WHERE id=$1 AND status='running'", [id]).catch(() => undefined)

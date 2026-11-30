@@ -42,10 +42,24 @@ export interface RunOptions {
 export type Page = number
 export interface Note { page: Page; text: string }
 
+// The measured sections a run holds once collection has ended, before anything is derived from them. Absent keys were not reached.
+export type CollectedSections = Partial<Pick<ReportData, 'standing' | 'grids' | 'otherNames' | 'profiles' | 'backlinks' | 'volumes' | 'aiCheck' | 'website'>>
+
+// `collected` is set on a failed or invalid run that got as far as collecting, so the server can keep what was paid for.
 export type RunOutcome =
   | { status: 'complete'; data: ReportData; html: string; pdf: Buffer; runDir: string; calls: CallRecord[]; warnings: string[]; issues: string[] }
   | { status: 'narrative-pending'; runDir: string; requestPath: string; responsePath: string; calls: CallRecord[]; warnings: string[] }
-  | { status: 'invalid'; runDir: string; issues: string[]; calls: CallRecord[]; warnings: string[] }
-  | { status: 'failed'; runDir: string; reason: string; calls: CallRecord[]; warnings: string[] }
+  | { status: 'invalid'; runDir: string; issues: string[]; calls: CallRecord[]; warnings: string[]; collected?: CollectedSections }
+  | { status: 'failed'; runDir: string; reason: string; calls: CallRecord[]; warnings: string[]; collected?: CollectedSections }
 
 export const gone = (reason: string): Unavailable => ({ status: 'unavailable', reason })
+
+const COLLECTED_KEYS = ['standing', 'grids', 'otherNames', 'profiles', 'backlinks', 'volumes', 'aiCheck', 'website'] as const
+
+// The measured sections of whatever a run holds when it ends (the sections, the assembled body or the full data); undefined when it holds none.
+export function collectedOf(from: unknown): CollectedSections | undefined {
+  if (!from || typeof from !== 'object') return undefined
+  const have = from as Record<string, unknown>
+  const found = COLLECTED_KEYS.flatMap(k => (have[k] === undefined ? [] : [[k, have[k]] as const]))
+  return found.length ? (Object.fromEntries(found) as CollectedSections) : undefined
+}
