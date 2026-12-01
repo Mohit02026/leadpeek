@@ -65,14 +65,20 @@ export function citySerps(session: RunSession, standing: Ok<ReportData['standing
 
 const LABELS: Record<string, string> = { chat_gpt: 'ChatGPT', perplexity: 'Perplexity', gemini: 'Gemini', claude: 'Claude' }
 
-export function aiAnswerTexts(session: RunSession, questions: Array<{ id: string; locationId: string; text: string }>): AiAnswerInput[] {
+// `kept`: the assistants the AI check counted. One it left out (it did not answer every question) is not read here, so a name only it
+// gave is not shown as found by an assistant the report says was not part of the check.
+export function aiAnswerTexts(session: RunSession, questions: Array<{ id: string; locationId: string; text: string }>, kept: readonly string[]): AiAnswerInput[] {
   const out: AiAnswerInput[] = []
+  const keep = new Set(kept.map(k => k.toLowerCase()))
   for (const r of session.responses('explore_prompt')) {
     const a = AskArgs.safeParse(r.args)
     const q = a.success ? questions.find(x => x.text === a.data.prompt) : undefined
     if (!q) continue
     try {
-      for (const x of parseExplore(r.result)) if (x.status === 'success' && x.text.trim()) out.push({ assistant: LABELS[x.model] ?? x.model, text: x.text, locationId: q.locationId, prompt: q.text })
+      for (const x of parseExplore(r.result)) {
+        const assistant = LABELS[x.model] ?? x.model
+        if (x.status === 'success' && x.text.trim() && keep.has(assistant.toLowerCase())) out.push({ assistant, text: x.text, locationId: q.locationId, prompt: q.text })
+      }
     } catch { /* an unreadable answer adds nothing */ }
   }
   return out

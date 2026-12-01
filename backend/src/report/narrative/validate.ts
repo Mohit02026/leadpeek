@@ -1,4 +1,5 @@
 import { Narrative, isOk } from '../types'
+import { limitFor, slotLimits } from './budget'
 import { buildCorpus } from './corpus'
 import type { Corpus, ReportBody } from './corpus'
 import { unknownWords, vocabReason } from './gate'
@@ -44,6 +45,16 @@ function lengthIssues(n: unknown): { issues: NarrativeIssue[]; structural: boole
     }
   }
   return { issues, structural }
+}
+
+// Slots whose limit is tighter than the schema's for this report (budget.ts): the layout has less room than the schema allows.
+function budgetIssues(found: Array<[string, string]>, report: ReportBody, already: NarrativeIssue[]): NarrativeIssue[] {
+  const limits = slotLimits(report)
+  const flagged = new Set(already.map(i => i.slot))
+  return found.flatMap(([slot, t]) => {
+    const max = limitFor(limits, slot)
+    return max !== undefined && t.length > max && !flagged.has(slot) ? [{ slot, reason: `over length: ${t.length} characters, the limit is ${max}` }] : []
+  })
 }
 
 function sameList(slot: string, got: string[], want: string[], what: string): NarrativeIssue[] {
@@ -145,5 +156,5 @@ export function validateNarrative(report: ReportBody, narrative: Narrative): Nar
   const found: Array<[string, string]> = []
   leaves(narrative, '', found)
   const text = found.flatMap(([slot, t]) => textIssues(slot, t, c, others))
-  return [...len.issues, ...structureIssues(narrative, expectedKeys(report)), ...text, ...stepScopeIssues(narrative, report), ...planFitIssues(narrative, report)]
+  return [...len.issues, ...budgetIssues(found, report, len.issues), ...structureIssues(narrative, expectedKeys(report)), ...text, ...stepScopeIssues(narrative, report), ...planFitIssues(narrative, report)]
 }

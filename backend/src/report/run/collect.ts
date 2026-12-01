@@ -112,8 +112,9 @@ export const backlinksFetch = (e: Env): Promise<FetchedBacklinks | Unavailable> 
 export async function otherNames(e: Env, st: Section<'standing'>, ai: Section<'aiCheck'>, fetched: Awaited<ReturnType<typeof backlinksFetch>>): Promise<Section<'otherNames'>> {
   if (!e.located.resolved.length) return gone(`${NO_PROFILE} Name discovery searches by the profile's phone and address.`)
   const questions = isOk(ai) ? ai.questions : []
+  const kept = isOk(ai) ? ai.assistants : []
   return collectOtherNames(ctxFor(e, e.located.resolved), {
-    aiAnswers: aiAnswerTexts(e.session, questions),
+    aiAnswers: aiAnswerTexts(e.session, questions, kept),
     referringDomains: 'parsed' in fetched && fetched.parsed.domainsRead ? fetched.parsed.domains : null,
     doorSerps: doorSerps(e.session, e.located.resolved),
     citySerps: citySerps(e.session, isOk(st) ? st : null),

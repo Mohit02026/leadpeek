@@ -1,5 +1,6 @@
 import { DEFECT_KEYS, applicableDefectKeys, isOk } from '../types'
 import type { DefectKey, Narrative } from '../types'
+import { slotLimits } from './budget'
 import type { ReportBody } from './corpus'
 import { DEFECT_FINDING } from './fallbackFindings'
 import { count, fit, fmt, focusOf, list, pack, plural, sentence, unavailableLine } from './fallbackKit'
@@ -10,12 +11,12 @@ type Out<K extends keyof Narrative> = Narrative[K]
 type Ok<K extends keyof ReportBody> = Extract<ReportBody[K], { status: 'ok' }>
 const q = (s: string): string => `“${s}”`
 
-function card(i: Ok<'otherNames'>['items'][number], r: ReportBody): string {
+function card(i: Ok<'otherNames'>['items'][number], r: ReportBody, max: number): string {
   const where = [i.address, i.phone, i.reviews === null ? '' : count(i.reviews, 'review')].filter(Boolean).join(', ')
   const rk = i.rankings[0]
   const lookalike = isOk(r.backlinks) && r.backlinks.lookalikeDomain?.itemId === i.id ? r.backlinks.lookalikeDomain : null
-  return pack(280, [
-    i.listedAsClosed ? `Listed as closed${i.address ? ` at ${i.address}` : ''}.` : where ? sentence(where) : 'A business with a similar name.',
+  return pack(max, [
+    { text: i.listedAsClosed ? `Listed as closed${i.address ? ` at ${i.address}` : ''}.` : where ? sentence(where) : 'A business with a similar name.', keep: true },
     rk ? `#${rk.theirPosition} for ${q(rk.search)}${rk.yourPosition === null ? '' : `, you are #${rk.yourPosition}`}.` : '',
     i.mapPackSearches[0] ? `It holds a map pack spot for ${q(i.mapPackSearches[0])}.` : '',
     i.aiNamedBy.length ? `${list(i.aiNamedBy)} named it.` : '',
@@ -23,10 +24,17 @@ function card(i: Ok<'otherNames'>['items'][number], r: ReportBody): string {
   ])
 }
 
+// The question the page asks, in the longest wording that fits: a long brand search takes a shorter sentence, never a cut quote.
+function whyQuestion(brand: string, max: number): string {
+  const options = [`When a customer searches ${q(brand)}, which one do they get?`, `Searching ${q(brand)}, which one shows?`, 'Which one do customers get?']
+  return options.find(o => o.length <= max) ?? options[options.length - 1]
+}
+
 export function otherNamesText(r: ReportBody): Out<'otherNames'> {
   const on = r.otherNames
   if (!isOk(on)) return { headline: 'Other names were not available this run.', intro: fit(unavailableLine('The name check', on.reason), 320), cards: [], whyHeadline: 'Names were not checked this run.', whyBody: 'Without that check we make no claim about other names. We can re-run it.' }
   const k = on.items.length
+  const lim = slotLimits(r)
   const base = 'Local search runs on one consistent name, address and phone.'
   if (k === 0) {
     return {
@@ -38,10 +46,10 @@ export function otherNamesText(r: ReportBody): Out<'otherNames'> {
   }
   return {
     headline: 'Google finds other names at your doors.',
-    intro: fit(`${base} Google is finding ${k} other ${plural(k, 'name')} tied to your addresses, phone or brand.`, 320),
-    cards: on.items.map(i => ({ id: i.id, text: card(i, r) })),
-    whyHeadline: fit(`When a customer searches ${q(on.brandSearch)}, which one do they get?`, 120),
-    whyBody: fit(`Google and AI go by what the web says. Right now it lists ${k} other ${plural(k, 'name')} tied to your addresses, phone or brand. We have not confirmed who owns ${k === 1 ? 'it' : 'them'}. One name, one address, one phone, everywhere.`, 440),
+    intro: fit(`${base} Google is finding ${k} other ${plural(k, 'name')} tied to your addresses, phone or brand.`, lim['otherNames.intro'] ?? 320),
+    cards: on.items.map(i => ({ id: i.id, text: card(i, r, lim['otherNames.cards[].text'] ?? 280) })),
+    whyHeadline: whyQuestion(on.brandSearch, lim['otherNames.whyHeadline'] ?? 120),
+    whyBody: fit(`Google and AI go by what the web says. Right now it lists ${k} other ${plural(k, 'name')} tied to your addresses, phone or brand. We have not confirmed who owns ${k === 1 ? 'it' : 'them'}. One name, one address, one phone, everywhere.`, lim['otherNames.whyBody'] ?? 440),
   }
 }
 
@@ -121,16 +129,22 @@ const EYEBROW: Readonly<Record<DefectKey, string>> = {
 }
 const CLEAR: Readonly<Record<DefectKey, string>> = {
   localPhone: 'The phone numbers match', duplicatePages: 'No duplicate pages', thinLocationPage: 'Location pages are full',
-  missingSchema: 'Business schema is in place', testPages: 'No test pages in the sitemap', brokenBooking: 'The booking links work',
+  missingSchema: 'Business schema in place', testPages: 'No test pages listed', brokenBooking: 'The booking links work',
+}
+// A found defect's title keeps to one line of its cell (budget.ts), so it is a short label; the sentence about it is the body.
+const FOUND_TITLE: Readonly<Record<DefectKey, string>> = {
+  localPhone: 'Wrong phone on your pages', duplicatePages: 'Duplicate service pages', thinLocationPage: 'Thin location page',
+  missingSchema: 'No business schema', testPages: 'Test pages in the sitemap', brokenBooking: 'Booking link errors',
 }
 
-function defect(r: ReportBody, k: DefectKey, w: Ok<'website'>): Out<'website'>['defects'][DefectKey] {
+function defect(r: ReportBody, k: DefectKey, w: Ok<'website'>, max: number): Out<'website'>['defects'][DefectKey] {
   const d = w.defects[k]
   if (d.status === 'found') {
     const t = DEFECT_FINDING[k](r)
-    if (t) return { eyebrow: EYEBROW[k], title: fit(t.title, 70), body: fit(t.body, 320) }
+    const thanks = k === 'testPages' && t?.title.startsWith('Thank-you')
+    if (t) return { eyebrow: EYEBROW[k], title: thanks ? 'Thank-you pages listed' : FOUND_TITLE[k], body: fit(t.body, max) }
   }
-  if (d.status === 'unchecked') return { eyebrow: EYEBROW[k], title: 'Not checked this run', body: fit(`We could not check this: ${d.note ?? 'no reason given'}.`.replace(/\.\.$/, '.'), 320) }
+  if (d.status === 'unchecked') return { eyebrow: EYEBROW[k], title: 'Not checked this run', body: fit(`We could not check this: ${d.note ?? 'no reason given'}.`.replace(/\.\.$/, '.'), max) }
   return { eyebrow: EYEBROW[k], title: CLEAR[k], body: 'We checked and found no problem. Nothing to fix here.' }
 }
 
@@ -140,14 +154,15 @@ export function websiteText(r: ReportBody): Out<'website'> {
     const none = { eyebrow: 'Your website', title: 'Not available this run', body: fit(unavailableLine('The website check', w.reason), 320) }
     return { headline: 'The website check was not available this run.', intro: fit(unavailableLine('The website check', w.reason), 280), defects: Object.fromEntries(DEFECT_KEYS.map(k => [k, none])) as Out<'website'>['defects'] }
   }
+  const lim = slotLimits(r)
   const keys = applicableDefectKeys(w.defects)
   const n = keys.filter(k => w.defects[k].status === 'found').length
   const s = w.sitemap
   const words = s.treatmentPageWords ? `Service pages run ${fmt(s.treatmentPageWords.min)} to ${count(s.treatmentPageWords.max, 'word')}.` : ''
   const stop = s.stoppedEarly ? `The crawl stopped early: ${s.stoppedEarly.reason.replace(/[.\s]+$/, '')}.` : ''
   return {
-    headline: n ? `${n} website ${plural(n, 'check', 'checks')} found a problem.` : 'Your website checks came back clean.',
-    intro: pack(280, [{ text: `We fetched ${s.pagesFetched} of ${count(s.urlsInSitemap, 'page')} in your sitemap and ran ${keys.length} checks.`, keep: true }, stop, words]),
-    defects: Object.fromEntries(DEFECT_KEYS.map(k => [k, defect(r, k, w)])) as Out<'website'>['defects'],
+    headline: n ? `${n} website ${plural(n, 'problem')} found.` : 'No website problems found.',
+    intro: pack(lim['website.intro'] ?? 280, [{ text: `We fetched ${s.pagesFetched} of ${count(s.urlsInSitemap, 'page')} in your sitemap and ran ${keys.length} checks.`, keep: true }, stop, words]),
+    defects: Object.fromEntries(DEFECT_KEYS.map(k => [k, defect(r, k, w, lim['website.defects.<key>.body'] ?? 320)])) as Out<'website'>['defects'],
   }
 }

@@ -1,5 +1,6 @@
 import { toJsonSchema } from '../../ai/pitchJsonSchema'
 import { DEFECT_KEYS, Narrative, isOk } from '../types'
+import { slotLimits } from './budget'
 import type { ReportBody } from './corpus'
 
 // The slot list the prompt shows and the validator checks against. Lengths come
@@ -91,7 +92,9 @@ function lines(node: Node, path: string, out: string[]): void {
 
 const IDENTITY = /(?:locationId|questionId|assistant|\.id|\.key)\b/
 
-export function slotLines(): string[] {
+// With a report, the maximums are the ones for its page (budget.ts): fewer characters where the layout holds less.
+export function slotLines(report?: ReportBody): string[] {
+  const tight = report ? slotLimits(report) : {}
   const out: string[] = []
   lines(toJsonSchema(Narrative) as Node, '', out)
   const seen = new Set<string>()
@@ -102,7 +105,7 @@ export function slotLines(): string[] {
     const path = raw.replace(/website\.defects\.\w+\./, 'website.defects.<key>.')
     if (seen.has(path)) continue
     seen.add(path)
-    rows.push(`${path} | ${max} | ${PURPOSE[path] ?? ''}`)
+    rows.push(`${path} | ${tight[path] !== undefined ? `max ${tight[path]}` : max} | ${PURPOSE[path] ?? ''}`)
   }
   return rows
 }

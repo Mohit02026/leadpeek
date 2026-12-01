@@ -32,6 +32,14 @@ const MEASURE = `(() => {
   return out
 })()`
 
+// The overflow findings alone, without the page images: what a delivered report is judged on.
+export async function pageIssues(html: string): Promise<PageIssue[]> {
+  return withDocument(html, async ({ cdp }) => {
+    const found = (await cdp.send('Runtime.evaluate', { expression: MEASURE, returnByValue: true })) as { result: { value: PageIssue[] } }
+    return found.result.value
+  }, PAGE_PX)
+}
+
 export async function pagePngs(html: string): Promise<{ pngs: Buffer[]; issues: PageIssue[] }> {
   return withDocument(html, async ({ cdp }) => {
     const found = (await cdp.send('Runtime.evaluate', { expression: MEASURE, returnByValue: true })) as { result: { value: PageIssue[] } }

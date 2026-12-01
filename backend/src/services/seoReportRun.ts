@@ -10,7 +10,7 @@ import { cacheEnabled } from '../report/run/callCache'
 import type { CallCache } from '../report/run/callCache'
 import { companyHost, parseRunConfig } from '../report/run/config'
 import type { RunConfig } from '../report/run/config'
-import { readJson } from '../report/run/output'
+import { readJson, writeLayoutRecord } from '../report/run/output'
 import { selectProject } from '../report/run/project'
 import { runReport } from '../report/run/runReport'
 import { loadStored } from '../report/run/runStore'
@@ -21,7 +21,7 @@ import { isOk } from '../report/types'
 import type { ReportData } from '../report/types'
 import { OpenSeoError, openSeoSession, resilientOpen } from './openseo'
 import { RequestError, StartRequest } from './seoRunConfig'
-import { makePdf } from './seoRunRender'
+import { drawReport } from '../report/render/layoutPdf'
 import type { PdfResult } from './seoRunRender'
 import { guardRun, startHeartbeat } from './seoRunGuard'
 import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, packPartial, runIsBusy, savePartial, touchRun, writeProgress } from './seoRunStore'
@@ -158,11 +158,14 @@ async function settle(id: string, outcome: RunOutcome, runDir: string, session: 
   const source = outcome.status === 'complete' ? narrativeSource(runDir, mode) : 'template'
   tracker.push({ stage: 'narrative', state: 'done', detail: source === 'template' ? 'template wording (no AI answer)' : 'written' }, session.spent())
   tracker.push({ stage: 'render', state: 'running', detail: '' }, session.spent())
-  const made = await makePdf(data)
+  // A page whose written text overflows is drawn again with template wording; the stored report is the one that was printed.
+  const made = await drawReport(data)
   const pdf = deliverable(made)
-  tracker.push({ stage: 'render', state: pdf.status === 'ready' ? 'done' : 'unavailable', detail: pdf.status === 'ready' ? '13 pages' : (made.note ?? 'PDF not available on this server') }, session.spent())
+  writeLayoutRecord(runDir, made.swapped, made.remaining, made.layoutNote)
+  const detail = pdf.status === 'ready' ? ['13 pages', made.layoutNote].filter(Boolean).join('. ') : (made.note ?? 'PDF not available on this server')
+  tracker.push({ stage: 'render', state: pdf.status === 'ready' ? 'done' : 'unavailable', detail }, session.spent())
   await tracker.flush()
-  await finishRun(id, { status: sectionsDown(data) ? 'partial' : 'complete', data: scrubbed(data), pdf: pdf.pdf, pdfStatus: pdf.status, pdfNote: pdf.note, calls, used: session.spent(), narrativeSource: source, profileCategory: profileCategoriesOf(data)[0] ?? null })
+  await finishRun(id, { status: sectionsDown(data) ? 'partial' : 'complete', data: scrubbed(made.data), pdf: pdf.pdf, pdfStatus: pdf.status, pdfNote: pdf.status === 'ready' ? made.layoutNote : pdf.note, calls, used: session.spent(), narrativeSource: source, profileCategory: profileCategoriesOf(data)[0] ?? null })
 }
 
 interface Prepared { config: RunConfig; session: RunSession; cache: CallCache | undefined; close: () => void }

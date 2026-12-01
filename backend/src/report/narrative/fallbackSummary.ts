@@ -85,7 +85,7 @@ function notWorkingLine(r: ReportBody): string {
     const n = Object.values(r.website.defects).filter(d => d.status === 'found').length
     if (n) parts.push(`${n} website ${plural(n, 'check', 'checks')} found a problem.`)
   }
-  if (isOk(r.backlinks) && !r.backlinks.listRead) parts.push('The list of sites linking to you was unavailable, so lookalike domains and directories are unchecked.')
+  if (isOk(r.backlinks) && !r.backlinks.listRead) parts.push('The list of sites linking to you was unavailable, so we make no claim about lookalike domains or directories.')
   if (isOk(r.aiCheck) && r.aiCheck.tallies.named === 0) parts.push(r.aiCheck.tallies.asked === 1 ? 'The AI answer we checked did not name you.' : `None of the ${r.aiCheck.tallies.asked} AI answers named you.`)
   return pack(440, parts) || 'We did not find a main problem in the data we collected.'
 }

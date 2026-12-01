@@ -47,6 +47,19 @@ export function writeNarrativeRecord(runDir: string, issues: NarrativeIssue[], t
   write(runDir, 'narrative-validation.json', { issues, trail, validatorIssues: issues.length, vocabWarnings })
 }
 
+// The layout fallback (render/layoutFallback.ts) says which pages took the template wording and which still overflow; added to the
+// narrative record so the file shows every slot that is not the AI's. A diagnostic: a failed write never fails the report.
+export function writeLayoutRecord(runDir: string, swapped: number[], remaining: number[], note: string | null): void {
+  if (!swapped.length && !remaining.length) return
+  try {
+    const record = (readJson(runDir, 'narrative-validation.json') ?? {}) as { trail?: NarrativeTrailEntry[] }
+    const trail = record.trail ?? []
+    for (const p of swapped) trail.push({ attempt: 0, kind: 'fallback', slot: `page ${p}`, message: `layout: the written text overflowed page ${p}, so it uses the template wording` })
+    for (const p of remaining) trail.push({ attempt: 0, kind: 'issues', slot: `page ${p}`, message: `layout: page ${p} still runs past the footer` })
+    write(runDir, 'narrative-validation.json', { ...record, trail, layoutFallbackPages: swapped, layoutNote: note })
+  } catch { /* diagnostic only */ }
+}
+
 // `pageProblems`: the page count is wrong (a report that is not 13 pages is not a report). `problems`: those and the overflow findings.
 export interface Rendered { html: string; pdf: Buffer; pdfPages: number; problems: string[]; pageProblems: string[] }
 
