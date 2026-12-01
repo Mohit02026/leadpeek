@@ -182,3 +182,8 @@ export interface SeoTemplate {
 export const SEO_TEMPLATES: SeoTemplate[] = [
   { id: 'standard', name: 'Standard report', description: 'Neutral page with a summary, findings and a step-by-step plan.' },
 ]
+
+// GET /seo/health: one line per paid service the report run depends on.
+export type ServiceState = 'ok' | 'empty' | 'down'
+export interface ServiceHealth { service: 'anthropic' | 'openseo' | 'apify'; label: string; state: ServiceState; message: string }
+export interface HealthResult { ok: boolean; checkedAt: string; services: ServiceHealth[] }

@@ -6,6 +6,8 @@ import type { CityReading, RunEstimate } from '../lib/seoTypes'
 interface Props {
   estimate: RunEstimate
   websiteOnly: boolean
+  // Set when the last "Check services" found OpenSEO or Apify unusable: the run would fail, so Start stays off.
+  blocked: string
   busy: boolean
   error: string
   onRecalculate: (maxCalls: number) => void
@@ -74,7 +76,7 @@ function CityLines({ readings }: { readings: CityReading[] }) {
   )
 }
 
-export default function SeoEstimateDialog({ estimate, websiteOnly, busy, error, onRecalculate, onConfirm, onClose }: Props) {
+export default function SeoEstimateDialog({ estimate, websiteOnly, blocked, busy, error, onRecalculate, onConfirm, onClose }: Props) {
   const { plan } = estimate
   const hasPaidStep = plan.steps.some(s => s.note.includes('PAID'))
   const labels = checkLabels(plan.steps)
@@ -121,9 +123,10 @@ export default function SeoEstimateDialog({ estimate, websiteOnly, busy, error, 
               Only the website was entered. We'll try to find the Google profile from it, which can fail or pick a nearby place for businesses without a storefront. Adding the Google profile link or the city gives a more accurate report.
             </p>
           )}
+          {blocked && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">{blocked}</p>}
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex flex-wrap items-center gap-3">
-            <button onClick={onConfirm} disabled={busy} className="rounded-lg bg-[#0369A1] px-5 py-2 text-sm font-semibold text-white hover:bg-[#075985] disabled:opacity-50">
+            <button onClick={onConfirm} disabled={busy || Boolean(blocked)} className="rounded-lg bg-[#0369A1] px-5 py-2 text-sm font-semibold text-white hover:bg-[#075985] disabled:opacity-50">
               {busy ? 'Working…' : 'Start report'}
             </button>
             <button onClick={onClose} disabled={busy} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>

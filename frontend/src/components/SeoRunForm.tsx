@@ -5,7 +5,8 @@ import { INDUSTRY_GROUPS } from '../data/templates'
 import LocationFields, { HELP, INPUT, LABEL, emptyLoc } from './SeoLocationFields'
 import type { Loc } from './SeoLocationFields'
 import SeoEstimateDialog from './SeoEstimateDialog'
-import type { RunEstimate, RunEstimateInput, SeoReportRow } from '../lib/seoTypes'
+import SeoServiceCheck, { blockingProblem } from './SeoServiceCheck'
+import type { HealthResult, RunEstimate, RunEstimateInput, SeoReportRow } from '../lib/seoTypes'
 
 // Form of the 13-page report. "Get estimate" makes no OpenSEO call: it asks the server for the
 // call plan, shows it in a dialog, and only the dialog's confirm button starts the run.
@@ -46,6 +47,7 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
   const [estimate, setEstimate] = useState<RunEstimate | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [health, setHealth] = useState<HealthResult | null>(null)
   const { leadId, forgetLead } = useLeadPrefill({ url: setUrl, name: setName, type: setType, locs: setLocs })
 
   // After a run starts the form is empty again: the next site must not inherit this one's city, type or name.
@@ -144,8 +146,9 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
         <span className="text-xs text-slate-500">Shows the planned calls and credits. Nothing is spent until you confirm.</span>
         {error && !estimate && <p className="text-sm text-red-600">{error}</p>}
       </div>
+      <SeoServiceCheck health={health} onResult={setHealth} />
     </form>
-    {estimate && <SeoEstimateDialog estimate={estimate} websiteOnly={websiteOnly} busy={busy} error={error} onRecalculate={n => void ask(n)} onConfirm={() => void confirm()} onClose={() => { setEstimate(null); setError('') }} />}
+    {estimate && <SeoEstimateDialog estimate={estimate} websiteOnly={websiteOnly} blocked={blockingProblem(health)} busy={busy} error={error} onRecalculate={n => void ask(n)} onConfirm={() => void confirm()} onClose={() => { setEstimate(null); setError('') }} />}
     </>
   )
 }

@@ -6,6 +6,7 @@ import { parseRunData } from '../lib/seoFactsRun'
 import { STAGES } from '../report/run/types'
 import { startRun } from '../services/seoReportRun'
 import { citySuggestions } from '../services/seoCities'
+import { checkServices } from '../services/seoHealth'
 import { EstimateRequest, RequestError, createEstimate } from '../services/seoRunConfig'
 import { NO_PDF_NOTE, htmlReport } from '../services/seoRunRender'
 import { readDataRow, readStatus } from '../services/seoRunStore'
@@ -41,6 +42,11 @@ seoRunRouter.get('/cities', limit(240), (req, res) => {
     const result = citySuggestions(req.query)
     res.status(result.status).json(result.body)
   } catch { res.status(500).json({ error: 'Could not look up cities' }) }
+})
+
+// The form's "Check services" button. Declared before the /:id routes so "health" is never read as a report id.
+seoRunRouter.get('/health', limit(20), async (_req, res) => {
+  try { res.json(await checkServices()) } catch { res.status(500).json({ error: 'Could not check the services' }) }
 })
 
 seoRunRouter.post('/estimate', limit(30), async (req: AuthRequest, res) => {
