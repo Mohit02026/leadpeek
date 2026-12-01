@@ -1,6 +1,7 @@
 import type { ToolSession } from '../report/collect/context'
 import { pickCity, resolveLocations } from '../report/collect/locations'
 import type { LocationInput, Resolution } from '../report/collect/locations'
+import { marketNote } from '../report/collect/typedCity'
 
 // Usage: npx tsx src/scripts/checkHardening8Locations.ts   (run from backend/)
 // Offline. A typed city goes through the bundled US place list before search_serp_locations is asked: a typo is corrected, an
@@ -93,6 +94,7 @@ async function serviceArea(): Promise<void> {
   const r = await run(a, { cid: '135599' })
   check(a.serp.join() === 'Walland, Tennessee' && r.resolved[0]?.city === 'Walland', 'no typed city: the nearest place to the map point, one call', `${r.resolved[0]?.city} | ${a.serp.join(' | ')}`)
   check(has(r, 'Walland', 'map point'), 'a warning says the city came from the map point', r.warnings.join(' | '))
+  check(r.warnings.some(w => /add the city/i.test(w) && /no street address/i.test(w)), 'the note says there is no street address and asks for the city', r.warnings.join(' | '))
   const b = fake(service(BEE))
   const amb = await run(b, { cid: '135599', city: 'Knoxville' })
   check(b.serp.join() === 'Walland, Tennessee' && amb.resolved[0]?.city === 'Walland', 'an ambiguous typed city: the nearest place', b.serp.join(' | '))
@@ -127,10 +129,22 @@ async function passThrough(): Promise<void> {
   check(d.serp.join() === 'Paris, France', 'a non-US tail passes through', d.serp.join(' | '))
 }
 
+function marketNotes(): void {
+  out('\nD: which notes the reader sees')
+  const walland = 'no city was given, and the profile lists no street address; searched Walland, Tennessee, the place nearest the profile map point. Add the city for a more accurate market'
+  const m = marketNote(walland)
+  check(m !== null && m.startsWith('No city was given') && m.endsWith('.'), 'the nearest-place note becomes a sentence for the notes page', String(m))
+  check(marketNote("read 'Knoxvile, tn' as Knoxville, Tennessee") === "Read 'Knoxvile, tn' as Knoxville, Tennessee.", 'a corrected typo is shown to the reader')
+  check(marketNote('profile map point is nearest to Walland, TN, searched Knoxville, Tennessee') === 'Profile map point is nearest to Walland, TN, searched Knoxville, Tennessee.', 'a typed city that differs from the map point is shown')
+  check(marketNote('website lookup: the search failed; the business is searched by name instead') === null, 'an internal lookup warning stays in the log')
+  check(marketNote('no Google location name for "Paris"') === null, 'another internal warning stays in the log')
+}
+
 async function main(): Promise<number> {
   await typos()
   await ambiguous()
   await serviceArea()
+  marketNotes()
   await passThrough()
   out(failures ? `\nFAIL ${failures} check(s)` : '\nPASS')
   return failures ? 1 : 0

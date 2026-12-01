@@ -19,6 +19,8 @@ export interface ResolvedLocation extends Location {
   longitude: number
   cid: string
   profileTitle: string
+  // Google categories of the profile, primary first; the words of a name that say what the business is come from them.
+  categories?: string[]
   // Google location name for desktop SERP calls, e.g. "Houston,Texas,United States".
   serpLocationName: string
   // The website the Google profile lists for this clinic (structuredContent), used to find its location page.

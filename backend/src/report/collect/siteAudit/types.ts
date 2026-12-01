@@ -17,7 +17,7 @@ export const AuditResult = z.discriminatedUnion('state', [
     rowsRead: Count,
   }).strict(),
   // 'failed': an audit ran or was read but it did not read the site (1 page, fetch errors, ended failed).
-  // 'unavailable': a call failed or a response could not be read. 'not-run': no usable audit and a new one is not allowed.
+  // 'unavailable': a call failed or a response could not be read. 'not-run': no usable audit and no new one was started (not allowed for this run, or it could not pay off: see skip.ts).
   Why.extend({ state: z.enum(['failed', 'unavailable', 'not-run']) }).strict(),
 ])
 export type AuditResult = z.infer<typeof AuditResult>

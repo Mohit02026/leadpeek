@@ -11,6 +11,8 @@ import { companyHost } from './config'
 import type { LocationConfig, RunConfig } from './config'
 import { looksLikeDomain, readSiteIdentity } from './siteIdentity'
 import type { IdentityOptions, SiteIdentity } from './siteIdentity'
+import { noProfileMessage } from './siteNames'
+import type { SiteHints } from './siteNames'
 import { deriveServices } from './services'
 import type { RunSession } from './session'
 import { apifyMapsRunner, hostOf, lookupBusinessByUrl, needsWebsiteLookup } from './mapsLookup'
@@ -71,7 +73,8 @@ export function siteMismatchNote(entered: string, listed: string[]): string | nu
   return `The Google profile lists ${other} as the website, but this report was run on ${entered}. The website checks, the site audit and the backlinks describe ${entered}.`
 }
 
-export interface Identified { config: RunConfig; caveat: string | null; failure: string | null }
+// hints: set only when neither a name nor a city was typed; they let the website lookup search by what the home page says.
+export interface Identified { config: RunConfig; caveat: string | null; failure: string | null; hints?: SiteHints }
 
 const clean = (o: LocationConfig): LocationConfig => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as LocationConfig
 
@@ -102,11 +105,13 @@ export async function identifyCompany(config: RunConfig, opts: IdentityOptions =
     company: { ...config.company, name: siteName ?? config.company.name },
     locations: location ? [location] : config.locations,
   }
-  return { config: next, caveat: caveatFor(siteName !== null, !!location?.city), failure: null }
+  const hints = !nameGiven && !hasLocations && site ? site.hints : undefined
+  return { config: next, caveat: caveatFor(siteName !== null, !!location?.city), failure: null, ...(hints ? { hints } : {}) }
 }
 
-export interface LocateOptions { mapsRunner?: MapsRunner; mapsToken?: string; wrapMaps?: (run: MapsRunner) => MapsRunner }
-interface WebsiteLookup { config: RunConfig; inputs: LocationInput[]; found: boolean; warnings: string[] }
+export interface LocateOptions { mapsRunner?: MapsRunner; mapsToken?: string; wrapMaps?: (run: MapsRunner) => MapsRunner; hints?: SiteHints }
+// noMatch: the plain error for a run whose home-page searches found nothing, used if the name search after it finds nothing too.
+interface WebsiteLookup { config: RunConfig; inputs: LocationInput[]; found: boolean; warnings: string[]; noMatch?: string }
 
 const NOT_LISTED = 'no Google Business Profile lists this website'
 const SEVERAL = 'more than one Google Business Profile lists this website and the city could not tell them apart'
@@ -127,11 +132,12 @@ async function websiteLookup(config: RunConfig, session: RunSession, opts: Locat
   // The city of the location the match will fill in, so another location's city never picks this one's branch.
   const city = config.locations.find(isBlank)?.city ?? null
   const run = opts.wrapMaps ? opts.wrapMaps(opts.mapsRunner ?? apifyMapsRunner(token)) : opts.mapsRunner
-  const found = await lookupBusinessByUrl(config.company.url, { token, run, name, city })
+  const found = await lookupBusinessByUrl(config.company.url, { token, run, name, city, hints: opts.hints })
   const error = lookupError(found)
   session.recordLocal(MAPS_TOOL, { query: hostOf(config.company.url) }, startedAt, found.business !== null, error, found.business)
-  if (found.business) return { ...withMatch(config, found.business), warnings: [] }
-  return { ...plain, warnings: found.failure || found.ambiguous ? [`website lookup: ${error}; the business is searched by name instead`] : [] }
+  if (found.business) return { ...withMatch(config, found.business, !!found.viaSite), warnings: [] }
+  const noMatch = found.searched && !found.failure && !found.ambiguous ? { noMatch: noProfileMessage(found.searched) } : {}
+  return { ...plain, ...noMatch, warnings: found.failure || found.ambiguous ? [`website lookup: ${error}; the business is searched by name instead`] : [] }
 }
 
 const fillBlanks = (l: LocationConfig, m: MapsBusiness): LocationConfig => clean({
@@ -140,13 +146,14 @@ const fillBlanks = (l: LocationConfig, m: MapsBusiness): LocationConfig => clean
   address: l.address ?? m.address ?? undefined, phone: l.phone ?? m.phone ?? undefined,
 })
 
-function withMatch(config: RunConfig, m: MapsBusiness): WebsiteLookup {
+// A name read from the home page (not typed) is replaced too when the profile came from the home-page searches: Google's name is the true one.
+function withMatch(config: RunConfig, m: MapsBusiness, viaSite = false): WebsiteLookup {
   const base: LocationConfig[] = config.locations.length ? config.locations : [{}]
   const at = base.findIndex(isBlank)
   if (at < 0) return { config, inputs: config.locations, found: false, warnings: [] }
   const locations = base.map((l, i) => (i === at ? fillBlanks(l, m) : l))
   const inputs: LocationInput[] = locations.map((l, i) => (i === at ? { ...l, cid: m.cid } : l))
-  const company = looksLikeDomain(config.company.name, config.company.url) ? { ...config.company, name: m.name } : config.company
+  const company = viaSite || looksLikeDomain(config.company.name, config.company.url) ? { ...config.company, name: m.name } : config.company
   return { config: { ...config, company, locations }, inputs, found: true, warnings: [] }
 }
 
@@ -169,7 +176,7 @@ export async function locate(input: RunConfig, session: RunSession, opts: Locate
       forCity.push(loc)
     } else if (item.serpLocationName) forCity.push(cityOnly(item.location, item.serpLocationName, config.company.name))
   }
-  if (!resolved.length && !config.allowNoProfile) throw new Error(config.locations.some(l => l.city) ? NO_PROFILE : NO_PROFILE_NO_CITY)
+  if (!resolved.length && !config.allowNoProfile) throw new Error(web.noMatch ?? (config.locations.some(l => l.city) ? NO_PROFILE : NO_PROFILE_NO_CITY))
   if (!meta.length) throw new Error(NO_MATCH)
   const contactUrl = resolved.map(l => links.get(l.cid)?.contact).find((c): c is string => !!c)
   const locationUrls = Object.fromEntries(resolved.flatMap(l => (l.websiteUrl ? [[l.id, l.websiteUrl] as const] : [])))

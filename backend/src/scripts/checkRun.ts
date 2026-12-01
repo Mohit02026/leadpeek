@@ -171,8 +171,8 @@ async function auditPipelineTest(): Promise<void> {
   check(fake.count('run_site_audit') === 0 && session.countsByTool().run_site_audit === undefined && fake.count('list_site_audits') === 1, 'no run_site_audit in the run; the free list was read once')
   check(!nofile(dir, 'audit.json') && checkTrace(dir) === 0, 'audit.json saved; checkTrace passes with the audit sources in data.json')
 
-  out('\nG. only failed audits: one new audit, which fails too')
-  const bad = auditFake([failedAudit('0000000b-aaaa-4000-8000-000000000000', 'https://glowmedspa.com/', '2026-11-15')], '2026-11-16', url => failedAudit('0000000c-aaaa-4000-8000-000000000000', url, '2026-11-16'))
+  out('\nG. only a failed audit older than the reuse window: one new audit, which fails too')
+  const bad = auditFake([failedAudit('0000000b-aaaa-4000-8000-000000000000', 'https://glowmedspa.com/', '2026-11-10')], '2026-11-16', url => failedAudit('0000000c-aaaa-4000-8000-000000000000', url, '2026-11-16'))
   const dir2 = tmp('audit-fail')
   const s2 = new RunSession({ runDir: dir2, transport: fixtureTransport([], bad.transport), projectId: 'fixture', maxCalls: 90 })
   const r2 = await runReport(GLOW, { ...AUDIT_RUN, session: s2, runDir: dir2, get: web.get, skipRender: true })

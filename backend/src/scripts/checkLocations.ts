@@ -108,7 +108,7 @@ async function glowResolution(): Promise<Resolution> {
   check(r.resolved.length === 3, `3 resolved (got ${r.items.map(i => i.state).join(',')})`)
   const exp = expectedJson().meta.locations
   r.resolved.forEach((l, i) => {
-    const { latitude, longitude, cid, profileTitle, serpLocationName, ...loc } = l
+    const { latitude, longitude, cid, profileTitle, serpLocationName, categories, ...loc } = l
     check(Location.safeParse(loc).success, `${l.id}: Location parses`)
     out(`     ${l.id} | ${profileTitle} | ${latitude},${longitude} | cid ${cid} | "${serpLocationName}" | ${loc.phone} | ${loc.address}`)
     const e = exp[i]

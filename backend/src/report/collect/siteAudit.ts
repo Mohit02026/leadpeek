@@ -3,6 +3,7 @@ import { SiteAudit } from '../types/website'
 import type { CollectContext, ToolSession } from './context'
 import { fetchSummary, parseAuditList, parseAuditPages, parseAuditStatus, parseIssueCounts, parseIssueTypes, startedAuditId } from './siteAudit/parse'
 import type { AuditPageRow, AuditStatus, ListedAudit } from './siteAudit/parse'
+import { onePageReason, pastFailureReason } from './siteAudit/skip'
 import { failure } from './siteAudit/types'
 import type { AuditResult } from './siteAudit/types'
 import { resolveReachableOrigin } from './website/origin'
@@ -18,6 +19,9 @@ import { plainReason } from './reason'
 //      get_audit_issues, all free). run_site_audit is not called.
 //   3. Otherwise, when allowed, one new audit (50 pages, no JavaScript, no Lighthouse; the same options
 //      as the v0 report) on the reachable origin, polled with the free get_audit_status.
+//   4. A new audit is skipped, recorded as not-run with a plain reason, when it cannot pay off (siteAudit/skip.ts): an audit
+//      of this site inside the reuse window already read 1 page or failed, or the home page links to no other page and no
+//      sitemap lists one.
 // Whatever happens, the section never calls a thin audit clean: a failure comes back with its reason.
 
 export const AUDIT_MAX_AGE_DAYS = 4
@@ -148,6 +152,8 @@ async function poll(ctx: AuditContext, o: AuditOptions, id: string): Promise<Aud
 async function runNew(ctx: AuditContext, o: AuditOptions): Promise<AuditResult> {
   const where = await resolveReachableOrigin(ctx.company.url, o.get, { isPublic: o.isPublic })
   if (!where.ok) return failure('unavailable', `no audit was started: ${where.reason}`, false)
+  const onePage = await onePageReason(where.origin, ctx.company.domain, where.robots, o.get)
+  if (onePage) return failure('not-run', onePage, false)
   const url = `${where.origin}/`
   const start = (): Promise<OpenSeoResult> => ctx.session.callStructured('run_site_audit', { url, maxPages: AUDIT_MAX_PAGES, renderJavaScript: false, runLighthouse: false })
   const id = startedAuditId(await (o.paid ? o.paid(start) : start()))
@@ -196,6 +202,8 @@ export async function collectSiteAudit(ctx: AuditContext, o: AuditOptions): Prom
       skipped += ` The audit ${pending.id} ended without reading the site (${got.reason}).`
     }
     if (!o.allowNew) return failure('not-run', skipped ? `${skipped.trim()} A new audit is not allowed for this run.` : none(list.filter(a => sameSite(a, ctx.company.domain)), mine, o), false)
+    const past = pastFailureReason(list, ctx.company.domain, o.runDate, o.maxAgeDays)
+    if (past) return failure('not-run', past, false)
     const fresh = await runNew(ctx, o)
     return fresh.state === 'ok' || !skipped ? fresh : { ...fresh, reason: `${fresh.reason}.${skipped}` }
   } catch (e) {

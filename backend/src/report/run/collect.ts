@@ -46,14 +46,15 @@ export async function standing(e: Env): Promise<Section<'standing'>> {
   const pairs = e.plan.pairs.map(p => ({ locationId: p.locationId, treatment: p.treatmentKey }))
   const warn = warnTo(e, 3)
   const main = resolved.length ? await collectStanding(ctxFor(e, resolved), { pairs, warn }) : null
-  if (main && !isOk(main)) return main
   const rest = forCity.filter(l => !resolved.some(r => r.id === l.id))
   if (!rest.length && main) return main
-  // Locations without a profile still get their city searches (no front door to search from). A company with
-  // no profile at all gets city searches only and zero door searches, which the contract allows.
+  // Locations without a profile still get their city searches (no front door to search from), also when the
+  // profiled locations returned nothing. A company with no profile at all gets city searches only and zero door
+  // searches, which the contract allows; the reverse (door searches, no city search) is ok too, see buildStanding.
   const cityOnly = await collectStanding(ctxFor(e, rest, treatmentsOf(e.plan).map(t => ({ ...t, perDoor: false }))), { pairs, warn })
+  const kept = main && isOk(main) ? main : null
   if (!isOk(cityOnly)) return main ?? cityOnly
-  return buildStanding(main?.doorSearches ?? [], [...(main?.citySearches ?? []), ...cityOnly.citySearches], forCity.map(l => l.id))
+  return buildStanding(kept?.doorSearches ?? [], [...(kept?.citySearches ?? []), ...cityOnly.citySearches], forCity.map(l => l.id))
 }
 
 export async function grids(e: Env): Promise<Section<'grids'>> {

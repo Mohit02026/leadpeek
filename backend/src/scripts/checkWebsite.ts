@@ -247,7 +247,9 @@ async function endToEnd(): Promise<void> {
   check(early.status === 'unavailable' && /bot wall/.test(early.reason), `a bot wall early in the crawl gives unavailable: ${early.status === 'unavailable' ? early.reason : 'ok?'}`)
   const late = await collectWebsite(ctx, { get: serve({ robots, blockAt: '/services' }), openLinks: null, concurrency: 1 })
   check(late.status === 'ok' && late.sitemap.pagesFetched < html.size && late.sitemap.pagesFetched >= html.size / 2, `a bot wall late in the crawl keeps the pages read so far and reports the honest count (${late.status === 'ok' ? late.sitemap.pagesFetched : 'unavailable'} of ${html.size})`)
-  const slow = await collectWebsite(ctx, { get: serve({ robots }), openLinks: null, concurrency: 1, budgetMs: 220 })
+  // Coarse pacing (200 ms a page, 1.25 s budget): machine jitter of a few tens of ms cannot move the page count out of 5 to 7 of 8.
+  const slowRobots = robots.replace('Crawl-delay: 0.05', 'Crawl-delay: 0.2')
+  const slow = await collectWebsite(ctx, { get: serve({ robots: slowRobots }), openLinks: null, concurrency: 1, budgetMs: 1250 })
   const stopped = slow.status === 'ok' ? slow.sitemap : null
   check(stopped !== null && stopped.stoppedEarly?.reason === 'the time budget ran out' && stopped.pagesFetched < html.size && stopped.pagesFetched >= 5, `a crawl that stops on the time budget sets sitemap.stoppedEarly and keeps the honest count (${stopped?.pagesFetched ?? 'unavailable'} of ${html.size}, ${stopped?.stoppedEarly?.reason ?? 'no reason'})`)
   check(late.status === 'ok' && /bot wall appeared at \/services/.test(late.sitemap.stoppedEarly?.reason ?? ''), `a wall late in the crawl also sets stoppedEarly (${late.status === 'ok' ? late.sitemap.stoppedEarly?.reason : ''})`)

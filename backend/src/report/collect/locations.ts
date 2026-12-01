@@ -255,7 +255,7 @@ async function entryFor(run: Run, d: Draft, id: string, label: string, pick: Cit
   // Never built from city + state: McKinney's valid name is "McKinney,Collin County,Texas,United States".
   // '' means search_serp_locations found nothing (a warning says so); city SERPs for this location must be skipped.
   const serpLocationName = loc?.name ?? ''
-  return { state: 'resolved', input: d.input, profile: p, location: { ...location, latitude: p.latitude, longitude: p.longitude, cid: p.cid, profileTitle: p.title, serpLocationName } }
+  return { state: 'resolved', input: d.input, profile: p, location: { ...location, latitude: p.latitude, longitude: p.longitude, cid: p.cid, profileTitle: p.title, categories: p.categories, serpLocationName } }
 }
 
 async function finalize(run: Run, drafts: Draft[]): Promise<LocationResolution[]> {

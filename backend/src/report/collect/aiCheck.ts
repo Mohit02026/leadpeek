@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { AiCheck, Answer } from '../types'
 import { stamp, type CollectContext } from './context'
 import type { OpenSeoResult } from '../../services/openseo'
-import { isBusinessName } from './lookalike'
+import { identityWords, isBusinessName, sharesBrandWord } from './lookalike'
+import { isListingSite } from './directories'
+import { DEFAULT_VOCAB, vocabOf, type NameVocab } from './tradeWords'
 import { plainReason } from './reason'
 import { placeOf } from '../../lib/usStates'
 
@@ -123,16 +125,15 @@ function listPosition(raw: string, matchAt: number): number | null {
   return idx === starts.length - 1 && matchAt - starts[idx] > 400 ? null : idx + 1
 }
 
-const STOP = new Set(['the', 'and', 'of', 'a', 'an'])
-const lead = (name: string): string | undefined => name.toLowerCase().split(/[^a-z0-9]+/).find(w => w.length >= 3 && !STOP.has(w))
+const lead = (name: string, vocab: NameVocab): string | undefined => identityWords(name, vocab)[0]
 
 // Another business whose name starts with the client's first word ("Glow Medical Aesthetics" vs "Glow MedSpa").
 // A bare short form of the client ("Glow", "Juan") is the client, not a lookalike: a lookalike is a business name.
-export function looksLikeClient(name: string, clientNames: readonly string[], known: readonly string[] = []): boolean {
-  const l = lead(name)
+// A first word that is a place near the client ("Bloomfield" in Pontiac) says where, not whose, so it is not compared.
+export function looksLikeClient(name: string, clientNames: readonly string[], known: readonly string[] = [], vocab: NameVocab = DEFAULT_VOCAB): boolean {
   const mine = clientAliases(clientNames)
-  if (l === undefined || !isBusinessName(name, clientNames, known) || firstMatch(name, mine) !== null || mine.some(c => norm(c).startsWith(norm(name)))) return false
-  return clientNames.some(c => lead(c) === l)
+  if (!isBusinessName(name, clientNames, known, vocab) || firstMatch(name, mine) !== null || mine.some(c => norm(c).startsWith(norm(name)))) return false
+  return sharesBrandWord(name, clientNames, vocab)
 }
 
 const unique = (names: string[]): string[] => [...new Map(names.map(n => [norm(n), n])).values()]
@@ -146,15 +147,15 @@ function boldNames(raw: string): string[] {
 // Businesses named in place of the client: lookalikes always, known SERP/profile names when the client is not named.
 function otherBusinesses(raw: string, plain: string, input: JudgeInput, named: boolean): { names: string[]; lookalike: boolean } {
   const aliases = clientAliases(input.clientNames, input.ownDomain)
-  const fromBold = boldNames(raw).filter(n => looksLikeClient(n, input.clientNames, input.knownNames))
-  const fromKnown = input.knownNames.filter(n => !named || looksLikeClient(n, input.clientNames, input.knownNames))
+  const vocab = input.vocab ?? DEFAULT_VOCAB
+  const fromBold = boldNames(raw).filter(n => looksLikeClient(n, input.clientNames, input.knownNames, vocab))
+  const fromKnown = input.knownNames.filter(n => !named || looksLikeClient(n, input.clientNames, input.knownNames, vocab))
   const at = (n: string): number => nameRegex(n)?.exec(plain)?.index ?? -1
   const found = unique([...fromBold, ...fromKnown]).filter(n => firstMatch(n, aliases) === null && at(n) >= 0)
   const names = found.sort((a, b) => at(a) - at(b)).slice(0, 10)
-  return { names, lookalike: names.some(n => looksLikeClient(n, input.clientNames, input.knownNames)) }
+  return { names, lookalike: names.some(n => looksLikeClient(n, input.clientNames, input.knownNames, vocab)) }
 }
 
-const DIRECTORY = /(^|\.)(birdeye|bestinhood|medspastandard|thecliniccompass|threebestrated|healthgrades|realself|yellowpages|bbb|mapquest|groupon|trustanalytica|hairremovalnear|medspanear|medspascout|verityaesthetics|tripadvisor|nextdoor|vagaro|zocdoc|facebook|instagram)\./i
 const stemOf = (domain: string): string => domain.replace(/\.[a-z]{2,}(\.[a-z]{2})?$/, '')
 const isOwn = (domain: string, own: string): boolean => domain === own || domain.endsWith(`.${own}`)
 const sharesLead = (domain: string, leads: string[]): boolean => leads.some(l => l.length >= 4 && stemOf(domain).includes(l))
@@ -182,7 +183,7 @@ function kindOf(c: Cite, own: string, leads: string[]): CitedSource['kind'] {
   if (isOwn(c.domain, own)) return 'own-site'
   if (/(^|\.)yelp\.com$/.test(c.domain)) return 'yelp'
   if (sharesLead(c.domain, leads)) return 'other-business-site'
-  return DIRECTORY.test(`${c.domain}.`) || /\b(best|top \d+|\d+ best|compared|directory|reviews|rankings)\b/i.test(c.title) ? 'directory' : 'other'
+  return isListingSite(c.domain, c.title) ? 'directory' : 'other'
 }
 
 // The first markdown link after the mention, before the next list entry (ChatGPT cites this way).
@@ -195,7 +196,7 @@ function inlineLink(raw: string, at: number): Cite | null {
 // Named: our own site if cited, else the link beside the mention. Not named: a link beside, or a citation from a lookalike's domain.
 function citedSource(input: JudgeInput, t: { named: boolean; rawAt: number | null; others: string[] }): CitedSource | null {
   const cites = (input.citations ?? []).flatMap(c => toCite(c) ?? [])
-  const leads = t.others.flatMap(n => lead(n) ?? [])
+  const leads = t.others.flatMap(n => lead(n, input.vocab ?? DEFAULT_VOCAB) ?? [])
   const ownCite = t.named ? cites.find(c => isOwn(c.domain, input.ownDomain)) : undefined
   const beside = t.rawAt === null ? null : inlineLink(input.text, t.rawAt)
   const related = t.named ? undefined : cites.find(c => sharesLead(c.domain, leads))
@@ -207,6 +208,8 @@ function citedSource(input: JudgeInput, t: { named: boolean; rawAt: number | nul
 export interface JudgeInput {
   text: string; citations?: readonly RawCitation[]
   clientNames: readonly string[]; ownDomain: string; knownNames: readonly string[]
+  // Words that are generic for this business and places near it; without it only the universal words are generic.
+  vocab?: NameVocab
 }
 
 export function judgeAnswer(input: JudgeInput): Verdict {
@@ -231,12 +234,12 @@ export function judgeAnswer(input: JudgeInput): Verdict {
 // Without clientNames only known businesses are returned (a lookalike cannot be told from a rival).
 export interface WrongBusiness { name: string; assistants: string[]; questionIds: string[]; lookalike: boolean }
 
-export function wrongBusinessNamed(answers: readonly AiAnswer[], knownNames: readonly string[], clientNames: readonly string[] = []): WrongBusiness[] {
+export function wrongBusinessNamed(answers: readonly AiAnswer[], knownNames: readonly string[], clientNames: readonly string[] = [], vocab: NameVocab = DEFAULT_VOCAB): WrongBusiness[] {
   const known = new Set(knownNames.map(norm))
   const out = new Map<string, WrongBusiness>()
   for (const a of answers) {
     for (const name of a.pickedInstead) {
-      const lookalike = a.lookalikeNamed && looksLikeClient(name, clientNames, knownNames)
+      const lookalike = a.lookalikeNamed && looksLikeClient(name, clientNames, knownNames, vocab)
       if (!known.has(norm(name)) && !lookalike) continue
       const row = out.get(norm(name)) ?? { name, assistants: [], questionIds: [], lookalike }
       if (!row.assistants.includes(a.assistant)) row.assistants.push(a.assistant)
@@ -304,10 +307,10 @@ async function askQuestion(ctx: CollectContext, q: AiQuestion): Promise<Asked> {
 const readCitations = (raw: readonly unknown[] | null | undefined): RawCitation[] =>
   (raw ?? []).flatMap(c => { const one = RawCitation.safeParse(c); return one.success ? [one.data] : [] })
 
-function toAnswer(ctx: CollectContext, q: AiQuestion, label: string, r: RawSuccess, known: readonly string[]): AiAnswer {
+function toAnswer(ctx: CollectContext, q: AiQuestion, label: string, r: RawSuccess, known: readonly string[], vocab: NameVocab): AiAnswer {
   const clientNames = [ctx.company.name, ...ctx.locations.map(l => l.profileTitle)]
   const ownDomain = ctx.company.domain.toLowerCase().replace(/^www\./, '')
-  const v = judgeAnswer({ text: r.text, citations: readCitations(r.citations), clientNames, ownDomain, knownNames: known })
+  const v = judgeAnswer({ text: r.text, citations: readCitations(r.citations), clientNames, ownDomain, knownNames: known, vocab })
   return { questionId: q.id, assistant: label, ...v, source: stamp(ctx, 'explore_prompt', q.text) }
 }
 
@@ -321,7 +324,8 @@ export async function collectAiCheck(ctx: CollectContext, options: AiCheckOption
   const kept = MODELS.filter(m => asked.every(a => a.got.has(m.id)))
   const error = asked.find(a => a.error)?.error
   if (kept.length === 0) return unavailable(`No assistant answered both questions${error ? ` (${error})` : ''}.`)
-  const answers = asked.flatMap(a => kept.map(m => toAnswer(ctx, a.q, m.label, a.got.get(m.id) as RawSuccess, options.knownNames ?? [])))
+  const vocab = vocabOf(ctx, [options.knownNames ?? []])
+  const answers = asked.flatMap(a => kept.map(m => toAnswer(ctx, a.q, m.label, a.got.get(m.id) as RawSuccess, options.knownNames ?? [], vocab)))
   const perQuestion = questions.map(q => ({ questionId: q.id, asked: kept.length, named: answers.filter(a => a.questionId === q.id && a.named).length }))
   const tallies = { asked: answers.length, named: answers.filter(a => a.named).length, perQuestion }
   const dropped = MODELS.filter(m => !kept.includes(m)).map(m => m.label)

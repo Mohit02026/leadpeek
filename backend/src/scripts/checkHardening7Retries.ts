@@ -147,7 +147,8 @@ async function guards(): Promise<void> {
   const warnings: string[] = []
   const none = await collectStanding(ctxOf(session, [loc('a', '')], [treat('pest control')]), { warn: m => warnings.push(m) })
   check(!tools.includes('get_serp_results'), 'no city search is sent without a Google location name', tools.join(','))
-  check(none.status === 'unavailable' && /location/i.test(none.reason), 'the standing section is unavailable and says why', none.status === 'unavailable' ? none.reason : 'ok')
+  // The front-door search was sent and answered, so it is kept: ok with an empty city part and the reason (see checkHardening10Standing).
+  check(none.status === 'ok' && none.citySearches.length === 0 && /location/i.test(none.cityNotRun ?? ''), 'the standing section keeps its door search, has no city part and says why', none.status === 'ok' ? none.cityNotRun ?? 'no reason' : none.reason)
   check(warnings.some(w => /pest control/.test(w) && /not run|not sent/i.test(w)), 'the skipped search is named in a warning', warnings.join(' | '))
   tools.length = 0
   const mixed = await collectStanding(ctxOf(session, [loc('a', ''), loc('b', 'Knoxville,Tennessee,United States')], [treat('pest control')]), { warn: () => undefined })

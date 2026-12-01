@@ -1,4 +1,4 @@
-import { isOk } from '../types'
+import { cityNotRunLine, isOk } from '../types'
 import type { Narrative } from '../types'
 import type { ReportBody } from './corpus'
 import { entryFor, MEASURE_KEY } from '../derive/plan'
@@ -42,6 +42,8 @@ function cityLine(r: ReportBody): string {
   const focus = focusOf(r)
   const share = isOk(r.volumes) && r.volumes.share ? shareOf(focus.label, r.volumes.share) : ''
   const t = isOk(r.standing) ? r.standing.tallies.city.find(c => c.locationId === focus.id) : undefined
+  const notRun = isOk(r.standing) ? r.standing.cityNotRun : undefined
+  if (notRun) return pack(210, [{ text: cityNotRunLine(notRun), keep: true }, share])
   const pack3 = t ? (allNoPack(t) ? `Across ${focus.city}, no map pack showed for ${ofSearches(t.searches)} we checked.` : `Across ${focus.city}, you make the map pack for ${t.inTop3} of the ${t.searches} we checked.`) : ''
   return pack(210, [share, pack3, t && !allNoPack(t) ? noPackNote(t) : '']) || 'City search results were not available this run.'
 }
@@ -104,6 +106,7 @@ export function standingText(r: ReportBody): Out<'standing'> {
   if (!isOk(r.standing)) return { headline: 'Positions were not available this run.', callout: fit(unavailableLine('The search check', r.standing.reason), 380) }
   const rows = r.standing.tallies.city.map(c => cityPackLine(r.meta.locations.find(l => l.id === c.locationId)?.label ?? '', c))
   const share = isOk(r.volumes) && r.volumes.share ? shareOf(focusOf(r).label, r.volumes.share) : ''
+  if (r.standing.cityNotRun) return { headline: 'Where you stand at the door.', callout: pack(380, [{ text: cityNotRunLine(r.standing.cityNotRun), keep: true }, doorsLine(r), share]) }
   const headline = hasDoors(r) ? 'Where you stand at the door and across each city.' : 'Where you stand across each city.'
   return { headline, callout: pack(380, [{ text: rows.join(' '), keep: true }, share]) }
 }

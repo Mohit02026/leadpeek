@@ -5,6 +5,7 @@ import { plainReason } from './reason'
 import { MAX_ATTEMPTS, attemptsFor, isFinalFailure } from '../run/limits'
 import { doorPosition, parseDoorReply, parseSerpReads } from './rankParsers'
 import type { SerpItem } from './rankParsers'
+import { isListingDomain, isListingTitle } from './directories'
 
 // Card R1.2: the `standing` section (page 3). Table A reads each clinic's front
 // door (Google Maps, mobile, centred on the profile's coordinates); table B reads
@@ -74,9 +75,6 @@ export function websiteRank(items: SerpItem[], site: string): number | null {
   return ranks.length && best <= 20 ? best : null
 }
 
-const DIRECTORY_STEMS = new Set(['yelp', 'facebook', 'instagram', 'tiktok', 'youtube', 'reddit', 'pinterest', 'linkedin', 'mapquest', 'yellowpages', 'groupon', 'fresha', 'tripadvisor', 'bbb', 'healthgrades', 'realself', 'nextdoor', 'angi', 'thumbtack', 'wikipedia', 'vagaro', 'booksy', 'styleseat', 'zocdoc', 'twitter', 'x', 'carecredit', 'campsite', 'wellnessliving', 'practo', 'trustanalytica'])
-const LISTICLE = /^(the )?(top |best )?\d+\b|\b(best|top)\b|near me|directory|guide/i
-const stemOf = (domain: string): string => host(domain).split('.').slice(-2, -1)[0] ?? ''
 const titleCase = (s: string): string => (s === s.toUpperCase() ? s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : s)
 
 // Heuristic name from a page title: the first segment that is not about the treatment or a "City, ST" tag.
@@ -93,10 +91,10 @@ export function organicLeader(items: SerpItem[], treatment: string, site: string
   const top = items.filter(i => i.type === 'organic' && i.organicRank && i.title && i.domain)
     .sort((a, b) => (a.organicRank ?? 0) - (b.organicRank ?? 0))[0]
   if (!top?.title || !top.domain || onSite(top.domain, site)) return null
-  if (DIRECTORY_STEMS.has(stemOf(top.domain))) {
+  if (isListingDomain(top.domain)) {
     return /\bclosed\b/i.test(top.title) ? { name: titleCase(top.title.split(/\s+[-–—|]\s+/)[0]), kind: 'closed-listing' } : null
   }
-  if (LISTICLE.test(top.title)) return null
+  if (isListingTitle(top.title)) return null
   return { name: businessName(top.title, treatment, top.domain), kind: 'business' }
 }
 
@@ -134,8 +132,12 @@ export function buildCityRow(i: CityInput): CitySearchRow | null {
   }
 }
 
-export function buildStanding(doors: DoorSearchRow[], cities: CitySearchRow[], locationIds: string[]): StandingT {
-  if (!cities.length) return { status: 'unavailable', reason: 'No city search returned usable results.' }
+const NO_CITY_RESULT = 'no city search returned usable results'
+
+// Door searches that came back are kept even when no city search did: the section is ok with an empty city part and
+// cityNotRun says why. With neither half there is nothing to show.
+export function buildStanding(doors: DoorSearchRow[], cities: CitySearchRow[], locationIds: string[], cityNotRun?: string): StandingT {
+  if (!cities.length && !doors.length) return { status: 'unavailable', reason: 'No city search returned usable results.' }
   const top3 = (p: number | null): boolean => p !== null && p <= 3
   const city = locationIds.map(id => {
     const rows = cities.filter(c => c.locationId === id)
@@ -145,7 +147,8 @@ export function buildStanding(doors: DoorSearchRow[], cities: CitySearchRow[], l
     doorSearches: doors.length, doorNumberOne: doors.filter(d => d.position === 1).length,
     doorTop3: doors.filter(d => top3(d.position)).length, city,
   }
-  const parsed = Standing.safeParse({ status: 'ok', doorSearches: doors, citySearches: cities, tallies })
+  const gap = cities.length ? {} : { cityNotRun: (cityNotRun ?? NO_CITY_RESULT).slice(0, 240) }
+  const parsed = Standing.safeParse({ status: 'ok', doorSearches: doors, citySearches: cities, ...gap, tallies })
   return parsed.success ? parsed.data : { status: 'unavailable', reason: 'Standing rows did not fit the report contract.' }
 }
 
@@ -237,13 +240,22 @@ async function fetchRead(ctx: CollectContext, targets: Target[], cfg: (typeof RE
 const missingPart = (treatment: Treatment, locationName: string): string | null =>
   !treatment.keyword.trim() ? 'the search has no phrase' : !locationName.trim() ? 'the location has no Google search location name' : null
 
-async function collectCities(ctx: CollectContext, o: StandingOptions, warn: (m: string) => void): Promise<{ rows: CitySearchRow[]; skipped: number }> {
+// Why no city row exists, in plain words for the page ("City searches were not run: <this>").
+function cityGap(planned: number, skipped: string[]): string {
+  const parts = [...new Set(skipped)]
+  if (planned > skipped.length) parts.push('the search results for the city could not be read')
+  return parts.length ? parts.join('; ') : 'no city search was planned for this run'
+}
+
+interface CityCollection { rows: CitySearchRow[]; skipped: number; gap: string }
+
+async function collectCities(ctx: CollectContext, o: StandingOptions, warn: (m: string) => void): Promise<CityCollection> {
   const all = pairsFor(ctx, o, 'perCity').map(p => ({
     ...p, query: `${p.treatment.keyword} ${p.location.city.toLowerCase()}`,
     target: { keyword: `${p.treatment.keyword} ${p.location.city.toLowerCase()}`, locationName: p.location.serpLocationName },
   }))
   const wanted = all.filter(w => missingPart(w.treatment, w.location.serpLocationName) === null)
-  for (const w of all) { const why = missingPart(w.treatment, w.location.serpLocationName); if (why) warn(`city search "${w.query.trim()}" in ${w.location.id}: not run, ${why}`) }
+  const why = all.flatMap(w => { const m = missingPart(w.treatment, w.location.serpLocationName); if (m) warn(`city search "${w.query.trim()}" in ${w.location.id}: not run, ${m}`); return m ? [m] : [] })
   const unique = [...new Map(wanted.map(w => [keyOf(w.target), w.target])).values()]
   const reads: Array<Map<string, SerpItem[]>> = []
   for (const cfg of READS) reads.push(await fetchRead(ctx, unique, cfg, warn))
@@ -256,13 +268,13 @@ async function collectCities(ctx: CollectContext, o: StandingOptions, warn: (m: 
     else if (got.some(g => g === null)) warn(`city search "${w.query}": ${got.filter(g => g === null).length} of ${got.length} reads missing, website column uses the rest`)
     if (row) rows.push(row)
   }
-  return { rows, skipped: all.length - wanted.length }
+  return { rows, skipped: all.length - wanted.length, gap: cityGap(all.length, why) }
 }
 
 export async function collectStanding(ctx: CollectContext, o: StandingOptions = {}): Promise<StandingT> {
   const warn = o.warn ?? (() => undefined)
   const doors = await collectDoors(ctx, o, warn)
-  const { rows: cities, skipped } = await collectCities(ctx, o, warn)
-  if (!cities.length && skipped) return { status: 'unavailable', reason: `No city search could be sent: ${skipped} had no Google search location name or phrase.` }
-  return buildStanding(doors, cities, ctx.locations.map(l => l.id))
+  const { rows: cities, skipped, gap } = await collectCities(ctx, o, warn)
+  if (!cities.length && !doors.length && skipped) return { status: 'unavailable', reason: `No city search could be sent: ${skipped} had no Google search location name or phrase.` }
+  return buildStanding(doors, cities, ctx.locations.map(l => l.id), gap)
 }

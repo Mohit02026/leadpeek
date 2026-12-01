@@ -34,6 +34,15 @@ export interface CityFacts {
 }
 export interface CityChoice { city: string | null; region: string | null; skip: boolean; notes: string[] }
 
+// The notes that change which market the report speaks about are shown to the reader on the notes page; the rest stay in the run log.
+const MARKET_NOTE = /nearest the profile map point|^profile map point is nearest|^read '/i
+export function marketNote(w: string): string | null {
+  if (!MARKET_NOTE.test(w)) return null
+  const text = w.charAt(0).toUpperCase() + w.slice(1)
+  return /[.!?]$/.test(text) ? text : `${text}.`
+}
+
+
 const label = (p: { name: string; state: string }): string => `${p.name}, ${p.state}`
 
 function nearPoint(f: CityFacts, countryCode: string): ReturnType<typeof nearestPlace> {
@@ -50,7 +59,7 @@ export function chooseCity(f: CityFacts, countryCode: string): CityChoice {
   const typed = f.typed
   if (near && typed?.use !== 'canonical') {
     const why = !f.city ? 'no city was given' : typed?.use === 'skip' ? `"${f.city}" is shared by several states` : `"${f.city}" is not in the US place list`
-    return { city: near.name, region: near.stateName, skip: false, notes: [`${why}; searched ${label(near)}, the place nearest the profile map point`] }
+    return { city: near.name, region: near.stateName, skip: false, notes: [`${why}, and the profile lists no street address; searched ${label(near)}, the place nearest the profile map point. Add the city for a more accurate market`] }
   }
   if (typed?.use === 'canonical') {
     const notes = typed.note ? [typed.note] : []

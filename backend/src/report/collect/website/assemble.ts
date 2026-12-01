@@ -9,7 +9,7 @@ import { missingSchemaDefect } from './defects/missingSchema'
 import { testPagesDefect } from './defects/testPages'
 import type { SitemapEntry } from './defects/testPages'
 import { thinLocationDefect } from './defects/thinLocation'
-import { findLocationPages, tokens } from './locationPages'
+import { findLocationPages, locationTerms, tokens } from './locationPages'
 import { unchecked } from './types'
 import type { Defects, Evidence, LinkResult, LocationPages, LocationRef, Outcome, PageFacts } from './types'
 
@@ -39,7 +39,7 @@ function bookingOutcome(b: DefectInput['booking'], siteHost: string): Outcome<Ev
 
 export function buildDefects(i: DefectInput): { defects: Defects; locationPages: LocationPages } {
   const locations = toLocationRefs(i.ctx)
-  const locationPages = findLocationPages(locations, i.pages, i.locationUrls)
+  const locationPages = findLocationPages(locations, i.pages, i.locationUrls, locationTerms(i.ctx))
   const crawlSource = stamp(i.ctx, 'sitemap crawl', `${i.siteHost} sitemap`)
   const browserQuery = i.booking.candidates[0]?.url ?? i.siteHost
   return {

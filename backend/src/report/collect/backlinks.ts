@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation } from './context'
 import { Backlinks, Unavailable, type Provenance } from '../types'
 import { plainReason } from './reason'
+import { DEFAULT_VOCAB, coreWords, vocabOf, type NameVocab } from './tradeWords'
 
 // Page 7 (backlinks) collector, and the name/domain similarity rules that page 5 reuses.
 // One get_backlinks_overview call: scope "subdomains" (the Spec's numbers) and hideSpam true.
@@ -67,9 +68,7 @@ export function overviewWorthKeeping(structured: unknown): boolean {
 
 // ---- similarity rules (documented in research/seo-report/log.md, card R1.5) ----
 
-// Words that carry no brand identity. "aesthetics" is deliberately absent: "Glow Medical
-// Aesthetics" must not collapse to "Glow".
-const GENERIC = ['the', 'and', 'llc', 'inc', 'of', 'med', 'medspa', 'spa', 'medical', 'center', 'centre', 'clinic']
+// Words with no brand identity come from the business's own categories and services (tradeWords.ts), not a fixed list.
 export const DICE_THRESHOLD = 0.7
 
 export const tokens = (s: string): string[] =>
@@ -78,9 +77,11 @@ export const tokens = (s: string): string[] =>
 export const placeTokens = (locations: ResolvedLocation[]): string[] =>
   locations.flatMap(l => [...tokens(l.city), ...tokens(l.region ?? '')])
 
-export const coreTokens = (name: string, places: string[]): string[] => {
-  const drop = new Set([...GENERIC, ...places])
-  return tokens(name).filter(t => !drop.has(t))
+// 'common' also drops words found in 3 or more names of one search; it is for matching text, never for deciding who is the client.
+export const coreTokens = (name: string, places: string[], vocab: NameVocab = DEFAULT_VOCAB, drop: 'generic' | 'common' = 'generic'): string[] => {
+  const skip = new Set(places)
+  const generic = drop === 'common' ? vocab.isCommon : vocab.isGeneric
+  return coreWords(name, { ...vocab, isGeneric: generic }).filter(t => !skip.has(t))
 }
 
 function bigrams(s: string): string[] {
@@ -120,18 +121,18 @@ function stripWords(label: string, words: string[]): string {
 // (2) after dropping generic and place words the label equals the name's core, or is a
 // prefix of it at least 6 characters long ("newlook" in "newlookhouston"), or (3) the
 // bigram Dice score between label and compact name is at least DICE_THRESHOLD.
-export function labelResembles(label: string, name: string, places: string[]): boolean {
+export function labelResembles(label: string, name: string, places: string[], vocab: NameVocab = DEFAULT_VOCAB): boolean {
   const full = tokens(name).join('')
-  const core = coreTokens(name, places).join('')
+  const core = coreTokens(name, places, vocab, 'common').join('')
   if (label.length < 4 || !full) return false
   if (full.length >= 6 && label.includes(full)) return true
-  const residual = stripWords(label, [...GENERIC, ...places])
+  const residual = stripWords(label, [...vocab.longWords(), ...places])
   if (core && residual.length >= 4 && (residual === core || (residual.length >= 6 && core.startsWith(residual)))) return true
   return dice(label, full) >= DICE_THRESHOLD
 }
 
-export const domainResembles = (host: string, name: string, places: string[]): boolean =>
-  domainLabels(host).some(l => labelResembles(l, name, places))
+export const domainResembles = (host: string, name: string, places: string[], vocab: NameVocab = DEFAULT_VOCAB): boolean =>
+  domainLabels(host).some(l => labelResembles(l, name, places, vocab))
 
 export const bare = (d: string): string => d.toLowerCase().replace(/^www\./, '')
 export const isOwnHost = (host: string, own: string): boolean => bare(host) === own || bare(host).endsWith(`.${own}`)
@@ -139,13 +140,13 @@ export const isOwnHost = (host: string, own: string): boolean => bare(host) === 
 export interface LookalikeHit { domain: ReferringDomain; itemId: string | null }
 
 // The referring domain with the most links that resembles the brand or another known name.
-export function findLookalike(domains: ReferringDomain[], names: NameRef[], own: string, places: string[]): LookalikeHit | null {
+export function findLookalike(domains: ReferringDomain[], names: NameRef[], own: string, places: string[], vocab: NameVocab = DEFAULT_VOCAB): LookalikeHit | null {
   let best: LookalikeHit | null = null
   // Names that belong to a known other-name item come first so itemId links to it.
   const ordered = [...names].sort((a, b) => Number(b.id !== null) - Number(a.id !== null))
   for (const d of domains) {
     if (isOwnHost(d.domain, own)) continue
-    const ref = ordered.find(n => domainResembles(d.domain, n.name, places))
+    const ref = ordered.find(n => domainResembles(d.domain, n.name, places, vocab))
     if (ref && (!best || d.links > best.domain.links)) best = { domain: d, itemId: ref.id }
   }
   return best
@@ -261,13 +262,14 @@ const HIDE_SPAM = true
 export function buildBacklinks(parsed: ParsedBacklinks, source: Provenance, names: NameRef[], ctx: CollectContext): BacklinksSection | Unavailable {
   const places = placeTokens(ctx.locations)
   const own = apexOf(ctx.company.domain)
-  const hit = findLookalike(parsed.domains, names, own, places)
+  const vocab = vocabOf(ctx)
+  const hit = findLookalike(parsed.domains, names, own, places, vocab)
   const section: BacklinksSection = {
     status: 'ok',
     overview: { referringDomains: parsed.referringDomains, totalLinks: parsed.totalLinks, authorityScore: parsed.authorityScore, spamFiltered: HIDE_SPAM, source },
     listRead: parsed.domainsRead,
     lookalikeDomain: hit ? { domain: hit.domain.domain, links: hit.domain.links, since: hit.domain.since, itemId: hit.itemId, source } : null,
-    directories: { domains: classifyDirectories(parsed.domains, own, coreTokens(ctx.company.name, places).slice(0, 1)), source },
+    directories: { domains: classifyDirectories(parsed.domains, own, coreTokens(ctx.company.name, places, vocab).slice(0, 1)), source },
   }
   const checked = Backlinks.safeParse(section)
   return checked.success ? checked.data : unavailable(`the backlinks result failed the report schema: ${checked.error.issues[0]?.message ?? 'unknown'}`)

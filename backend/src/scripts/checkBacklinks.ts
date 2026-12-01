@@ -7,6 +7,7 @@ import { Backlinks, Volumes, isOk } from '../report/types'
 import {
   brandNames, buildBacklinks, classifyDirectories, collectBacklinks, dice, domainLabels, fetchBacklinks, isFailure, labelResembles, parseBacklinks, placeTokens,
 } from '../report/collect/backlinks'
+import { vocabOf, type NameVocab } from '../report/collect/tradeWords'
 import { collectVolumes, parseKeywordMetrics, pickFocus, volumeQueries } from '../report/collect/volumes'
 import { GLOW_COMPANY, GLOW_LOCATIONS, GLOW_SERVICES, NOW, RAW, makeStub, out } from './checkLocations'
 
@@ -62,14 +63,14 @@ export function replay(handlers: Record<string, Handler>, calls: Array<{ name: s
 
 const NAMES_WITH_ITEM = [{ id: 'new-look-asthetics', name: 'New Look Asthetics' }]
 
-function ruleChecks(places: string[]): void {
+function ruleChecks(places: string[], vocab: NameVocab): void {
   out('\nSimilarity rules (threshold: bigram Dice >= 0.7, plus the contain/core/prefix rules)')
   const cases: Array<[string, string, boolean]> = [
     ['newlookhouston', 'New Look Asthetics', true], ['glowhouston', 'Glow MedSpa', true], ['glowmedspahouston', 'Glow MedSpa', true],
     ['youglomedspa', 'Glow MedSpa', true], ['glowupfinder', 'Glow MedSpa', false], ['glowcompass', 'Glow MedSpa', false],
     ['yelp', 'Glow MedSpa', false], ['kwickstudio', 'Glow MedSpa', false], ['uferlook', 'New Look Asthetics', false],
   ]
-  cases.forEach(([label, name, want]) => check(labelResembles(label, name, places) === want, `"${label}" ${want ? 'resembles' : 'does not resemble'} "${name}" (dice ${dice(label, name.toLowerCase().replace(/[^a-z0-9]/g, '')).toFixed(2)})`))
+  cases.forEach(([label, name, want]) => check(labelResembles(label, name, places, vocab) === want, `"${label}" ${want ? 'resembles' : 'does not resemble'} "${name}" (dice ${dice(label, name.toLowerCase().replace(/[^a-z0-9]/g, '')).toFixed(2)})`))
 }
 
 async function backlinksScenarios(ctx: CollectContext, want: Record<string, unknown>): Promise<void> {
@@ -100,7 +101,7 @@ function noiseReport(ctx: CollectContext): void {
   if (isFailure(parsed)) { check(false, 'parseBacklinks reads the saved overview'); return }
   check(parsed.domains.length === 100, 'parseBacklinks reads 100 referring domains (the tool returns the top 100 only)')
   const places = placeTokens(ctx.locations)
-  const hits = parsed.domains.filter(d => brandNames(ctx).some(n => domainLabels(d.domain).some(l => labelResembles(l, n.name, places)))).map(d => d.domain)
+  const hits = parsed.domains.filter(d => brandNames(ctx).some(n => domainLabels(d.domain).some(l => labelResembles(l, n.name, places, vocabOf(ctx))))).map(d => d.domain)
   out(`     info brand-resembling domains in the saved list: ${j(hits)}`)
   const dir = classifyDirectories(parsed.domains, 'glowmedspa.com', ['glow'])
   out(`     info directory list (${dir.length}): ${j(dir)}`)
@@ -178,7 +179,7 @@ async function volumesEdges(ctx: CollectContext): Promise<void> {
 async function main(): Promise<number> {
   const ctx = await glowContext(makeStub().session)
   const want = expectedAll()
-  ruleChecks(placeTokens(ctx.locations))
+  ruleChecks(placeTokens(ctx.locations), vocabOf(ctx))
   // The Spec predates `listRead`; its list was read, which is what parsing it gives.
   await backlinksScenarios(ctx, Backlinks.parse(want.backlinks) as Record<string, unknown>)
   noiseReport(ctx)

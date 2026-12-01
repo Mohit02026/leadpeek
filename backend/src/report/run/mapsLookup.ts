@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { RunConfig } from './config'
 import { fold, namesMatch } from '../collect/nameMatch'
+import { extraQueries, phoneKey, registrableOf } from './siteNames'
+import type { SiteHints } from './siteNames'
 
 // Finds a company's Google Business Profile from its website address: the Apify Google Maps
 // actor is searched by the bare host, and by the business name and city only when the host
@@ -38,6 +40,8 @@ export interface MapsOptions {
   // The business name when one is known (entered, or read from the homepage).
   name?: string | null
   city?: string | null
+  // Names and phones read from the home page; set only when neither a name nor a city was typed. Enables the extra searches.
+  hints?: SiteHints
 }
 
 const Place = z.object({
@@ -132,25 +136,52 @@ function choose(places: MapsBusiness[], city: string): { business: MapsBusiness 
   return pool.length > 1 ? { business: null, ambiguous: true } : { business: pool[0] ?? null, ambiguous: false }
 }
 
-export interface MapsLookup { business: MapsBusiness | null; failure: string | null; ambiguous: boolean }
+// searched: every query run, set only when the home-page searches ran. viaSite: the business came from them.
+export interface MapsLookup { business: MapsBusiness | null; failure: string | null; ambiguous: boolean; searched?: string[]; viaSite?: boolean }
 const NOTHING: MapsLookup = { business: null, failure: null, ambiguous: false }
 
-// failure: why the search could not be read (a failed run is not "no match"). The name search runs only after a host search that worked and found nothing.
+// A place with no website is adopted only on its name and the entered city: without a city any namesake would do.
+async function byName(run: MapsRunner, host: string, name: string, city: string): Promise<MapsLookup> {
+  const r = await search(run, nameQuery(name, city), p => websiteHost(p) === host
+    || (!p.website && !!city && nameMatches(p.title ?? '', name) && sameCity(p.city, city)))
+  return r.ok ? { ...choose(r.places, city), failure: null } : { ...NOTHING, failure: r.reason }
+}
+
+const nameQuery = (name: string, city: string): string => (city ? `${name} ${city}` : name)
+
+// The home-page searches: each name and phone read from the site, one at a time, no retries, at most MAX_EXTRA_SEARCHES in all.
+// A place counts only when it lists the site's own registrable domain or one of the site's phone numbers.
+async function bySiteHints(run: MapsRunner, host: string, hints: SiteHints, city: string, searched: string[]): Promise<MapsLookup> {
+  const accept: Accept = p => (!!p.website && registrableOf(hostOf(p.website)) === registrableOf(host)) || (!!p.phone && hints.phones.includes(phoneKey(p.phone)))
+  let read = 0
+  let failure: string | null = null
+  for (const q of extraQueries(hints, city, searched)) {
+    const r = await runOnce(run, q.text)
+    searched.push(q.text)
+    if (!r.ok) { failure = r.reason; if (SPENT.test(r.reason)) break; continue }
+    read++
+    const found = choose(pickAll(r.items, accept), city)
+    if (found.business || found.ambiguous) return { ...found, failure: null, searched, viaSite: true }
+  }
+  return { ...NOTHING, failure: read === 0 ? failure : null, searched }
+}
+
+// failure: why the search could not be read (a failed run is not "no match"). The name search runs only after a host search that worked
+// and found nothing; the home-page searches only after both, and only when hints were given.
 export async function lookupBusinessByUrl(url: string, opts: MapsOptions = {}): Promise<MapsLookup> {
   const token = opts.token ?? process.env.APIFY_API_TOKEN ?? ''
   const host = hostOf(url)
   if (!token || !host) return NOTHING
   const run = opts.run ?? apifyMapsRunner(token)
   const city = opts.city?.trim() ?? ''
+  const name = opts.name?.trim() ?? ''
   const byHost = await search(run, host, p => websiteHost(p) === host)
   if (!byHost.ok) return { ...NOTHING, failure: byHost.reason }
   const first = choose(byHost.places, city)
-  const name = opts.name?.trim() ?? ''
-  if (first.business || first.ambiguous || !name) return { ...first, failure: null }
-  // A place with no website is adopted only on its name and the entered city: without a city any namesake would do.
-  const byName = await search(run, city ? `${name} ${city}` : name, p => websiteHost(p) === host
-    || (!p.website && !!city && nameMatches(p.title ?? '', name) && sameCity(p.city, city)))
-  return byName.ok ? { ...choose(byName.places, city), failure: null } : { ...NOTHING, failure: byName.reason }
+  if (first.business || first.ambiguous || (!name && !opts.hints)) return { ...first, failure: null }
+  const named = name ? await byName(run, host, name, city) : NOTHING
+  if (named.business || named.ambiguous || named.failure || !opts.hints) return named
+  return bySiteHints(run, host, opts.hints, city, [host, ...(name ? [nameQuery(name, city)] : [])])
 }
 
 export async function findBusinessByUrl(url: string, opts: MapsOptions = {}): Promise<MapsBusiness | null> {

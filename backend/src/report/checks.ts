@@ -45,6 +45,11 @@ function standingIssues(d: ReportData): Issues {
     expectEq(out, `standing.tallies.city[${i}].inTop3`, c.inTop3, rows.filter(r => top3(r.mapPosition)).length)
     expectEq(out, `standing.tallies.city[${i}].noPack`, c.noPack, rows.filter(r => r.noMapPack).length)
   })
+  if (!s.citySearches.length) {
+    if (!s.cityNotRun) out.push('standing.cityNotRun: no city search is held and no reason is given')
+    if (!s.doorSearches.length) out.push('standing: neither a door search nor a city search is held')
+    if (s.tallies.city.length) out.push('standing.tallies.city: holds tallies for city searches that are not held')
+  } else if (s.cityNotRun) out.push('standing.cityNotRun: says city searches were not run but city searches are held')
   s.citySearches.forEach((r, i) => {
     if (r.noMapPack && (r.mapPosition !== null || r.mapWinners.length)) out.push(`standing.citySearches[${i}]: marked as showing no map pack but holds a position or winners`)
   })

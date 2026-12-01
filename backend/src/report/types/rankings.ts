@@ -44,10 +44,15 @@ const CityTally = z.object({ locationId: LocationId, searches: Count, inTop3: Co
 // The city searches of a tally that showed a map pack, the only ones the client can be missing from.
 export const packSearches = (t: { searches: number; noPack: number }): number => t.searches - t.noPack
 
+// The one sentence every page and template uses when the city half was not run.
+export const cityNotRunLine = (reason: string): string => `City searches were not run: ${reason.replace(/[\s.,;:!?]+$/, '')}.`
+
 export const Standing = section({
   // Zero is allowed: a company with no Google profile has no front door to search from, only city searches.
   doorSearches: z.array(DoorSearch).max(32),
-  citySearches: z.array(CitySearch).min(1).max(32),
+  // Empty when no city search was run or none returned a result; cityNotRun then says why, in plain words.
+  citySearches: z.array(CitySearch).max(32),
+  cityNotRun: z.string().min(1).max(240).optional(),
   tallies: z.object({
     doorSearches: Count,
     doorNumberOne: Count,

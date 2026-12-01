@@ -1,4 +1,4 @@
-import { isOk, packSearches, type Ok, type ReportData } from '../../types'
+import { cityNotRunLine, isOk, packSearches, type Ok, type ReportData } from '../../types'
 import { auditRows, groupAudit, kindsLine, type AuditGroup } from '../auditGroups'
 import { html, type Safe } from '../esc'
 import { endSentence, fmtInt, listAnd } from '../format'
@@ -28,6 +28,7 @@ function cityCard(c: Ctx): Card {
   const focus = focusLocation(c)
   const label = `${focus?.label ?? 'City'} map packs`
   if (!isOk(s)) return missing(label, s.reason)
+  if (s.cityNotRun) return { num: '—', bad: false, label, body: cityNotRunLine(s.cityNotRun) }
   const t = s.tallies.city.find(x => x.locationId === focus?.id)
   if (!t) return missing(label, `no city searches ran for ${focus?.label ?? 'this location'}`)
   // No search showed a pack: "0 of 4" would read as a pack that was lost.
@@ -84,7 +85,8 @@ function fixPanel(c: Ctx, tight: boolean): Safe {
 export function unavailableNames(c: Ctx): string[] {
   const d = c.d
   const pairs: Array<[string, { status: string }]> = [['Rankings', d.standing], ['Grids', d.grids], ['Other names', d.otherNames], ['Profiles', d.profiles], ['Backlinks', d.backlinks], ['Search volumes', d.volumes], ['The AI check', d.aiCheck], ['The website check', d.website]]
-  return pairs.filter(([, s]) => s.status !== 'ok').map(([n]) => n)
+  const names = pairs.filter(([, s]) => s.status !== 'ok').map(([n]) => n)
+  return isOk(d.standing) && d.standing.cityNotRun ? ['City searches', ...names] : names
 }
 
 // The site audit as its own section: its problems grouped by area, the two worst areas with their biggest problems named (more areas

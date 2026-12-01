@@ -1,4 +1,4 @@
-import { isOk } from '../types'
+import { cityNotRunLine, isOk } from '../types'
 import type { ReportBody } from './corpus'
 import { NARRATIVE_EXAMPLES } from './examples'
 import { expectedKeys, slotLines } from './slots'
@@ -35,6 +35,8 @@ function unavailable(r: ReportBody): Record<string, string> {
     const s = r[k]
     if (!isOk(s)) out[k] = s.reason
   }
+  // The door half of standing is real data but the city half was not run: the model must not invent city results.
+  if (isOk(r.standing) && r.standing.cityNotRun) out['standing.cities'] = `${cityNotRunLine(r.standing.cityNotRun)} Say so in one short line in the summary.cityText and standing.callout slots, with no city number, result or conclusion; citySearches is empty.`
   return out
 }
 

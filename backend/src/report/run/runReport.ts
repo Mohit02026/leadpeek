@@ -31,6 +31,7 @@ import type { Located } from './setup'
 import type { RunOptions, RunOutcome } from './types'
 import { collectedOf, gone } from './types'
 import { plainReason } from '../collect/reason'
+import { marketNote } from '../collect/typedCity'
 
 // The orchestrator (card R3.2): runs the stages in dependency order, never lets one
 // failed stage stop the report, validates the assembled data, then renders it.
@@ -337,7 +338,7 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   if (identified.failure) { run.emit('locations', 'unavailable', identified.failure); return failedAt(o, notes, identified.failure) }
   if (identified.caveat) notes.add(13, identified.caveat)
   let located: Located
-  try { located = await locate(identified.config, o.session, wrapMaps ? { wrapMaps } : {}) } catch (e) {
+  try { located = await locate(identified.config, o.session, { ...(wrapMaps ? { wrapMaps } : {}), ...(identified.hints ? { hints: identified.hints } : {}) }) } catch (e) {
     run.emit('locations', 'unavailable', reasonOf(e))
     return failedAt(o, notes, plainReason(e, 300))
   }
@@ -345,7 +346,7 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   if (located.foundByWebsite) notes.add(13, FOUND_BY_WEBSITE)
   const mismatch = siteMismatchNote(companyHost(config.company.url), Object.values(located.locationUrls))
   if (mismatch) notes.add(13, mismatch)
-  located.warnings.forEach(w => notes.log(w))
+  located.warnings.forEach(w => { const shown = marketNote(w); if (shown) notes.add(13, shown); else notes.log(w) })
   noProfileNotes(located, notes)
   run.emit('locations', 'done', `${located.resolved.length} of ${located.meta.length} with a Google profile`)
   const plans = await plan(config, located, o, notes, run)

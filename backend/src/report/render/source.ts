@@ -31,8 +31,12 @@ function siteSentence(c: Ctx): string {
 }
 
 function p3(c: Ctx): string {
-  const reads = c.d.standing.status === 'ok' ? readsPhrase(c) : 'three reads'
-  const base = `Source: ${c.via}, ${c.date}. Front door: Google Maps, mobile, from each location’s address. City: Google desktop, city location, top 20; website column = best position across ${reads}; “Not ranked” = not in the results returned. A snapshot; positions move daily.`
+  const s = c.d.standing
+  const reads = s.status === 'ok' ? readsPhrase(c) : 'three reads'
+  const door = `Source: ${c.via}, ${c.date}. Front door: Google Maps, mobile, from each location’s address.`
+  // No city search was run: the line must not describe city columns the page does not show.
+  const city = isOk(s) && !s.citySearches.length ? '' : ` City: Google desktop, city location, top 20; website column = best position across ${reads};`
+  const base = `${door}${city} “Not ranked” = not in the results returned. A snapshot; positions move daily.`
   return withCaveats(c, 3, base)
 }
 

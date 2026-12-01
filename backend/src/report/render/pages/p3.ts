@@ -1,4 +1,4 @@
-import { isOk, type Ok, type ReportData } from '../../types'
+import { cityNotRunLine, isOk, type Ok, type ReportData } from '../../types'
 import { html, type Safe } from '../esc'
 import { listAnd } from '../format'
 import { labelOf, locationCount, type Ctx } from '../ctx'
@@ -70,7 +70,15 @@ function leftTable(c: Ctx, s: St): Safe {
     ${rows}</div>`
 }
 
+// The city half was not run: one honest line replaces the header and the rows.
+function noCityTable(s: St): Safe {
+  const line = cityNotRunLine(s.cityNotRun ?? 'no city search returned usable results')
+  return html`<div class="r d1"><div class="label tl-label">Searched across each city</div>
+    <div class="tr none"><div class="lc1"><span class="sub">${line}</span></div></div></div>`
+}
+
 function rightTable(c: Ctx, s: St): Safe {
+  if (!s.citySearches.length) return noCityTable(s)
   return html`<div class="r ${density(s.citySearches.length)}"><div class="label tl-label">Searched across each city</div>
     <div class="th"><div class="cc1">Search</div><div class="cc2">Map pack</div><div class="cc3">Your website</div><div class="cc4">Who wins instead</div></div>
     ${s.citySearches.map(r => cityRow(c, r))}</div>`

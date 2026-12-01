@@ -5,6 +5,8 @@ import { bodyText, makeGetter } from '../collect/website/http'
 import { factsFromResponse } from '../collect/website/pageFacts'
 import { actorInput, apifyHttpRunner, APIFY_TIMEOUT_MS, crawlFromItems, htmlFromItems } from '../collect/website/apify'
 import type { ActorRunner } from '../collect/website/apify'
+import { hintsFromPage } from './siteNames'
+import type { SiteHints } from './siteNames'
 
 // The business's name, city and contact read from its own homepage (one page), used when the form gave none.
 // Never invented: a field the page does not state comes back null.
@@ -15,6 +17,7 @@ export interface SiteIdentity {
   region: string | null
   address: string | null
   phone: string | null
+  hints: SiteHints
   source: 'direct' | 'apify'
 }
 
@@ -103,6 +106,7 @@ export function identityFromPage(page: HomePage): Omit<SiteIdentity, 'source'> {
     region: region ? stateName(region) : null,
     address: addr?.line ?? null,
     phone: facts.phone?.value ?? null,
+    hints: hintsFromPage(page, facts),
   }
 }
 
