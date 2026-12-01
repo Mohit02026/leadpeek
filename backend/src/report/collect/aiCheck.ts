@@ -4,6 +4,7 @@ import { stamp, type CollectContext } from './context'
 import type { OpenSeoResult } from '../../services/openseo'
 import { isBusinessName } from './lookalike'
 import { plainReason } from './reason'
+import { placeOf } from '../../lib/usStates'
 
 // Page 8: 4 assistants x 2 questions, one explore_prompt call per question with
 // all four models (web search on, no country: Gemini rejects it). Every verdict
@@ -246,7 +247,11 @@ export function wrongBusinessNamed(answers: readonly AiAnswer[], knownNames: rea
   return [...out.values()]
 }
 
-const place = (l: { city: string; region: string | null }): string => (l.region ? `${l.city}, ${l.region}` : l.city)
+// A question names the place the way a person would: "Knoxville, Tennessee", never "Knoxville, tn".
+function place(l: { city: string; region: string | null }): string {
+  const p = placeOf(l.city, l.region)
+  return p.region ? `${p.city ?? l.city}, ${p.region}` : (p.city ?? l.city)
+}
 // Pattern of Spec p8: the head treatment in the focus city, then another city (or a recommendation question for one city).
 export function buildQuestions(ctx: CollectContext, focusLocationId?: string): AiQuestion[] {
   const focus = ctx.locations.find(l => l.id === focusLocationId) ?? ctx.locations[0]

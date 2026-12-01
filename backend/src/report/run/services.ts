@@ -1,6 +1,7 @@
 import { discover } from '../collect/website/discover'
 import { makeGetter } from '../collect/website/http'
 import type { Getter } from '../collect/website/http'
+import { keepTerms } from '../collect/termFilter'
 
 // Default service list when the config gives none (no AI): the Google profile
 // categories (primary ones are handled by collectTreatments as head terms; the
@@ -74,11 +75,22 @@ async function namesFromSite(siteUrl: string, categories: string[][], cities: st
 
 export interface ServiceSources { services: string[]; fromSite: number; fromProfiles: number; warnings: string[] }
 
-// categories: every Google category of every location, primary first.
-export async function deriveServices(siteUrl: string, categories: string[][], cities: string[], get: Getter = makeGetter()): Promise<ServiceSources> {
+// Longest service name read from a page: a longer one ("fracture repair bone plating") is too specific to have a search volume.
+const MAX_SITE_WORDS = 3
+
+// Page headings, the business's own name, generic fillers and bare generic words are not services. A page name is also held to
+// MAX_SITE_WORDS and to the business name; a Google category is a service the business listed itself, so only the generic rules apply.
+// Order is kept: the site's names first, then the profile's extra categories.
+export function combineServices(fromSite: string[], fromProfiles: string[], names: string[]): string[] {
+  const site = keepTerms(fromSite, { names, maxWords: MAX_SITE_WORDS })
+  return [...new Set([...site, ...keepTerms(fromProfiles, { listed: true })])]
+}
+
+// categories: every Google category of every location, primary first. names: what the business is called (typed name and profile titles).
+export async function deriveServices(siteUrl: string, categories: string[][], cities: string[], get: Getter = makeGetter(), names: string[] = []): Promise<ServiceSources> {
   const warnings: string[] = []
   const fromProfiles = categories.flatMap(c => c.slice(1))
   const fromSite = await namesFromSite(siteUrl, categories, cities, get, warnings)
-  const services = [...new Set([...fromSite, ...fromProfiles])]
+  const services = combineServices(fromSite, fromProfiles, names)
   return { services, fromSite: fromSite.length, fromProfiles: fromProfiles.length, warnings }
 }

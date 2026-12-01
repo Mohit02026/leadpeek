@@ -2,6 +2,8 @@ import { z } from 'zod'
 import type { CollectContext, Treatment } from './context'
 import { attempt, provenance, slug } from './locations'
 import type { Provenance } from '../types'
+import { placeOf } from '../../lib/usStates'
+import { junkReason } from './termFilter'
 
 // R1.1 part 2: the treatment/search list. The rule is deterministic and written
 // down in research/seo-report/log.md (R1.1 entries). In short:
@@ -27,7 +29,12 @@ export interface TreatmentInput {
   // Primary Google category of each location (profile.categories[0]); not the extras.
   categories?: string[]
   override?: string[]
+  // Cost control for a list nobody typed: the primary category and the first services in order, up to this many. A typed list is never capped.
+  maxTreatments?: number
 }
+
+// The most treatments a run searches when the user typed none; every one costs door searches, city searches and AI questions.
+export const MAX_DERIVED_TREATMENTS = 6
 
 export type TreatmentContext = Pick<CollectContext, 'locations' | 'session' | 'now'>
 
@@ -75,7 +82,8 @@ function candidates(input: TreatmentInput): Candidate[] {
   const count = new Map<string, number>()
   for (const c of input.categories ?? []) {
     const k = normalizeService(c.replace(/\s+services?$/i, ''))
-    if (k) count.set(k, (count.get(k) ?? 0) + 1)
+    // "Service establishment" is Google's catch-all, not a trade anyone searches for.
+    if (k && junkReason(k, { listed: true }) === null) count.set(k, (count.get(k) ?? 0) + 1)
   }
   // Ties keep the order the categories were given in (Map keeps insertion order).
   const heads = [...count.keys()].sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0))
@@ -84,7 +92,7 @@ function candidates(input: TreatmentInput): Candidate[] {
     const k = normalizeService(s)
     if (k && !out.some(c => c.keyword === k)) out.push({ keyword: k, headRank: null })
   }
-  return out.slice(0, MAX_CANDIDATES)
+  return out.slice(0, Math.min(MAX_CANDIDATES, input.maxTreatments ?? MAX_CANDIDATES))
 }
 
 const Metrics = z.object({ keywords: z.array(z.object({ keyword: z.string(), search_volume: z.number().nullish() })) })
@@ -95,7 +103,15 @@ export function parseVolumes(structured: unknown): Map<string, number> {
   return out
 }
 
-const cityQuery = (keyword: string, city: string): string => `${keyword} ${city.toLowerCase()}`
+// The bare city: "knoxville, tn" has no search volume where "knoxville tn" has thousands, so a state tail never joins the phrase.
+const cityQuery = (keyword: string, city: string): string => `${keyword} ${(placeOf(city).city ?? city).toLowerCase()}`
+
+// A city search is sent with a Google location name and the tool refuses an empty one for the whole call, so a run where any
+// location has none sends no city search at all; door searches and grids do not need the name.
+function cityGate(ctx: TreatmentContext): { perCity: boolean; warnings: string[] } {
+  const unnamed = ctx.locations.filter(l => !l.serpLocationName).map(l => l.city)
+  return unnamed.length ? { perCity: false, warnings: [`city searches were not run: no Google location name was found for ${unnamed.join(', ')}`] } : { perCity: true, warnings: [] }
+}
 
 // A phrase the tool would refuse is never sent: it has no volume, so it is a dead phrase, not a reason to lose the whole measurement.
 async function measure(ctx: TreatmentContext, all: string[]): Promise<{ volumes: Map<string, number>; source: Provenance }> {
@@ -128,11 +144,11 @@ function pairsFor(ctx: TreatmentContext, live: Live[], take: number[]): SearchPa
     .map(({ c, volume }) => ({ locationId: loc.id, treatmentKey: slug(c.keyword), keyword: c.keyword, cityQuery: cityQuery(c.keyword, loc.city), volume })))
 }
 
-function unionOf(pairs: SearchPair[], heads: Map<string, number>): Treatment[] {
+function unionOf(pairs: SearchPair[], heads: Map<string, number>, perCity: boolean): Treatment[] {
   const total = new Map<string, number>()
   pairs.forEach(p => total.set(p.keyword, (total.get(p.keyword) ?? 0) + (p.volume ?? 0)))
   const keys = [...total.keys()].sort((a, b) => (heads.get(a) ?? 99) - (heads.get(b) ?? 99) || (total.get(b) ?? 0) - (total.get(a) ?? 0))
-  return keys.map(keyword => ({ key: slug(keyword), keyword, perDoor: true, perCity: true }))
+  return keys.map(keyword => ({ key: slug(keyword), keyword, perDoor: true, perCity }))
 }
 
 function emptyPlan(mode: TreatmentPlan['mode'], warning: string): TreatmentPlan {
@@ -143,8 +159,9 @@ function overridePlan(ctx: TreatmentContext, list: string[]): TreatmentPlan {
   const keywords = [...new Set(list.map(normalizeService).filter((k): k is string => k !== null))].slice(0, BUDGET)
   if (!keywords.length) return emptyPlan('override', 'the override list held no usable treatment names')
   const pairs = ctx.locations.flatMap(l => keywords.map(keyword => ({ locationId: l.id, treatmentKey: slug(keyword), keyword, cityQuery: cityQuery(keyword, l.city), volume: null })))
-  const treatments = keywords.map(keyword => ({ key: slug(keyword), keyword, perDoor: true, perCity: true }))
-  return { mode: 'override', treatments, pairs, dropped: [], volumes: [], focusLocationId: null, volumeChecked: false, source: null, warnings: [] }
+  const gate = cityGate(ctx)
+  const treatments = keywords.map(keyword => ({ key: slug(keyword), keyword, perDoor: true, perCity: gate.perCity }))
+  return { mode: 'override', treatments, pairs, dropped: [], volumes: [], focusLocationId: null, volumeChecked: false, source: null, warnings: gate.warnings }
 }
 
 function liveFor(ctx: TreatmentContext, cands: Candidate[], volumes: CityVolume[], checked: boolean): Live[] {
@@ -170,12 +187,13 @@ export async function collectTreatments(ctx: TreatmentContext, input: TreatmentI
   const totals = live.map(l => l.reduce((a, x) => a + (x.volume ?? 0), 0))
   const pairs = pairsFor(ctx, live, allocate(live, totals))
   const best = Math.max(...totals)
+  const gate = cityGate(ctx)
   return {
-    mode: 'derived', treatments: unionOf(pairs, new Map(cands.flatMap(c => (c.headRank === null ? [] : [[c.keyword, c.headRank] as const])))), pairs,
+    mode: 'derived', treatments: unionOf(pairs, new Map(cands.flatMap(c => (c.headRank === null ? [] : [[c.keyword, c.headRank] as const]))), gate.perCity), pairs,
     dropped: checked ? volumes.filter(v => v.volume === null) : [], volumes,
     focusLocationId: checked && best > 0 ? ctx.locations[totals.indexOf(best)].id : null,
     volumeChecked: checked, source: got.ok ? got.value.source : null,
-    warnings: !got.ok ? [`keyword volumes failed (${got.error}); the list is the candidates in order, not checked for dead phrases`]
-      : measuredNothing ? ['no city phrase had a measured search volume; the list is the candidates in order (primary category first, then the site\'s services), not checked for demand'] : [],
+    warnings: !got.ok ? [`keyword volumes failed (${got.error}); the list is the candidates in order, not checked for dead phrases`, ...gate.warnings]
+      : [...(measuredNothing ? ['no city phrase had a measured search volume; the list is the candidates in order (primary category first, then the site\'s services), not checked for demand'] : []), ...gate.warnings],
   }
 }

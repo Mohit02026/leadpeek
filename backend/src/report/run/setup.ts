@@ -3,7 +3,7 @@ import type { Getter } from '../collect/website/http'
 import type { CollectContext, ResolvedLocation, Treatment } from '../collect/context'
 import { resolveLocations } from '../collect/locations'
 import type { LocationInput, Resolution } from '../collect/locations'
-import { collectTreatments } from '../collect/treatments'
+import { collectTreatments, MAX_DERIVED_TREATMENTS } from '../collect/treatments'
 import type { TreatmentPlan } from '../collect/treatments'
 import { Location } from '../types'
 import type { RunMeta } from '../types'
@@ -186,6 +186,10 @@ export function makeContext(config: RunConfig, session: RunSession, locations: R
 // Google categories of the resolved locations, primary first.
 const categoriesOf = (located: Located): string[][] => located.resolved.map(l => located.resolution.profiles.get(l.cid)?.categories ?? [])
 
+// What the business is called: the typed (or domain) name and every Google profile title, so a page named after it is not a service.
+const businessNames = (config: RunConfig, located: Located): string[] =>
+  [config.company.name, ...[...located.resolution.profiles.values()].map(p => p.title)].filter((n): n is string => typeof n === 'string' && n.trim() !== '')
+
 export interface TreatmentRun { plan: TreatmentPlan; notes: string[]; services: string[]; derived: boolean }
 
 // `saved` is the service list a first attempt of this run derived, so a resumed run asks the same keywords (the site may have changed).
@@ -199,10 +203,12 @@ export async function planTreatments(config: RunConfig, session: RunSession, loc
   let services = given ?? kept ?? []
   const derived = !config.treatmentsOverride?.length && !given && !kept
   if (derived) {
-    const got = await deriveServices(config.company.url, cats, located.forCity.map(l => l.city), get)
+    const got = await deriveServices(config.company.url, cats, located.forCity.map(l => l.city), get, businessNames(config, located))
     services = got.services
     notes.push(...got.warnings)
   }
-  const plan = await collectTreatments({ locations: located.forCity, session, now: () => session.now() }, { services, categories: primaries, override: config.treatmentsOverride })
+  // A list nobody typed (derived now, or saved by the first attempt) is capped; a typed list or an override is searched as given.
+  const cap = given || config.treatmentsOverride?.length ? {} : { maxTreatments: MAX_DERIVED_TREATMENTS }
+  const plan = await collectTreatments({ locations: located.forCity, session, now: () => session.now() }, { services, categories: primaries, override: config.treatmentsOverride, ...cap })
   return { plan, notes: [...notes, ...plan.warnings], services, derived }
 }

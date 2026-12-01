@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation } from './context'
 import { attempt, type Attempt } from './rankings'
 import { Grids, type Ok, type Provenance } from '../types'
+import { MAX_ATTEMPTS } from '../run/limits'
 
 // Card R1.3: the `grids` section (page 4). One 5x5 get_local_rank_grid per clinic
 // for the head search, centred on the profile's coordinates, target matched by cid.
@@ -131,20 +132,21 @@ export interface GridOptions {
 
 const pause = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
-// A poll costs nothing at the provider but counts against the run's call cap, so the wait has a total budget and a failed call a short limit.
-const MAX_POLLS = 6
-const MAX_FAILED_CALLS = 3
-const WAIT_BUDGET_MS = 150_000
+// A poll costs nothing at the provider but counts against the run's call cap and the shared limit on asking again: the first call and
+// two polls at most. Time is free, so the wait budget fits two full waits.
+const MAX_POLLS = MAX_ATTEMPTS
+const MAX_FAILED_CALLS = MAX_ATTEMPTS
+const WAIT_BUDGET_MS = 180_000
 const MAX_WAIT_MS = 90_000
 const FAILED_CALL_WAIT_MS = 15_000
 
 interface GridRun { reply: GridReply | null; why: string }
-type Step = { kind: 'done'; reply: GridReply } | { kind: 'final'; why: string } | { kind: 'wait'; ms: number; why: string; failedCall: boolean } | { kind: 'refused'; why: string }
+type Step = { kind: 'done'; reply: GridReply } | { kind: 'final'; why: string } | { kind: 'wait'; ms: number; why: string; failedCall: boolean; final?: true } | { kind: 'refused'; why: string }
 
 // What one answer means. Only a "processing" answer, a failed call or a grid whose every point failed is worth waiting for: any other
 // answer that is final and unusable (no grid, a short grid) would be the same a minute later.
 function stepOf(res: Attempt<GridReply>): Step {
-  if (!res.ok) return res.capped ? { kind: 'refused', why: res.reason } : { kind: 'wait', ms: FAILED_CALL_WAIT_MS, why: res.reason, failedCall: true }
+  if (!res.ok) return res.capped ? { kind: 'refused', why: res.reason } : { kind: 'wait', ms: FAILED_CALL_WAIT_MS, why: res.reason, failedCall: true, ...(res.final ? { final: true as const } : {}) }
   const r = res.value
   const ms = Math.min((r.retryAfterSeconds ?? 60) * 1000, MAX_WAIT_MS)
   if (r.status === 'processing') return { kind: 'wait', ms, why: `still processing, ${r.pointsReady ?? 0} of ${r.pointsTotal ?? SIZE * SIZE} points ready`, failedCall: false }
@@ -162,7 +164,7 @@ async function runGrid(ctx: CollectContext, args: Record<string, unknown>, sleep
     const step = stepOf(await attempt(ctx, 'get_local_rank_grid', args, parseGridReply, 1, pass > 0))
     if (step.kind === 'done') return { reply: step.reply, why: '' }
     why = step.why
-    if (step.kind !== 'wait') break
+    if (step.kind !== 'wait' || (step.failedCall && step.final)) break
     if (step.failedCall && ++failedCalls >= MAX_FAILED_CALLS) break
     if (waited + step.ms > WAIT_BUDGET_MS) break
     waited += step.ms

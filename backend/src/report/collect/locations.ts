@@ -3,7 +3,10 @@ import type { CollectContext, ResolvedLocation } from './context'
 import type { Location, Provenance } from '../types'
 import { plainReason } from './reason'
 import { fold, namesMatch } from './nameMatch'
-import { stateName } from '../../lib/usStates'
+import { placeOf, stateName } from '../../lib/usStates'
+import { placeKey } from '../../lib/usPlaces'
+import { chooseCity, judgeTypedCity } from './typedCity'
+import type { CityChoice, TypedCity } from './typedCity'
 
 // R1.1 part 1: input locations (name or Google profile link, optional address and
 // phone) -> ResolvedLocation[]. Coordinates, cid and title always come from the
@@ -156,7 +159,7 @@ export function judgeMatch(input: LocationInput, wanted: string, p: BusinessProf
   const hasPhone = !!input.phone && last10(input.phone).length === 10
   const wantStreet = input.address ? streetKey(input.address) : null
   const phoneOk = hasPhone && !!p.phone && last10(p.phone) === last10(input.phone ?? '')
-  if (!phoneOk && input.city && p.city && norm(input.city) !== norm(p.city)) {
+  if (!phoneOk && input.city && p.city && norm(input.city) !== norm(p.city) && placeKey(input.city) !== placeKey(p.city)) {
     return `profile "${p.title}" found, but it is in ${p.city}, not ${input.city}`
   }
   if (hasPhone || wantStreet) {
@@ -171,7 +174,9 @@ interface SerpLoc { name: string; code: number }
 interface Run { ctx: ResolveContext; input: ResolveInput; cc: string; cities: Map<string, SerpLoc | null>; warnings: string[] }
 
 export function pickCity(list: z.infer<typeof SerpLocations>['locations'], city: string, region: string | null): SerpLoc | null {
-  const cities = list.filter(l => l.locationType === 'City' && norm(l.locationName.split(',')[0]) === norm(city))
+  // Census says "St. Louis", Google says "Saint Louis": both spellings of one name count.
+  const same = (name: string): boolean => norm(name) === norm(city) || placeKey(name) === placeKey(city)
+  const cities = list.filter(l => l.locationType === 'City' && same(l.locationName.split(',')[0]))
   // A state that was given is a filter, not a hint: a lone city of another state would put the report in the wrong market.
   const state = region ? norm(stateName(region)) : ''
   const hit = state ? cities.find(l => norm(l.locationName).includes(state)) : cities.length === 1 ? cities[0] : undefined
@@ -192,7 +197,7 @@ async function serpLocation(run: Run, city: string, region: string | null, cc: s
   return found
 }
 
-interface Draft { input: LocationInput; profile: BusinessProfile | null; reason: string | null; city: string | null; region: string | null }
+interface Draft { input: LocationInput; profile: BusinessProfile | null; reason: string | null; city: string | null; region: string | null; typed: TypedCity | null }
 
 async function fetchProfile(run: Run, args: Record<string, unknown>): Promise<BusinessProfile | null> {
   const r = await run.ctx.session.callStructured('get_business_profile', args)
@@ -201,14 +206,16 @@ async function fetchProfile(run: Run, args: Record<string, unknown>): Promise<Bu
 }
 
 // A link with no cid ("maps.app.goo.gl/..." or a plain /maps/place/ link) is searched by the name in it, else by the company name.
-async function lookup(run: Run, li: LocationInput): Promise<Draft> {
-  const base = { input: li, city: li.city ?? null, region: li.region ?? null }
+async function lookup(run: Run, wanted0: LocationInput, typedText: string): Promise<Draft> {
+  const typed = wanted0.city ? judgeTypedCity(wanted0.city, wanted0.region ?? null, run.cc, typedText) : null
+  const li = typed?.use === 'canonical' ? { ...wanted0, city: typed.city, region: typed.region } : wanted0
+  const base = { input: li, city: li.city ?? null, region: li.region ?? null, typed }
   const cid = li.cid ?? (li.profileUrl ? cidFromLink(li.profileUrl) : null)
   let args: Record<string, unknown> = { cid }
   const wanted = li.name ?? (li.profileUrl && !cid ? nameFromLink(li.profileUrl) : null) ?? run.input.company.name
   if (!cid) {
     const named = li.city && !norm(wanted).includes(norm(li.city)) ? `${wanted} ${li.city}` : wanted
-    const loc = li.city ? await serpLocation(run, li.city, li.region ?? null, run.cc) : null
+    const loc = li.city && typed?.use !== 'skip' ? await serpLocation(run, li.city, li.region ?? null, run.cc) : null
     args = { businessName: named, ...(loc ? { locationCode: loc.code } : {}) }
   }
   // The data provider sometimes answers a temporary 500; one more try costs one call and saves a run that would fail at its first step.
@@ -228,19 +235,19 @@ function cityFromAddress(address: string | null | undefined): string | null {
 
 const asUrl = (s: string | null | undefined): string | null => (s && z.string().url().safeParse(s).success ? s : null)
 
-function locationOf(d: Draft, id: string, label: string, city: string): Location {
+function locationOf(d: Draft, id: string, label: string, city: string, region: string | null): Location {
   const p = d.profile
   return {
-    id, label, city, region: p?.region ?? d.region, address: p?.address ?? d.input.address ?? null,
+    id, label, city, region, address: p?.address ?? d.input.address ?? null,
     phone: p?.phone ?? formatPhone(d.input.phone), profileUrl: asUrl(p?.checkUrl) ?? asUrl(d.input.profileUrl),
   }
 }
 
-async function entryFor(run: Run, d: Draft, id: string, label: string, city: string, dup: boolean): Promise<LocationResolution> {
+async function entryFor(run: Run, d: Draft, id: string, label: string, pick: CityChoice & { city: string }, dup: boolean): Promise<LocationResolution> {
   const p = d.profile
-  const cc = p?.countryCode ?? run.cc
-  const loc = await serpLocation(run, city, p?.region ?? d.region, cc)
-  const location = locationOf(d, id, label, city)
+  const { city } = pick
+  const loc = pick.skip ? null : await serpLocation(run, city, pick.region, p?.countryCode ?? run.cc)
+  const location = locationOf(d, id, label, city, pick.region)
   if (!p || dup || p.latitude === null || p.longitude === null) {
     const reason = dup ? 'resolved to the same profile as an earlier location' : (d.reason ?? 'the profile has no coordinates')
     return { state: 'no-profile', input: d.input, location, serpLocationName: loc?.name ?? null, reason }
@@ -256,23 +263,29 @@ async function finalize(run: Run, drafts: Draft[]): Promise<LocationResolution[]
   const used = new Set<string>()
   const out: LocationResolution[] = []
   for (const d of drafts) {
-    const city = d.profile?.city ?? d.city ?? cityFromAddress(d.profile?.address ?? d.input.address)
+    const pick = chooseCity({ typed: d.typed, city: d.city, region: d.region, addressCity: cityFromAddress(d.profile?.address ?? d.input.address), profile: d.profile }, run.cc)
+    const city = pick.city
     if (!city) { out.push({ state: 'unresolvable', input: d.input, reason: d.reason ?? 'no city could be determined' }); continue }
     const n = (seen.get(slug(city)) ?? 0) + 1
     seen.set(slug(city), n)
     const dup = !!d.profile && used.has(d.profile.cid)
     if (d.profile) used.add(d.profile.cid)
-    out.push(await entryFor(run, d, `${slug(city) || 'location'}${n > 1 ? `-${n}` : ''}`, n > 1 ? `${city} ${n}` : city, city, dup))
+    run.warnings.push(...pick.notes)
+    out.push(await entryFor(run, d, `${slug(city) || 'location'}${n > 1 ? `-${n}` : ''}`, n > 1 ? `${city} ${n}` : city, { ...pick, city }, dup))
   }
   return out
 }
 
 export async function resolveLocations(ctx: ResolveContext, input: ResolveInput): Promise<Resolution> {
   const run: Run = { ctx, input, cc: (input.countryCode ?? 'us').toLowerCase(), cities: new Map(), warnings: [] }
-  const wanted = input.locations.length ? input.locations : [{}]
+  // A "City, ST" that reached this point unsplit (a lead, a saved config) must not become a search phrase or a location query.
+  const given = input.locations.length ? input.locations : [{}]
+  const wanted = given.map((l: LocationInput) => (l.city ? { ...l, ...placeOf(l.city, l.region) } : l))
+  // What was typed, for the note that says a typo was corrected.
+  const typedText = given.map((l: LocationInput) => (l.city && l.region && !l.city.includes(',') ? `${l.city}, ${l.region}` : l.city ?? ''))
   if (wanted.length > 4) run.warnings.push(`${wanted.length} locations given; the report covers the first 4`)
   const drafts: Draft[] = []
-  for (const li of wanted.slice(0, 4)) drafts.push(await lookup(run, li))
+  for (const [i, li] of wanted.slice(0, 4).entries()) drafts.push(await lookup(run, li, typedText[i]))
   const items = await finalize(run, drafts)
   const resolved = items.flatMap(i => (i.state === 'resolved' ? [i.location] : []))
   const profiles = new Map(items.flatMap(i => (i.state === 'resolved' ? [[i.profile.cid, i.profile] as const] : [])))

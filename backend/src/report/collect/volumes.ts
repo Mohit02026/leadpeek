@@ -12,6 +12,8 @@ type VolumesSection = z.infer<typeof Volumes>
 const unavailable = (reason: string): Unavailable => ({ status: 'unavailable', reason })
 const MAX_KEYWORD_CHARS = 80
 const MAX_ROWS = 40
+// A data limit, not a fault: the provider lists no monthly searches for phrases this small, which is common for a small city.
+const NO_ROWS = 'no search volume data exists for these phrases in this market, which is common for a small city'
 
 const MetricsReply = z.object({
   keywords: z.array(z.object({
@@ -34,6 +36,8 @@ export interface VolumeOptions {
   // Volumes the treatments plan already measured (a null is a phrase the tool had no estimate for). Phrases listed
   // here are not asked again, so a second call that fails cannot take away numbers already in hand.
   known?: Array<{ query: string; volume: number | null }>
+  // The treatments stage asked the tool and it had no row for any phrase. The same tool would answer a subset the same way, so nothing is bought again.
+  answeredEmpty?: boolean
 }
 
 const norm = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -50,7 +54,7 @@ export function volumeQueries(ctx: CollectContext, given?: VolumeQuery[]): Volum
 export function parseKeywordMetrics(structured: unknown): Map<string, number | null> | Unavailable {
   const parsed = MetricsReply.safeParse(structured)
   if (!parsed.success) return unavailable('the keyword metrics came back in a shape we could not read')
-  if (!parsed.data.keywords.length) return unavailable('the keyword metrics tool returned no rows for any keyword')
+  if (!parsed.data.keywords.length) return unavailable(NO_ROWS)
   return new Map(parsed.data.keywords.map(k => [norm(k.keyword), k.search_volume ?? null]))
 }
 
@@ -80,6 +84,7 @@ export function buildVolumes(queries: VolumeQuery[], metrics: Map<string, number
 export async function collectVolumes(ctx: CollectContext, opts: VolumeOptions = {}): Promise<VolumesSection | Unavailable> {
   const queries = volumeQueries(ctx, opts.queries)
   if (!queries.length) return unavailable('no city treatment keywords to look up')
+  if (opts.answeredEmpty) return unavailable(NO_ROWS)
   const known = new Map((opts.known ?? []).map(k => [norm(k.query), k.volume] as const))
   const missing = queries.map(q => q.query).filter(q => !known.has(q))
   const askable = missing.filter(k => k.length <= MAX_KEYWORD_CHARS)

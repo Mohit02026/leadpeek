@@ -67,7 +67,9 @@ export async function volumes(e: Env): Promise<Section<'volumes'>> {
   const dropped = e.plan.dropped.filter(d => d.locationId === (focus ?? e.located.forCity[0]?.id)).map(d => ({ locationId: d.locationId, query: d.query }))
   // The treatments stage already bought these numbers; asking again would cost a second call and could lose them if it failed.
   const known = e.plan.volumeChecked ? e.plan.volumes.map(v => ({ query: v.query, volume: v.volume })) : []
-  return collectVolumes(ctxFor(e, e.located.forCity), { queries: [...queries, ...dropped], focusLocationId: focus, known })
+  // An answer with no row for any phrase is also an answer: the plan holds a source when the tool was asked and no measured number when it had none.
+  const answeredEmpty = e.plan.source !== null && !e.plan.volumeChecked
+  return collectVolumes(ctxFor(e, e.located.forCity), { queries: [...queries, ...dropped], focusLocationId: focus, known, answeredEmpty })
 }
 
 export async function siteAudit(e: Env, runDate: string): Promise<AuditResult> {

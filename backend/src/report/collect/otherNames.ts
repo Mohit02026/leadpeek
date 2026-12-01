@@ -315,7 +315,9 @@ async function fetchProfiles(ctx: CollectContext, doors: DoorSerp[], serps: Serp
 export async function collectOtherNames(ctx: CollectContext, inputs: OtherNamesInputs = {}): Promise<OtherNamesSection | Unavailable> {
   const failures: string[] = []
   const doors = inputs.doorSerps ?? await fetchDoors(ctx, failures)
-  const metas = serpMetas(ctx)
+  // The tool refuses a blank location name, so a location without one gets no web search.
+  const metas = serpMetas(ctx).filter(m => m.locationName.trim() !== '')
+  for (const l of ctx.locations.filter(x => !x.serpLocationName.trim())) failures.push(`web searches for ${l.id} not run: it has no Google search location name`)
   const serps: SerpSet[] = []
   for (let i = 0; i < metas.length; i += MAX_QUERIES_PER_CALL) serps.push(...await fetchSerpChunk(ctx, metas.slice(i, i + MAX_QUERIES_PER_CALL), failures))
   if (!doors.length && !serps.length) return unavailable(`no search discovery succeeded: ${failures[0] ?? 'nothing to search'}`)

@@ -11,4 +11,34 @@ const STATES: Record<string, string> = {
   VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
 }
 
-export const stateName = (raw: string): string => STATES[raw.trim().toUpperCase()] ?? raw.trim()
+const BY_NAME = new Map(Object.values(STATES).map(n => [n.toLowerCase(), n]))
+const squash = (s: string): string => s.trim().replace(/\s+/g, ' ')
+
+// A state typed as "tn", "TN", "tennessee" or "Tennessee" -> "Tennessee"; null when it is none of them.
+export const knownState = (raw: string): string | null => STATES[squash(raw).toUpperCase()] ?? BY_NAME.get(squash(raw).toLowerCase()) ?? null
+
+export const stateName = (raw: string): string => knownState(raw) ?? raw.trim()
+
+export const STATE_CODES: string[] = Object.keys(STATES)
+const CODE_BY_NAME = new Map(Object.entries(STATES).map(([code, name]) => [name.toLowerCase(), code]))
+
+// "tn", "Tennessee" or "D.C." -> the two-letter code; null when it is no US state (or DC).
+export const stateAbbr = (raw: string): string | null => {
+  const name = knownState(raw.replace(/\./g, ''))
+  return name ? CODE_BY_NAME.get(name.toLowerCase()) ?? null : null
+}
+
+const COUNTRY = /^(usa|us|u\.s\.a?\.?|united states( of america)?)$/i
+
+// "Knoxville, tn" typed into a city box: the city and, when the tail is a state, the state spelled out. A tail that is no state
+// ("Paris, France") is kept as typed, as the form always did. A state given on its own always wins over the tail.
+export function placeOf(city: string | null | undefined, region?: string | null): { city?: string; region?: string } {
+  const parts = (city ?? '').split(',').map(squash).filter(Boolean)
+  while (parts.length > 1 && COUNTRY.test(parts[parts.length - 1])) parts.pop()
+  const given = region?.trim() ? stateName(region) : undefined
+  if (!parts.length) return given ? { region: given } : {}
+  if (parts.length === 1) return { city: parts[0], ...(given ? { region: given } : {}) }
+  const state = knownState(parts[parts.length - 1].replace(/\s+\d{5}(-\d{4})?$/, ''))
+  if (given) return { city: state ? parts[0] : squash(city ?? ''), region: given }
+  return { city: parts[0], region: state ?? parts[1] }
+}

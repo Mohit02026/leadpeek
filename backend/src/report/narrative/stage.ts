@@ -1,5 +1,7 @@
 import { CacheMissError, HandoffPending, PitchSchemaError, json } from '../../ai/provider'
 import type { JsonOptions } from '../../ai/provider'
+import { anthropicTransport } from '../../ai/pitchTransport'
+import type { Transport } from '../../ai/pitchTransport'
 import { Narrative } from '../types'
 import type { ReportBody } from './corpus'
 import { fallbackNarrative, getSlot, setSlot } from './fallback'
@@ -77,17 +79,27 @@ function finish(report: ReportBody, best: Attempt, trail: NarrativeTrailEntry[],
   return { narrative, narrativeTrail: trail, unresolved }
 }
 
-export async function writeNarrative(report: ReportBody, opts: NarrativeOptions = {}): Promise<NarrativeResult> {
+// Counts every model call this narrative makes, the ones json() sends on its own included.
+function counting(given: NarrativeOptions): { opts: NarrativeOptions; calls: () => number } {
+  let n = 0
+  const base = given.json?.transport ?? anthropicTransport
+  const transport: Transport = req => { n++; return base(req) }
+  return { opts: { ...given, json: { ...given.json, transport } }, calls: () => n }
+}
+
+export async function writeNarrative(report: ReportBody, given: NarrativeOptions = {}): Promise<NarrativeResult> {
   const trail: NarrativeTrailEntry[] = []
   const user = narrativeUser(report)
+  const { opts, calls } = counting(given)
   const first = await ask(user, report, 1, trail, opts)
   if (first.narrative && first.issues.length === 0) {
     trail.push({ attempt: 1, kind: 'accepted', slot: null, message: 'AI narrative accepted on the first call' })
     return { narrative: first.narrative, narrativeTrail: trail, unresolved: [] }
   }
   // A call that failed without a reply to repair (timeout, 4xx, cut-off) would only be sent again unchanged and paid for twice.
-  // The transport already retried what is worth retrying, so the template stands in.
-  if (first.narrative === null && first.raw === null) return finish(report, first, trail, opts)
+  // json() already sends a reply that does not fit the schema back once on its own, so a first ask can have cost two calls. A repair
+  // round (up to two more) would pass the shared limit of three calls in all: the template stands in then.
+  if (calls() > 1 || (first.narrative === null && first.raw === null)) return finish(report, first, trail, opts)
   for (const i of first.issues) trail.push({ attempt: 1, kind: 'issues', slot: i.slot, message: i.reason })
   const second = await ask(repairUser(user, first.raw, first.issues), report, 2, trail, opts)
   if (second.narrative && second.issues.length === 0) {

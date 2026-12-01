@@ -30,7 +30,7 @@ function LocationFields({ loc, index, count, onChange, onRemove }: { loc: Loc; i
         {count > 1 && <button type="button" onClick={onRemove} className="text-xs font-semibold text-slate-400 hover:text-red-600">Remove</button>}
       </div>
       <div className="grid gap-3 md:grid-cols-4">
-        <input aria-label={`City ${index + 1}`} value={loc.city} onChange={set('city')} placeholder="City, e.g. Houston, TX" className={INPUT} />
+        <input aria-label={`City ${index + 1}`} value={loc.city} onChange={set('city')} placeholder="City or City, ST (Houston or Houston, TX)" className={INPUT} />
         <input aria-label={`Address ${index + 1}`} value={loc.address} onChange={set('address')} placeholder="Street address (optional)" className={INPUT} />
         <input aria-label={`Phone ${index + 1}`} value={loc.phone} onChange={set('phone')} placeholder="Phone (optional)" className={INPUT} />
         <input aria-label={`Google profile link ${index + 1}`} value={loc.profileUrl} onChange={set('profileUrl')} placeholder="Google profile link (optional)" className={INPUT} />
@@ -39,9 +39,11 @@ function LocationFields({ loc, index, count, onChange, onRemove }: { loc: Loc; i
   )
 }
 
-function useLeadPrefill(set: { url: (v: string) => void; name: (v: string) => void; type: (v: string) => void; locs: (l: Loc[]) => void }): string | undefined {
-  const [params] = useSearchParams()
+function useLeadPrefill(set: { url: (v: string) => void; name: (v: string) => void; type: (v: string) => void; locs: (l: Loc[]) => void }): { leadId: string | undefined; forgetLead: () => void } {
+  const [params, setParams] = useSearchParams()
   const leadId = params.get('lead') ?? undefined
+  // The lead belongs to the report that was just started; the next estimate must not carry its id.
+  const forgetLead = (): void => { if (leadId) setParams(p => { p.delete('lead'); return p }, { replace: true }) }
   useEffect(() => {
     if (!leadId) return
     api.get<LeadPrefill>(`/leads/${leadId}`).then(l => {
@@ -52,7 +54,7 @@ function useLeadPrefill(set: { url: (v: string) => void; name: (v: string) => vo
     }).catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leadId])
-  return leadId
+  return { leadId, forgetLead }
 }
 
 export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRow) => void }) {
@@ -64,7 +66,17 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
   const [estimate, setEstimate] = useState<RunEstimate | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const leadId = useLeadPrefill({ url: setUrl, name: setName, type: setType, locs: setLocs })
+  const { leadId, forgetLead } = useLeadPrefill({ url: setUrl, name: setName, type: setType, locs: setLocs })
+
+  // After a run starts the form is empty again: the next site must not inherit this one's city, type or name.
+  function resetForm() {
+    setUrl('')
+    setType('')
+    setName('')
+    setLocs([emptyLoc()])
+    setServices('')
+    forgetLead()
+  }
 
   const payload = (maxCalls?: number): RunEstimateInput => ({
     ...(leadId ? { leadId } : {}), url, businessName: name, businessType: type, locations: locs.filter(l => l.city || l.address || l.phone || l.profileUrl),
@@ -90,6 +102,7 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
     try {
       const row = await api.post<SeoReportRow>('/seo/start', { estimateId: estimate.estimateId, planHash: estimate.planHash })
       setEstimate(null)
+      resetForm()
       onStarted(row)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start the report')

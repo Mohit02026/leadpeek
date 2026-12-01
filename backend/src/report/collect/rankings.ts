@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation, type Treatment } from './context'
 import { Standing, type Ok, type Provenance } from '../types'
 import { plainReason } from './reason'
+import { MAX_ATTEMPTS, attemptsFor, isFinalFailure } from '../run/limits'
 import { doorPosition, parseDoorReply, parseSerpReads } from './rankParsers'
 import type { SerpItem } from './rankParsers'
 
@@ -150,22 +151,25 @@ export function buildStanding(doors: DoorSearchRow[], cities: CitySearchRow[], l
 
 // ---------- collection ----------
 
-export type Attempt<T> = { ok: true; value: T } | { ok: false; reason: string; capped?: true }
+// final: asking again cannot help (the cap, a validation error, a failure the transport already gave up on).
+export type Attempt<T> = { ok: true; value: T } | { ok: false; reason: string; capped?: true; final?: true }
 
 // The run's call cap refuses further calls; asking again only repeats the refusal. Matched by name: this module never imports the session.
 const isCapped = (e: unknown): boolean => e instanceof Error && e.name === 'CapExceeded'
 
-// One tool call plus its parse. A thrown call or a rejected shape is retried `tries - 1` times, then reported; a call refused for the cap is not retried.
+// One tool call plus its parse. A thrown call or a rejected shape is retried up to `tries - 1` times (never past the shared limit), then reported;
+// a call refused for the cap and a failure that cannot change are not retried.
 // fresh: the call is a poll of an earlier one, so it skips the answer-from-memory rule (when the session has one).
 export async function attempt<T>(ctx: CollectContext, tool: string, args: Record<string, unknown>, parse: (s: unknown) => T, tries = 2, fresh = false): Promise<Attempt<T>> {
   let reason = 'not attempted'
-  for (let n = 0; n < tries; n++) {
+  for (let n = 0; n < Math.min(tries, MAX_ATTEMPTS); n++) {
     try {
       const send = fresh && ctx.session.callFresh ? ctx.session.callFresh.bind(ctx.session) : ctx.session.callStructured.bind(ctx.session)
       return { ok: true, value: parse((await send(tool, args)).structured) }
     } catch (e) {
       reason = plainReason(e)
-      if (isCapped(e)) return { ok: false, reason, capped: true }
+      if (isCapped(e)) return { ok: false, reason, capped: true, final: true }
+      if (isFinalFailure(e)) return { ok: false, reason, final: true }
     }
   }
   return { ok: false, reason }
@@ -185,6 +189,7 @@ const pairsFor = (ctx: CollectContext, o: StandingOptions, flag: 'perDoor' | 'pe
 async function collectDoors(ctx: CollectContext, o: StandingOptions, warn: (m: string) => void): Promise<DoorSearchRow[]> {
   const rows: DoorSearchRow[] = []
   for (const { location: l, treatment: t } of pairsFor(ctx, o, 'perDoor')) {
+    if (!t.keyword.trim()) { warn(`front door ${l.id}: not run, the search has no phrase`); continue }
     const args = { keyword: t.keyword, near: { latitude: l.latitude, longitude: l.longitude }, depth: 20, device: 'mobile' }
     const res = await attempt(ctx, 'get_local_serp_results', args, parseDoorReply)
     if (!res.ok) { warn(`front door ${l.id} / ${t.keyword}: ${res.reason}`); if (res.capped) break; continue }
@@ -201,17 +206,23 @@ const READS = [{ device: 'desktop', depth: 20 }, { device: 'mobile', depth: 20 }
 interface Target { keyword: string; locationName: string }
 const keyOf = (t: Target): string => `${t.keyword}|${t.locationName}`
 
-// Per-keyword errors come back uncharged, so a second pass over the missing keywords is free.
+// Per-keyword errors come back uncharged, so a second pass over the missing keywords is free. A call that failed for good
+// (a validation error, the transport giving up) is not sent again in the second pass.
 async function fetchRead(ctx: CollectContext, targets: Target[], cfg: (typeof READS)[number], warn: (m: string) => void): Promise<Map<string, SerpItem[]>> {
   const got = new Map<string, SerpItem[]>()
-  for (let pass = 0; pass < 2; pass++) {
-    const todo = targets.filter(t => !got.has(keyOf(t)))
+  const stopped = new Set<string>()
+  for (let pass = 0; pass < attemptsFor(1); pass++) {
+    const todo = targets.filter(t => !got.has(keyOf(t)) && !stopped.has(keyOf(t)))
     for (let from = 0; from < todo.length; from += 10) {
       const chunk = todo.slice(from, from + 10)
       const queries = chunk.map(t => ({ ...t, device: cfg.device }))
       const res = await attempt(ctx, 'get_serp_results', { queries, depth: cfg.depth }, parseSerpReads, 1)
       if (!res.ok && res.capped) return got
-      if (!res.ok) continue
+      if (!res.ok) {
+        if (res.final) chunk.forEach(t => stopped.add(keyOf(t)))
+        if (pass === 0 || res.final) warn(`city searches (${cfg.device}, depth ${cfg.depth}): ${res.reason}`)
+        continue
+      }
       for (const r of res.value) {
         const t = chunk.find(c => c.keyword === r.keyword)
         if (t && r.items) got.set(keyOf(t), r.items)
@@ -222,11 +233,17 @@ async function fetchRead(ctx: CollectContext, targets: Target[], cfg: (typeof RE
   return got
 }
 
-async function collectCities(ctx: CollectContext, o: StandingOptions, warn: (m: string) => void): Promise<CitySearchRow[]> {
-  const wanted = pairsFor(ctx, o, 'perCity').map(p => ({
+// The tool refuses a blank phrase or location name, so a search without one is not sent.
+const missingPart = (treatment: Treatment, locationName: string): string | null =>
+  !treatment.keyword.trim() ? 'the search has no phrase' : !locationName.trim() ? 'the location has no Google search location name' : null
+
+async function collectCities(ctx: CollectContext, o: StandingOptions, warn: (m: string) => void): Promise<{ rows: CitySearchRow[]; skipped: number }> {
+  const all = pairsFor(ctx, o, 'perCity').map(p => ({
     ...p, query: `${p.treatment.keyword} ${p.location.city.toLowerCase()}`,
     target: { keyword: `${p.treatment.keyword} ${p.location.city.toLowerCase()}`, locationName: p.location.serpLocationName },
   }))
+  const wanted = all.filter(w => missingPart(w.treatment, w.location.serpLocationName) === null)
+  for (const w of all) { const why = missingPart(w.treatment, w.location.serpLocationName); if (why) warn(`city search "${w.query.trim()}" in ${w.location.id}: not run, ${why}`) }
   const unique = [...new Map(wanted.map(w => [keyOf(w.target), w.target])).values()]
   const reads: Array<Map<string, SerpItem[]>> = []
   for (const cfg of READS) reads.push(await fetchRead(ctx, unique, cfg, warn))
@@ -239,12 +256,13 @@ async function collectCities(ctx: CollectContext, o: StandingOptions, warn: (m: 
     else if (got.some(g => g === null)) warn(`city search "${w.query}": ${got.filter(g => g === null).length} of ${got.length} reads missing, website column uses the rest`)
     if (row) rows.push(row)
   }
-  return rows
+  return { rows, skipped: all.length - wanted.length }
 }
 
 export async function collectStanding(ctx: CollectContext, o: StandingOptions = {}): Promise<StandingT> {
   const warn = o.warn ?? (() => undefined)
   const doors = await collectDoors(ctx, o, warn)
-  const cities = await collectCities(ctx, o, warn)
+  const { rows: cities, skipped } = await collectCities(ctx, o, warn)
+  if (!cities.length && skipped) return { status: 'unavailable', reason: `No city search could be sent: ${skipped} had no Google search location name or phrase.` }
   return buildStanding(doors, cities, ctx.locations.map(l => l.id))
 }

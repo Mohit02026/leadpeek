@@ -74,13 +74,13 @@ async function pollBudget(reference: string): Promise<void> {
       const key = JSON.stringify(args)
       const n = (asked.get(key) ?? 0) + 1
       asked.set(key, n)
-      if (name === GRID && n <= 3) return { text: '', structured: { status: 'processing', pointsReady: n * 5, pointsTotal: 25, retryAfterSeconds: 2 } }
+      if (name === GRID && n <= 2) return { text: '', structured: { status: 'processing', pointsReady: n * 5, pointsTotal: 25, retryAfterSeconds: 2 } }
       return base.callStructured(name, args)
     },
   }
   const waits: number[] = []
   const r = await collectGrids(glowContext(slow), opts([], waits))
-  check(r.status === 'ok' && JSON.stringify(r) === reference, 'a grid that needs four polls completes')
+  check(r.status === 'ok' && JSON.stringify(r) === reference, 'a grid that needs two polls (three calls, the shared limit) completes')
   check(waits.length > 0 && waits.every(ms => ms === 2000), 'each wait follows retryAfterSeconds', waits.slice(0, 4).join())
   const warnings: string[] = []
   const stuck: ToolSession = { async callStructured() { return { text: '', structured: { status: 'processing', pointsReady: 7, pointsTotal: 25, retryAfterSeconds: 60 } } } }

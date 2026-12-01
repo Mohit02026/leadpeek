@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import pool from '../db/client'
 import { NOT_A_SITE_MESSAGE, normalizeUrl, notBusinessSite } from '../lib/publicUrl'
-import { stateName } from '../lib/usStates'
+import { placeOf, stateName } from '../lib/usStates'
 import { parseRunConfig } from '../report/run/config'
 import type { LocationConfig, RunConfig } from '../report/run/config'
 import { planRun } from '../report/run/estimate'
@@ -75,14 +75,11 @@ function leadLocation(l: LeadRow): LocationConfig {
   return clean({ address: address ?? undefined, phone: l.phone ?? undefined, city: l.city ?? undefined, region: l.state ? stateName(l.state) : undefined, profileUrl: asUrl(l.google_maps_url) })
 }
 
-// "Houston, TX" typed into one city box.
-function cityLocation(raw: string): LocationConfig {
-  const [city, region] = raw.split(',').map(s => s.trim())
-  return clean({ city, region: region ? stateName(region) : undefined })
-}
+// "Houston, TX" typed into the single city box.
+const cityLocation = (raw: string): LocationConfig => clean(placeOf(raw))
 
-const fromInput = (l: z.infer<typeof LocationInput>): LocationConfig =>
-  clean({ ...l, region: l.region ? stateName(l.region) : undefined })
+// The same split for the locations list the form sends: a state typed in its own field wins over the city's tail.
+const fromInput = (l: z.infer<typeof LocationInput>): LocationConfig => clean({ ...l, ...placeOf(l.city, l.region) })
 
 function siteUrl(raw: string | null | undefined): string {
   const url = raw ? normalizeUrl(raw) : null

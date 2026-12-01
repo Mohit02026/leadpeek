@@ -1,5 +1,6 @@
 import http2 from 'node:http2'
 import zlib from 'node:zlib'
+import { attemptsFor } from '../report/run/limits'
 
 // The gateway frames small HTTP/1.1 responses incorrectly (chunked header,
 // unchunked body), which breaks every HTTP/1.1 client. HTTP/2 has no chunked
@@ -39,8 +40,11 @@ function parseBody(raw: Buffer): RpcResponse {
 // A failure of the connection or the gateway, as opposed to OpenSEO's own answer to a tool call.
 // `reconnect`: this session cannot be trusted any more (closed, expired, stream lost), open a new one.
 // `safe`: the request provably did not run on the server (never sent, refused, rate limited), so sending it again cannot be charged twice.
+// `deterministic`: the gateway refused the request itself (a 4xx), so sending it again cannot change the answer.
+// `final`: set when resilientOpen throws it, to tell the run session that no later send of this request is allowed.
 export class OpenSeoTransportError extends OpenSeoError {
-  constructor(message: string, readonly reconnect: boolean, readonly safe: boolean) { super(message) }
+  final = false
+  constructor(message: string, readonly reconnect: boolean, readonly safe: boolean, readonly deterministic = false) { super(message) }
 }
 
 export interface RequestClient { request(headers: http2.OutgoingHttpHeaders): http2.ClientHttp2Stream }
@@ -53,9 +57,12 @@ const GATEWAY: Record<number, { reconnect: boolean; safe: boolean }> = {
   504: { reconnect: false, safe: false },
 }
 
+// 404 is the gateway's "this session is gone" (a new session fixes it), 408 and 429 are "later": every other 4xx is the request's own fault.
+const isFinalStatus = (status: number): boolean => status >= 400 && status < 500 && ![404, 408, 429].includes(status)
+
 function statusError(status: number): OpenSeoTransportError {
   const kind = GATEWAY[status] ?? { reconnect: false, safe: false }
-  return new OpenSeoTransportError(`OpenSEO request failed (${status})`, kind.reconnect, kind.safe)
+  return new OpenSeoTransportError(`OpenSEO request failed (${status})`, kind.reconnect, kind.safe, isFinalStatus(status))
 }
 
 // One request and its whole answer. Every way it can end settles the promise exactly once: an answer, a
@@ -161,7 +168,7 @@ const FREE_READS = new Set(['whoami', 'list_projects', 'search_serp_locations', 
 const STARTS_SOMETHING = /^(run_|create_|delete_|save_|update_|set_|add_|remove_|submit_|complete_|pin_|generate_)/
 
 export function mayResend(tool: string, e: OpenSeoTransportError): boolean {
-  if (STARTS_SOMETHING.test(tool)) return false
+  if (e.deterministic || STARTS_SOMETHING.test(tool)) return false
   return e.safe || FREE_READS.has(tool)
 }
 
@@ -170,17 +177,24 @@ export interface ResilientConnection { call(tool: string, args: Record<string, u
 
 const wait = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
+// Opening is tried once more after a transport failure; a refusal of the request itself is not.
+const OPEN_RETRIES = 1
+// A read that cannot have been charged is re-sent once.
+const CALL_RETRIES = 1
+
 async function openWithRetry(open: () => Promise<OpenSeoSession>, sleep: (ms: number) => Promise<void>, backoff: number): Promise<OpenSeoSession> {
-  try { return await open() } catch (e) {
-    if (!(e instanceof OpenSeoTransportError)) throw e
-    await sleep(backoff)
-    return open()
+  for (let attempt = 1; ; attempt++) {
+    try { return await open() } catch (e) {
+      if (!(e instanceof OpenSeoTransportError) || e.deterministic || attempt >= attemptsFor(OPEN_RETRIES)) throw e
+      await sleep(backoff)
+    }
   }
 }
 
 // The connection a report run keeps: replaces a session that died (several callers hitting the same dead session
 // share one replacement) and re-sends a read once when the failure shows it cannot have been charged.
 // OpenSEO's own error replies pass through untouched: those are answers, and the stages decide whether to ask again.
+// A failure thrown from here is marked final: the run session then refuses to send the same request again.
 export async function resilientOpen(open: () => Promise<OpenSeoSession>, o: ResilientOptions = {}): Promise<ResilientConnection> {
   const sleep = o.sleep ?? wait
   const backoff = o.backoffMs ?? 1500
@@ -199,7 +213,7 @@ export async function resilientOpen(open: () => Promise<OpenSeoSession>, o: Resi
       try { return await used.callStructured(tool, args) } catch (e) {
         if (!(e instanceof OpenSeoTransportError)) throw e
         if (e.reconnect) await replace(used).catch(() => undefined)
-        if (attempt >= 2 || !mayResend(tool, e)) throw e
+        if (attempt >= attemptsFor(CALL_RETRIES) || !mayResend(tool, e)) { e.final = true; throw e }
         await sleep(backoff)
       }
     }

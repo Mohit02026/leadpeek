@@ -177,7 +177,7 @@ async function sessionTests(): Promise<void> {
     const s = new RunSession({ runDir: tmp('stop'), transport: async (t, a) => { sent++; return echo(t, a) }, projectId: 'p', maxCalls: 20, signal: ctl.signal } as ConstructorParameters<typeof RunSession>[0])
     await s.callStructured('get_keyword_metrics', { keywords: ['a'] })
     ctl.abort()
-    const r = await settles(s.callStructured('get_serp_results', { queries: [] }))
+    const r = await settles(s.callStructured('get_serp_results', { queries: [{ keyword: 'k', locationName: 'Houston,Texas,United States' }] }))
     const again = await settles(s.callStructured('get_keyword_metrics', { keywords: ['a'] }))
     check(r !== HANG && !r.ok && /stopped/i.test(msg(r.error)) && sent === 1 && s.spent() === 1, 'after the stop signal no new call is sent or counted, and the error says the run was stopped', r === HANG ? 'hang' : r.ok ? 'call went out' : `${msg(r.error)}; sent ${sent}`)
     check(again !== HANG && again.ok, 'an answer already in memory is still served after the stop signal')

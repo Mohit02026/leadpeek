@@ -1,7 +1,9 @@
+import { OpenSeoError } from '../../services/openseo'
 import type { OpenSeoResult } from '../../services/openseo'
 import type { ToolSession } from '../collect/context'
 import { CACHEABLE_TOOLS, CACHE_WAIT_MS, guarded, usable, worthKeeping } from './callCache'
 import type { CallCache } from './callCache'
+import { FailureLedger, emptyRequiredArg } from './limits'
 import { callKey, rawName, writeCalls, writeRaw } from './runStore'
 import type { CallRecord, StoredCall } from './runStore'
 
@@ -101,6 +103,7 @@ export class RunSession implements ToolSession {
   private readonly cache: CallCache | undefined
   private readonly pending = new Set<Promise<void>>()
   private readonly inflight = new Map<string, Promise<OpenSeoResult>>()
+  private readonly failures = new FailureLedger()
   private freePastCap = 0
   private failedCacheWrites = 0
   private auditStarted = false
@@ -186,6 +189,8 @@ export class RunSession implements ToolSession {
     if (replayed) { this.memo.set(key, { tool, args, result: replayed }); return replayed }
     if (this.refused(tool)) throw new ForbiddenTool(tool)
     if (!this.o.transport) throw new ReplayMiss(tool)
+    const empty = emptyRequiredArg(args)
+    if (empty) throw new OpenSeoError(`Input validation error (not sent): ${empty} is empty`)
     if (!useMemo) return this.buy(key, tool, args, false)
     // An identical call already on its way is shared, not sent a second time. Once it ends the entry is gone,
     // so a caller that retries after a failure goes out again.
@@ -200,7 +205,7 @@ export class RunSession implements ToolSession {
     const kept = useMemo ? await this.fromCache(key, tool, args) : null
     if (kept) { this.memo.set(key, { tool, args, result: kept }); return kept }
     // Counted when the call takes its slot, so a call that waited for a slot and then meets the stop signal costs nothing.
-    const result = await this.gate.run(() => { if (this.o.signal?.aborted) throw new RunStopped(tool); return this.live(this.charge(tool), tool, args) })
+    const result = await this.gate.run(() => { if (this.o.signal?.aborted) throw new RunStopped(tool); this.failures.check(key); return this.live(this.charge(tool), tool, args) })
     this.memo.set(key, { tool, args, result })
     if (tool === PAID_AUDIT_TOOL) this.auditStarted = true
     if (this.cache && CACHEABLE_TOOLS.has(tool) && worthKeeping(tool, result)) this.keep(key, tool, result)
@@ -267,6 +272,7 @@ export class RunSession implements ToolSession {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e)
       this.save({ n, tool, args, startedAt, endedAt: new Date().toISOString(), ok: false, error, bytes: 0, file: rawName(n, tool) }, null)
+      this.failures.note(callKey(tool, args), e)
       throw e
     }
   }
