@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import type { RunEstimate } from '../lib/seoTypes'
+import type { CityReading, RunEstimate } from '../lib/seoTypes'
 
 // The confirm step before a report run. The server only starts a run from the estimate shown here.
 
 interface Props {
   estimate: RunEstimate
+  websiteOnly: boolean
   busy: boolean
   error: string
   onRecalculate: (maxCalls: number) => void
@@ -56,7 +57,24 @@ function LimitControl({ estimate, busy, onRecalculate }: LimitProps) {
   )
 }
 
-export default function SeoEstimateDialog({ estimate, busy, error, onRecalculate, onConfirm, onClose }: Props) {
+// One line per location that has a city. A name shared by several states is a warning, not a block: the run still works.
+function CityLines({ readings }: { readings: CityReading[] }) {
+  const shown = readings.map((r, i) => ({ r, i })).filter(({ r }) => r.status !== 'none')
+  if (!shown.length) return null
+  return (
+    <div className="space-y-1.5">
+      {shown.map(({ r, i }) => {
+        const prefix = readings.length > 1 ? `Location ${i + 1}: ` : ''
+        const text = r.note ?? (r.status === 'unknown' ? `Searching in: ${r.typed} (used as typed)` : `Searching in: ${r.place ?? r.typed}`)
+        return r.status === 'ambiguous'
+          ? <p key={i} className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{prefix}{text}</p>
+          : <p key={i} className="text-xs text-slate-600">{prefix}{text}</p>
+      })}
+    </div>
+  )
+}
+
+export default function SeoEstimateDialog({ estimate, websiteOnly, busy, error, onRecalculate, onConfirm, onClose }: Props) {
   const { plan } = estimate
   const hasPaidStep = plan.steps.some(s => s.note.includes('PAID'))
   const labels = checkLabels(plan.steps)
@@ -72,6 +90,7 @@ export default function SeoEstimateDialog({ estimate, busy, error, onRecalculate
         </div>
         <div className="space-y-4 overflow-y-auto px-6 py-4">
           {estimate.businessType ? <p className="text-xs text-slate-500">Business type: {estimate.businessType}</p> : null}
+          <CityLines readings={estimate.cityReadings ?? []} />
           <div className="space-y-2 text-sm text-slate-700">
             <p>This will make about {plan.totalCalls} data lookups and stop at {estimate.maxCalls} at most.</p>
             <p>It usually takes 5 to 15 minutes.</p>
@@ -97,6 +116,11 @@ export default function SeoEstimateDialog({ estimate, busy, error, onRecalculate
           </details>
         </div>
         <div className="flex flex-col gap-3 border-t border-slate-100 px-6 py-4">
+          {websiteOnly && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Only the website was entered. We'll try to find the Google profile from it, which can fail or pick a nearby place for businesses without a storefront. Adding the Google profile link or the city gives a more accurate report.
+            </p>
+          )}
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex flex-wrap items-center gap-3">
             <button onClick={onConfirm} disabled={busy} className="rounded-lg bg-[#0369A1] px-5 py-2 text-sm font-semibold text-white hover:bg-[#075985] disabled:opacity-50">

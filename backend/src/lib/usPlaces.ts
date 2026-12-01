@@ -1,4 +1,4 @@
-import { placeOf, stateAbbr, stateName } from './usStates'
+import { STATE_CODES, placeOf, stateAbbr, stateName } from './usStates'
 
 // A bundled list of US places (Census places: cities, towns, villages, boroughs and CDPs of the 50 states and DC) so the targeted
 // city is read the same way every time: no new paid call, and a wrong state is never accepted for a lone name.
@@ -168,4 +168,113 @@ export function nearestPlace(lat: number, lon: number, maxKm = 40): NearPlace | 
   const first = near[0]
   if (!first || !first.cdp) return first ?? null
   return near.find(p => !p.cdp && p.km <= first.km + 5) ?? first
+}
+
+// ---- Suggestions while typing ----
+// The list has no population, so the order is deliberately simple and never claims a "most likely" city: exact name, then names
+// that start with the text, then names with a later word that starts with it, then (room permitting, 4+ letters) one typo away.
+// Inside each group: incorporated places before census areas, shorter names first, then state A-Z.
+
+export interface Suggestion { name: string; state: string; stateName: string; label: string }
+
+type States = Set<string> | null
+interface SuggestIndex { keys: string[]; words: Array<{ s: string; key: string }> }
+let suggestCache: SuggestIndex | null = null
+
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+// Built once, on the first keystroke: every name key sorted, and every "later word onward" of a multi-word key sorted.
+function suggestIndex(): SuggestIndex {
+  if (suggestCache) return suggestCache
+  const keys = [...load().byKey.keys()].sort(byText)
+  const words: SuggestIndex['words'] = []
+  for (const key of keys) {
+    const parts = key.split(' ')
+    for (let i = 1; i < parts.length; i++) words.push({ s: parts.slice(i).join(' '), key })
+  }
+  words.sort((a, b) => byText(a.s, b.s))
+  suggestCache = { keys, words }
+  return suggestCache
+}
+
+// Binary search for the first entry not below the text, then the run of entries that start with it.
+function prefixRun<T>(list: T[], text: (t: T) => string, q: string): T[] {
+  let lo = 0
+  let hi = list.length
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (text(list[mid]) < q) lo = mid + 1; else hi = mid }
+  const run: T[] = []
+  for (let i = lo; i < list.length && text(list[i]).startsWith(q); i++) run.push(list[i])
+  return run
+}
+
+// True when b is a with one letter changed, added, removed or swapped with its neighbour; an equal text is no typo.
+function oneEdit(a: string, b: string): boolean {
+  const d = a.length - b.length
+  if (d > 1 || d < -1 || a === b) return false
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  const rest = (x: number, y: number): boolean => a.length - x === b.length - y && a.slice(x) === b.slice(y)
+  if (d === 0) return rest(i + 1, i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && rest(i + 2, i + 2))
+  return d > 0 ? rest(i + 1, i) : rest(i, i + 1)
+}
+
+function placesOf(idx: Index, keys: string[], states: States, seen: Set<number>): PlaceHit[] {
+  const out: PlaceHit[] = []
+  for (const k of keys) {
+    for (const i of idx.byKey.get(k) ?? []) {
+      if ((states && !states.has(idx.places[i].state)) || seen.has(i)) continue
+      seen.add(i)
+      out.push(idx.places[i])
+    }
+  }
+  return out.sort((a, b) => Number(a.cdp) - Number(b.cdp) || a.name.length - b.name.length || byText(a.state, b.state) || byText(a.name, b.name))
+}
+
+// "T" or "Tenn" after a comma: the states it could be the start of; a whole abbreviation or name means just that state.
+function statesStarting(text: string): Set<string> {
+  const t = text.toLowerCase().replace(/[.']/g, '').replace(/\s+/g, ' ').trim()
+  const whole = stateAbbr(t)
+  if (whole) return new Set([whole])
+  return new Set(STATE_CODES.filter(c => c.toLowerCase().startsWith(t) || stateName(c).toLowerCase().startsWith(t)))
+}
+
+// The ways a typed text can be read, most literal first; a state at the end of a text without a comma only counts when the text
+// as typed matches nothing, so "Port Washington" is never read as Port in Washington.
+function readings(query: string): Array<{ key: string; states: States }> {
+  const parts = query.split(',').map(p => p.trim())
+  if (parts.length > 1) {
+    const states = parts[1] ? statesStarting(parts[1]) : null
+    return states && states.size === 0 ? [] : [{ key: placeKey(parts[0]), states }]
+  }
+  const key = placeKey(query)
+  return [{ key, states: null }, ...tailStates(key.split(' ')).map(t => ({ key: t.rest, states: new Set([t.st]) }))]
+}
+
+export function suggestPlaces(query: string, limit = 8): Suggestion[] {
+  const max = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0
+  if (query.trim().length < 2 || max === 0) return []
+  const idx = load()
+  const s = suggestIndex()
+  const options = readings(query).filter(o => o.key.length >= 2)
+  const seen = new Set<number>()
+  const found: PlaceHit[] = []
+  const used = options.find(o => {
+    const before = found.length
+    found.push(...placesOf(idx, [o.key], o.states, seen), ...placesOf(idx, prefixRun(s.keys, k => k, o.key), o.states, seen), ...placesOf(idx, prefixRun(s.words, w => w.s, o.key).map(w => w.key), o.states, seen))
+    return found.length > before
+  })
+  for (const o of used ? [used] : options) {
+    if (found.length >= max || (o.key.match(/[a-z]/g) ?? []).length < 4) continue
+    found.push(...placesOf(idx, s.keys.filter(k => oneEdit(o.key, k)), o.states, seen))
+  }
+  return distinctLabels(found, max)
+}
+
+function distinctLabels(places: PlaceHit[], max: number): Suggestion[] {
+  const out = new Map<string, Suggestion>()
+  for (const p of places) {
+    const label = `${p.name}, ${p.state}`
+    if (out.size < max && !out.has(label)) out.set(label, { name: p.name, state: p.state, stateName: p.stateName, label })
+  }
+  return [...out.values()]
 }

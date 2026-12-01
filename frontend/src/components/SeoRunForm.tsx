@@ -2,17 +2,15 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { INDUSTRY_GROUPS } from '../data/templates'
+import LocationFields, { HELP, INPUT, LABEL, emptyLoc } from './SeoLocationFields'
+import type { Loc } from './SeoLocationFields'
 import SeoEstimateDialog from './SeoEstimateDialog'
 import type { RunEstimate, RunEstimateInput, SeoReportRow } from '../lib/seoTypes'
 
 // Form of the 13-page report. "Get estimate" makes no OpenSEO call: it asks the server for the
 // call plan, shows it in a dialog, and only the dialog's confirm button starts the run.
 
-const INPUT = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30'
 const MAX_LOCATIONS = 4
-
-interface Loc { city: string; address: string; phone: string; profileUrl: string }
-const emptyLoc = (): Loc => ({ city: '', address: '', phone: '', profileUrl: '' })
 
 interface LeadPrefill {
   business_name: string; website_url: string | null; category: string | null; address: string | null
@@ -20,24 +18,6 @@ interface LeadPrefill {
 }
 
 const TYPES = INDUSTRY_GROUPS.flatMap(g => g.types)
-
-function LocationFields({ loc, index, count, onChange, onRemove }: { loc: Loc; index: number; count: number; onChange: (l: Loc) => void; onRemove: () => void }) {
-  const set = (k: keyof Loc) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...loc, [k]: e.target.value })
-  return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-500">Location {index + 1}</span>
-        {count > 1 && <button type="button" onClick={onRemove} className="text-xs font-semibold text-slate-400 hover:text-red-600">Remove</button>}
-      </div>
-      <div className="grid gap-3 md:grid-cols-4">
-        <input aria-label={`City ${index + 1}`} value={loc.city} onChange={set('city')} placeholder="City or City, ST (Houston or Houston, TX)" className={INPUT} />
-        <input aria-label={`Address ${index + 1}`} value={loc.address} onChange={set('address')} placeholder="Street address (optional)" className={INPUT} />
-        <input aria-label={`Phone ${index + 1}`} value={loc.phone} onChange={set('phone')} placeholder="Phone (optional)" className={INPUT} />
-        <input aria-label={`Google profile link ${index + 1}`} value={loc.profileUrl} onChange={set('profileUrl')} placeholder="Google profile link (optional)" className={INPUT} />
-      </div>
-    </div>
-  )
-}
 
 function useLeadPrefill(set: { url: (v: string) => void; name: (v: string) => void; type: (v: string) => void; locs: (l: Loc[]) => void }): { leadId: string | undefined; forgetLead: () => void } {
   const [params, setParams] = useSearchParams()
@@ -78,6 +58,9 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
     forgetLead()
   }
 
+  // Nothing but the website was entered: the estimate warns that the profile may be hard to find.
+  const websiteOnly = !leadId && !name.trim() && !locs.some(l => l.city.trim() || l.address.trim() || l.phone.trim() || l.profileUrl.trim())
+
   const payload = (maxCalls?: number): RunEstimateInput => ({
     ...(leadId ? { leadId } : {}), url, businessName: name, businessType: type, locations: locs.filter(l => l.city || l.address || l.phone || l.profileUrl),
     services: services.split(/[\n,]+/).map(s => s.trim()).filter(Boolean), ...(maxCalls ? { maxCalls } : {}),
@@ -114,48 +97,55 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
   return (
     <>
     <form onSubmit={e => { e.preventDefault(); void ask() }} className="bg-white rounded-2xl shadow-card p-5 space-y-4">
+      <p role="note" className="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        For the best report, paste the business's Google Business Profile link. A website alone only works when Google lists that site, and it can miss businesses without a storefront. Add the city for any business that has no shop address.
+      </p>
       <div className="flex flex-col md:flex-row gap-3">
         <label className="flex-1">
-          <span className="block text-xs font-semibold text-slate-500 mb-1.5">Website URL</span>
+          <span className={LABEL}>Website URL</span>
           <input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com" required className={INPUT} />
         </label>
         <label className="md:w-64">
-          <span className="block text-xs font-semibold text-slate-500 mb-1.5">Business type <span className="font-normal text-slate-400">(optional)</span></span>
+          <span className={LABEL}>Business type</span>
           <select value={type} onChange={e => setType(e.target.value)} className={`${INPUT} bg-white`}>
-            <option value="">Detected from the Google profile if left empty</option>
+            <option value="">Not chosen</option>
             {INDUSTRY_GROUPS.map(g => (
               <optgroup key={g.id} label={g.label}>
                 {g.types.map(t => <option key={t} value={t}>{t}</option>)}
               </optgroup>
             ))}
           </select>
+          <span className={HELP}>If left blank, we read it from the Google profile</span>
         </label>
       </div>
       <label className="block">
-        <span className="block text-xs font-semibold text-slate-500 mb-1.5">Business name <span className="font-normal text-slate-400">(as on Google Maps)</span></span>
+        <span className={LABEL}>Business name</span>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="Glow Medspa" className={INPUT} />
+        <span className={HELP}>As shown on Google</span>
       </label>
       <div className="space-y-2">
-        <span className="block text-xs font-semibold text-slate-500">Locations <span className="font-normal text-slate-400">(up to {MAX_LOCATIONS}; an address, phone or Google link lets us match the right profile)</span></span>
+        <span className="block text-sm font-semibold text-slate-700">Locations</span>
+        <p className="text-xs text-slate-500">Paste the Google profile link if you have it. Otherwise add the city, and the street address or phone if you know them.</p>
         {locs.map((l, i) => (
           <LocationFields key={i} loc={l} index={i} count={locs.length} onChange={n => setLocs(locs.map((x, j) => (j === i ? n : x)))} onRemove={() => setLocs(locs.filter((_, j) => j !== i))} />
         ))}
-        {locs.length < MAX_LOCATIONS && <button type="button" onClick={() => setLocs([...locs, emptyLoc()])} className="text-xs font-semibold text-[#0369A1] hover:underline">+ Add a location</button>}
+        {locs.length < MAX_LOCATIONS && <button type="button" onClick={() => setLocs([...locs, emptyLoc()])} className="min-h-[44px] px-1 text-sm font-semibold text-[#0369A1] hover:underline">+ Add a location</button>}
       </div>
       <label className="block">
-        <span className="block text-xs font-semibold text-slate-500 mb-1.5">Services to search <span className="font-normal text-slate-400">(optional, comma separated; otherwise read from Google categories and the site)</span></span>
+        <span className={LABEL}>Services to search</span>
         <input value={services} onChange={e => setServices(e.target.value)} placeholder="laser hair removal, microneedling" className={INPUT} />
+        <span className={HELP}>The 2 to 4 main services. If left blank, we read them from the site and profile.</span>
       </label>
       <div className="flex items-center gap-3">
         <button type="submit" disabled={busy}
           className="rounded-lg bg-[#0369A1] px-5 py-2 text-sm font-semibold text-white hover:bg-[#075985] disabled:opacity-50">
           {busy && !estimate ? 'Working…' : 'Get estimate'}
         </button>
-        <span className="text-xs text-slate-400">Shows the planned calls and credits. Nothing is spent until you confirm.</span>
+        <span className="text-xs text-slate-500">Shows the planned calls and credits. Nothing is spent until you confirm.</span>
         {error && !estimate && <p className="text-sm text-red-600">{error}</p>}
       </div>
     </form>
-    {estimate && <SeoEstimateDialog estimate={estimate} busy={busy} error={error} onRecalculate={n => void ask(n)} onConfirm={() => void confirm()} onClose={() => { setEstimate(null); setError('') }} />}
+    {estimate && <SeoEstimateDialog estimate={estimate} websiteOnly={websiteOnly} busy={busy} error={error} onRecalculate={n => void ask(n)} onConfirm={() => void confirm()} onClose={() => { setEstimate(null); setError('') }} />}
     </>
   )
 }

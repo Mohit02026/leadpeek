@@ -8,6 +8,8 @@ import type { LocationConfig, RunConfig } from '../report/run/config'
 import { planRun } from '../report/run/estimate'
 import type { CallPlan } from '../report/run/estimate'
 import { stableStringify } from '../report/run/runStore'
+import { readCities } from './seoCities'
+import type { CityReading } from './seoCities'
 
 // Turns what the admin typed (and, optionally, a lead) into a RunConfig, and decides the
 // call cap. The cap is chosen on the server: a client may ask for a lower one, never above
@@ -123,9 +125,21 @@ export interface EstimateView {
   maxCalls: number
   serverMaxCalls: number
   plan: CallPlan
+  // Additive: what each location's city text is read as. Informational only, never part of the plan hash.
+  cityReadings: CityReading[]
 }
 
 export const ESTIMATE_TTL_MIN = 30
+
+// What was typed for each location, in config order; a lead's own city is read as "City, Region".
+function typedCities(req: EstimateRequest, locs: LocationConfig[]): string[] {
+  if (req.locations?.length) return req.locations.map(l => l.city ?? '')
+  if (req.city) return [req.city]
+  return locs.map(l => [l.city, l.region].filter(Boolean).join(', '))
+}
+
+// The same reading the run makes (resolvePlace on the split city and region), so the popup never promises a market the run will not use.
+export const cityReadingsOf = (req: EstimateRequest, config: RunConfig): CityReading[] => readCities(typedCities(req, config.locations), config.locations)
 
 export const hashOf = (config: RunConfig, businessType: string, maxCalls: number, plan: CallPlan): string =>
   createHash('sha256').update(stableStringify({ config, businessType, maxCalls, plan })).digest('hex')
@@ -140,5 +154,5 @@ export async function createEstimate(user: string, req: EstimateRequest): Promis
     `INSERT INTO seo_run_estimates (created_by, lead_id, business_type, config, max_calls, plan, plan_hash)
      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, now() + make_interval(mins => $8) AS expires`,
     [user, leadId, businessType, JSON.stringify(config), maxCalls, JSON.stringify(plan), planHash, ESTIMATE_TTL_MIN])
-  return { estimateId: rows[0].id, planHash, expiresAt: rows[0].expires.toISOString(), config, businessType, maxCalls, serverMaxCalls: serverMaxCalls(), plan }
+  return { estimateId: rows[0].id, planHash, expiresAt: rows[0].expires.toISOString(), config, businessType, maxCalls, serverMaxCalls: serverMaxCalls(), plan, cityReadings: cityReadingsOf(req, config) }
 }

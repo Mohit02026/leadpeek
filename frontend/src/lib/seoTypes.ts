@@ -123,6 +123,17 @@ export interface RunCallPlan {
   warnings: string[]
 }
 
+// What the server will read a typed city as. 'ambiguous' lists the states that share the name; 'none' means no city was typed.
+export interface CityReading {
+  typed: string
+  status: 'exact' | 'fuzzy' | 'ambiguous' | 'unknown' | 'none'
+  place?: string
+  states?: string[]
+  note?: string
+}
+
+export interface CitySuggestion { name: string; state: string; stateName: string; label: string }
+
 export interface RunEstimate {
   estimateId: string
   planHash: string
@@ -132,6 +143,8 @@ export interface RunEstimate {
   serverMaxCalls: number
   config: { company: { name: string; url: string }; locations: Array<{ city?: string; address?: string; phone?: string }> }
   plan: RunCallPlan
+  // Absent on an estimate made by an older server.
+  cityReadings?: CityReading[]
 }
 
 export type RunStageState = 'pending' | 'running' | 'done' | 'unavailable' | 'skipped' | 'waiting'

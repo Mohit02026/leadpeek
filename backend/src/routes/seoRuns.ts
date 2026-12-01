@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { parseRunData } from '../lib/seoFactsRun'
 import { STAGES } from '../report/run/types'
 import { startRun } from '../services/seoReportRun'
+import { citySuggestions } from '../services/seoCities'
 import { EstimateRequest, RequestError, createEstimate } from '../services/seoRunConfig'
 import { NO_PDF_NOTE, htmlReport } from '../services/seoRunRender'
 import { readDataRow, readStatus } from '../services/seoRunStore'
@@ -32,6 +33,15 @@ function fail(res: Response, e: unknown, fallback: string): void {
   if (e instanceof RequestError) { res.status(e.status).json({ error: e.message }); return }
   res.status(500).json({ error: fallback })
 }
+
+// Typing makes many requests, so this limit is far above the estimate's; the list is a local lookup with no paid call. Declared here,
+// before the /:id routes in seo.ts, so "cities" is never read as a report id.
+seoRunRouter.get('/cities', limit(240), (req, res) => {
+  try {
+    const result = citySuggestions(req.query)
+    res.status(result.status).json(result.body)
+  } catch { res.status(500).json({ error: 'Could not look up cities' }) }
+})
 
 seoRunRouter.post('/estimate', limit(30), async (req: AuthRequest, res) => {
   const parsed = EstimateRequest.safeParse(req.body)
