@@ -100,7 +100,10 @@ function commonStems(searches: ReadonlyArray<readonly string[]>, skip: ReadonlyS
 }
 
 export function buildVocab(input: VocabInput = {}): NameVocab {
-  const kept = firstWords(input.clientNames ?? [])
+  // The client's first word is its brand ("Glow") unless its own categories or services name it ("Laser" for a laser hair removal
+  // business): then it says what the business does, and every other "laser" name would read as a lookalike.
+  const stated = new Set(listWords([input.categories ?? [], input.services ?? []]).map(stemWord))
+  const kept = new Set([...firstWords(input.clientNames ?? [])].filter(w => !stated.has(w)))
   const declared = new Set([...UNIVERSAL_WORDS, ...listWords([input.categories ?? [], input.services ?? []]).map(stemWord)].filter(w => !kept.has(w)))
   const common = commonStems(input.searches ?? [], kept)
   const memo = new Map<string, boolean>()
