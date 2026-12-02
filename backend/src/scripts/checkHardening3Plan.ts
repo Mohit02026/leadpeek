@@ -2,7 +2,7 @@ import type { ToolSession } from '../report/collect/context'
 import type { Getter } from '../report/collect/website/http'
 import { collectTreatments, normalizeService } from '../report/collect/treatments'
 import { collectVolumes } from '../report/collect/volumes'
-import { deriveServices, serviceNamesFromUrls } from '../report/run/services'
+import { combineServices, deriveServices, serviceNamesFromUrls } from '../report/run/services'
 import { parseRunConfig } from '../report/run/config'
 import { planTreatments } from '../report/run/setup'
 import type { Located } from '../report/run/setup'
@@ -105,8 +105,23 @@ async function knownVolumes(): Promise<void> {
   check(kept.status === 'ok', 'a failing tool does not matter when every number is in hand')
 }
 
+// A production site (thelaserloungechandler.com) uses page files; "services.html" became the search "services html chandler".
+function pageFiles(): void {
+  out('\nPage files: an extension is never part of a service name')
+  const urls = ['https://a.test/index.html', 'https://a.test/services.html', 'https://a.test/contact.html', 'https://a.test/tribella.html',
+    'https://a.test/neck-tightening.html', 'https://a.test/arm-tightening.htm', 'https://a.test/laser-hair-removal.php', 'https://a.test/about-us.html']
+  const names = serviceNamesFromUrls(urls, ['Chandler'])
+  check(!names.some(n => /html|htm|php/.test(n)), 'no name carries an extension', names.join(', '))
+  check(['neck tightening', 'arm tightening', 'laser hair removal', 'tribella'].every(n => names.includes(n)), 'the real pages are found by their names', names.join(', '))
+  const shown = combineServices(names, [], [])
+  check(!shown.some(n => /^(services|contact|index|about us)$/.test(n)) && !names.some(n => /^(contact|index|about us)$/.test(n)), 'services, contact, index and about pages are navigation', shown.join(', '))
+  const kept = combineServices(['services html', 'contact html', 'neck tightening'], [], [])
+  check(kept.join('|') === 'neck tightening', 'a stray "html" term is dropped even if it reaches the filter', kept.join(', '))
+}
+
 async function main(): Promise<number> {
   badEscapes()
+  pageFiles()
   await derived()
   await emptyServices()
   await longPhrases()

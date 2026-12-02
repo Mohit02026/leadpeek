@@ -3,7 +3,7 @@ import type { Suggestion } from '../lib/usPlaces'
 import { stateName } from '../lib/usStates'
 import { judgeTypedCity } from '../report/collect/typedCity'
 import { citySuggestions, type CityReading } from '../services/seoCities'
-import { EstimateRequest, buildConfig, cityReadingsOf } from '../services/seoRunConfig'
+import { EstimateRequest, RequestError, buildConfig, cityReadingsOf, createEstimate, unreadableProfileLinks } from '../services/seoRunConfig'
 
 // Usage: npx tsx src/scripts/checkHardening11Cities.ts   (run from backend/)
 // Offline. The city suggestions behind the report form: the matcher (suggestPlaces), the GET /api/seo/cities handler logic and the
@@ -225,7 +225,28 @@ function handler(): void {
   }
 }
 
+// A pasted link that names no profile stops the estimate before any lookup, with a code the form acts on.
+async function badLinks(): Promise<void> {
+  out('\nBad Google link: the estimate stops and says which location')
+  const GOOD = 'https://www.google.com/maps/place/Bee+Busters/@35.9,-83.9,17z/data=!3m1!4b1!4m6!3m5!1s0x1a100fa8624d481:0xbc2e8032b12426c7'
+  const base = { url: 'https://example.com', businessName: 'X' }
+  const bad = ['https://www.google.com/search?q=bee+removal+knoxville', 'https://maps.app.goo.gl/AbCdEf123', 'not a link at all', 'ftp://x.test/maps/place/A/']
+  for (const link of bad) {
+    const parsed = EstimateRequest.safeParse({ ...base, locations: [{ city: 'Knoxville', profileUrl: link }] })
+    check(parsed.success, 'the request itself is accepted', link)
+    if (!parsed.success) continue
+    const err = await createEstimate('t', parsed.data).then(() => null, (e: unknown) => e)
+    check(err instanceof RequestError && err.extra?.code === 'bad-profile-link' && err.extra.locations[0] === 0, 'refused as a bad link', link)
+  }
+  const two = EstimateRequest.parse({ ...base, locations: [{ profileUrl: GOOD }, { profileUrl: bad[0] }] })
+  const err = await createEstimate('t', two).then(() => null, (e: unknown) => e)
+  check(err instanceof RequestError && err.extra?.locations.join() === '1' && /location 2/.test(err.message), 'with two locations only the bad one is named', err instanceof Error ? err.message : 'no error')
+  check(!/google\.com\/search|AbCdEf/.test(err instanceof Error ? err.message : ''), 'the message does not echo the link')
+  check(unreadableProfileLinks([{ profileUrl: GOOD }, { profileUrl: 'https://www.google.com/maps?cid=1234567890123' }, {}]).length === 0, 'a place link, a cid link and no link are all readable')
+}
+
 async function main(): Promise<number> {
+  await badLinks()
   timing()
   basics()
   typos()

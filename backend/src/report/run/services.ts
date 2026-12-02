@@ -34,8 +34,12 @@ const stem = (w: string): string => (w.length >= 5 ? w.slice(0, 5) : w)
 
 const stripPlaces = (parts: string[], places: Set<string>): string[] => parts.filter(w => !places.has(w) && !FLUFF.has(w))
 
+// A site with page files (/services.html, /contact.php) names a page "services" or "contact" like any other; the extension is not a word.
+// "index" and "default" are the folder's own page, not a page name.
+const dropFileExtension = (seg: string): string => seg.replace(/\.(?:s?html?|php\d?|aspx?|jsp|cfm)$/i, '').replace(/^(?:index|default)$/i, '')
+
 const pathSegments = (u: string): string[] => {
-  try { return new URL(u).pathname.split('/').filter(Boolean).map(decode) } catch { return [] }
+  try { return new URL(u).pathname.split('/').filter(Boolean).map(decode).map(dropFileExtension).filter(Boolean) } catch { return [] }
 }
 
 // Tier 0 = a page inside a service folder. Tier 1 = a short top-level slug that names a service (a service word,

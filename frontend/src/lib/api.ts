@@ -1,3 +1,8 @@
+// An error reply: the message, plus a code and the locations it is about when the form can act on it (a bad Google link).
+export class ApiError extends Error {
+  constructor(message: string, readonly code?: string, readonly locations?: number[]) { super(message) }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem('lp_token')
   const res = await fetch(`/api${path}`, {
@@ -15,8 +20,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error('Unauthorized')
   }
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Request failed' })) as { error: string }
-    throw new Error(err.error)
+    const err = await res.json().catch(() => ({ error: 'Request failed' })) as { error: string; code?: string; locations?: number[] }
+    throw new ApiError(err.error, err.code, err.locations)
   }
   return res.json() as Promise<T>
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { INDUSTRY_GROUPS } from '../data/templates'
 import LocationFields, { HELP, INPUT, LABEL, emptyLoc } from './SeoLocationFields'
 import type { Loc } from './SeoLocationFields'
@@ -48,6 +48,8 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [health, setHealth] = useState<HealthResult | null>(null)
+  // Set when the server stopped the estimate because a pasted Google link names no profile.
+  const [badLink, setBadLink] = useState<{ message: string; locations: number[] } | null>(null)
   const { leadId, forgetLead } = useLeadPrefill({ url: setUrl, name: setName, type: setType, locs: setLocs })
 
   // After a run starts the form is empty again: the next site must not inherit this one's city, type or name.
@@ -61,20 +63,30 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
   }
 
   // Nothing but the website was entered: the estimate warns that the profile may be hard to find.
+  // "Try without the link": the bad links are cleared and the estimate is asked again, with the website-only warning where it applies.
+  function tryWithoutLink() {
+    if (!badLink) return
+    const cleared = locs.map((l, i) => (badLink.locations.includes(i) ? { ...l, profileUrl: '' } : l))
+    setLocs(cleared)
+    void ask(undefined, cleared)
+  }
+
   const websiteOnly = !leadId && !name.trim() && !locs.some(l => l.city.trim() || l.address.trim() || l.phone.trim() || l.profileUrl.trim())
 
-  const payload = (maxCalls?: number): RunEstimateInput => ({
-    ...(leadId ? { leadId } : {}), url, businessName: name, businessType: type, locations: locs.filter(l => l.city || l.address || l.phone || l.profileUrl),
+  const payload = (maxCalls?: number, from: Loc[] = locs): RunEstimateInput => ({
+    ...(leadId ? { leadId } : {}), url, businessName: name, businessType: type, locations: from.filter(l => l.city || l.address || l.phone || l.profileUrl),
     services: services.split(/[\n,]+/).map(s => s.trim()).filter(Boolean), ...(maxCalls ? { maxCalls } : {}),
   })
 
-  async function ask(maxCalls?: number) {
+  async function ask(maxCalls?: number, from: Loc[] = locs) {
     setBusy(true)
     setError('')
+    setBadLink(null)
     try {
-      setEstimate(await api.post<RunEstimate>('/seo/estimate', payload(maxCalls)))
+      setEstimate(await api.post<RunEstimate>('/seo/estimate', payload(maxCalls, from)))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not build the estimate')
+      if (err instanceof ApiError && err.code === 'bad-profile-link') setBadLink({ message: err.message, locations: err.locations ?? [] })
+      else setError(err instanceof Error ? err.message : 'Could not build the estimate')
     } finally {
       setBusy(false)
     }
@@ -146,6 +158,16 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
         <span className="text-xs text-slate-500">Shows the planned calls and credits. Nothing is spent until you confirm.</span>
         {error && !estimate && <p className="text-sm text-red-600">{error}</p>}
       </div>
+      {badLink && (
+        <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <p className="font-semibold">Bad Google link. The report was not started.</p>
+          <p>{badLink.message}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={tryWithoutLink} disabled={busy} className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-50">Try without the link</button>
+            <span className="text-xs">Without the link we look the business up from its website, name and city. This may not find the profile every time, so the report can come back with fewer results.</span>
+          </div>
+        </div>
+      )}
       <SeoServiceCheck health={health} onResult={setHealth} />
     </form>
     {estimate && <SeoEstimateDialog estimate={estimate} websiteOnly={websiteOnly} blocked={blockingProblem(health)} busy={busy} error={error} onRecalculate={n => void ask(n)} onConfirm={() => void confirm()} onClose={() => { setEstimate(null); setError('') }} />}

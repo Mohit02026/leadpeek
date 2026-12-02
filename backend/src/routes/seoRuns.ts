@@ -31,7 +31,7 @@ const idOf = (raw: unknown): string | null => {
 }
 
 function fail(res: Response, e: unknown, fallback: string): void {
-  if (e instanceof RequestError) { res.status(e.status).json({ error: e.message }); return }
+  if (e instanceof RequestError) { res.status(e.status).json({ error: e.message, ...(e.extra ?? {}) }); return }
   res.status(500).json({ error: fallback })
 }
 

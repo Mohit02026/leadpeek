@@ -3,7 +3,7 @@
 // ("service establishment", "fishy business") and bare generic words ("cat", "home"). Terms the user typed never pass through here.
 
 // Never part of a service name, wherever they sit in the term.
-const FURNITURE = new Set(['about', 'story', 'meet', 'blog', 'faq', 'faqs', 'gallery', 'reviews', 'review', 'testimonials', 'testimonial', 'careers', 'career', 'privacy', 'policy', 'policies'])
+const FURNITURE = new Set(['html', 'htm', 'php', 'aspx', 'about', 'story', 'meet', 'blog', 'faq', 'faqs', 'gallery', 'reviews', 'review', 'testimonials', 'testimonial', 'careers', 'career', 'privacy', 'policy', 'policies'])
 // Real service names contain these ("home inspection", "contact lenses"), so they drop a term only when nothing else is left in it.
 const WEAK_FURNITURE = new Set(['home', 'contact', 'team', 'services', 'service', 'terms', 'menu', 'our', 'us', 'the', 'and', 'with', 'for'])
 const FILLER = new Set(['service establishment', 'business', 'company', 'local business', 'organization', 'organisation', 'establishment', 'service', 'services', 'office'])

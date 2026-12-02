@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Getter } from '../collect/website/http'
 import type { CollectContext, ResolvedLocation, Treatment } from '../collect/context'
-import { resolveLocations } from '../collect/locations'
+import { cidFromLink, nameFromLink, resolveLocations } from '../collect/locations'
 import type { LocationInput, Resolution } from '../collect/locations'
 import { collectTreatments, MAX_DERIVED_TREATMENTS } from '../collect/treatments'
 import type { TreatmentPlan } from '../collect/treatments'
@@ -91,7 +91,28 @@ function caveatFor(name: boolean, city: boolean): string | null {
 }
 
 // Runs once per run, before locate. A name that is only the domain is replaced by the homepage's name; a domain name is never searched on its own.
-export async function identifyCompany(config: RunConfig, opts: IdentityOptions = {}): Promise<Identified> {
+export async function identifyCompany(entered: RunConfig, opts: IdentityOptions = {}): Promise<Identified> {
+  const { config, note } = withoutUnreadableLinks(entered)
+  const result = await identifyReadable(config, opts)
+  return note ? { ...result, caveat: [note, result.caveat].filter(Boolean).join(' ') } : result
+}
+
+// A pasted link that names no profile (a Google search page, a short link) can never find one; kept, it hides the location from the
+// website lookup and the run ends with "no profile found". It is dropped and said so; a location left with nothing else is dropped too.
+const LINK_IGNORED = 'The Google link entered is not a Google Business Profile link, so it was ignored.'
+
+function withoutUnreadableLinks(config: RunConfig): { config: RunConfig; note: string | null } {
+  let dropped = false
+  const locations = config.locations.flatMap((l): LocationConfig[] => {
+    if (!l.profileUrl || cidFromLink(l.profileUrl) || nameFromLink(l.profileUrl)) return [l]
+    dropped = true
+    const { profileUrl: _link, ...rest } = l
+    return Object.values(rest).some(v => v !== undefined && v !== '') ? [rest] : []
+  })
+  return dropped ? { config: { ...config, locations }, note: LINK_IGNORED } : { config, note: null }
+}
+
+async function identifyReadable(config: RunConfig, opts: IdentityOptions): Promise<Identified> {
   const nameGiven = !looksLikeDomain(config.company.name, config.company.url)
   const hasLocations = config.locations.length > 0
   if (nameGiven && hasLocations) return { config, caveat: null, failure: null }

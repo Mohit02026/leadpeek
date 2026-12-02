@@ -5,6 +5,7 @@ import { NOT_A_SITE_MESSAGE, normalizeUrl, notBusinessSite } from '../lib/public
 import { placeOf, stateName } from '../lib/usStates'
 import { parseRunConfig } from '../report/run/config'
 import type { LocationConfig, RunConfig } from '../report/run/config'
+import { cidFromLink, nameFromLink } from '../report/collect/locations'
 import { planRun } from '../report/run/estimate'
 import type { CallPlan } from '../report/run/estimate'
 import { stableStringify } from '../report/run/runStore'
@@ -20,7 +21,22 @@ const DEFAULT_SERVER_MAX = 90
 const MIN_CAP = 30
 
 export class RequestError extends Error {
-  constructor(message: string, readonly status: 400 | 404 | 409 | 410 = 400) { super(message) }
+  // extra: machine-readable fields the form acts on (a code, and which locations it is about); never secrets.
+  constructor(message: string, readonly status: 400 | 404 | 409 | 410 = 400, readonly extra: { code: string; locations: number[] } | null = null) { super(message) }
+}
+
+// A pasted link that names no Google profile (a search page, a short link, plain text) can never find one. The estimate stops on it
+// and says so; the form offers to try without it, which sends the location with no link.
+export function unreadableProfileLinks(locations: ReadonlyArray<{ profileUrl?: string }> | undefined): number[] {
+  const readable = (link: string): boolean => /^https?:\/\//i.test(link) && z.string().url().safeParse(link).success && !!(cidFromLink(link) || nameFromLink(link))
+  return (locations ?? []).flatMap((l, i) => (l.profileUrl && !readable(l.profileUrl) ? [i] : []))
+}
+
+function refuseUnreadableLinks(locations: EstimateRequest['locations']): void {
+  const bad = unreadableProfileLinks(locations)
+  if (!bad.length) return
+  const where = (locations?.length ?? 0) > 1 ? ` for ${bad.map(i => `location ${i + 1}`).join(' and ')}` : ''
+  throw new RequestError(`The Google link entered${where} is not a Google Business Profile link, so the profile cannot be found from it. Paste the long link from the address bar of the business's Google Maps page, or try without it.`, 400, { code: 'bad-profile-link', locations: bad })
 }
 
 export function serverMaxCalls(): number {
@@ -38,7 +54,8 @@ const LocationInput = z.object({
   phone: opt(z.string().trim().min(7).max(30)),
   city: opt(z.string().trim().max(80)),
   region: opt(z.string().trim().min(2).max(40)),
-  profileUrl: opt(z.string().trim().url().max(500)),
+  // Not checked as a URL here: text that is not a link is an unreadable link, and the estimate says so instead of a generic error.
+  profileUrl: opt(z.string().trim().max(500)),
 }).strict()
 
 export const EstimateRequest = z.object({
@@ -146,6 +163,7 @@ export const hashOf = (config: RunConfig, businessType: string, maxCalls: number
 
 // A dry run: no OpenSEO call. The estimate is stored so a start can only name one the server made.
 export async function createEstimate(user: string, req: EstimateRequest): Promise<EstimateView> {
+  refuseUnreadableLinks(req.locations)
   const { config, businessType, leadId } = await buildConfig(req)
   const maxCalls = resolveCap(req, planRun(config, null))
   const plan = planRun(config, maxCalls)

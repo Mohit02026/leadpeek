@@ -165,8 +165,25 @@ async function rejects(): Promise<void> {
   check(byCity.business?.cid === '6', 'the city picks its own branch')
 }
 
+// Production: a Google search page was pasted as the profile link; the run kept it, skipped the website lookup and ended with "no profile found".
+async function unreadableLink(): Promise<void> {
+  out('\nG. a link that names no profile is ignored, so the website lookup still runs')
+  const search = 'https://www.google.com/search?q=bbhoneybeeremoval+in+knoxville&oq=x&sourceid=chrome'
+  const given = parseRunConfig({ company: { name: 'bbhoneybeeremoval', url: URL }, locations: [{ profileUrl: search }] })
+  const id = await identifyCompany(given, { get: serving(page("Bee Buster's | Expert Honey Bee Removal")), ...direct })
+  check(!id.config.locations.some(l => l.profileUrl) && !!id.hints, 'the search link is dropped and the home-page hints are handed on', JSON.stringify(id.config.locations))
+  check(!!id.caveat && /not a Google Business Profile link/.test(id.caveat), 'the report says the link was ignored', id.caveat ?? 'null')
+  const typed = parseRunConfig({ company: { name: 'Bee Busters', url: URL }, locations: [{ city: 'Knoxville', profileUrl: search }] })
+  const kept = await identifyCompany(typed, { get: serving(page('Bee Buster')), ...direct })
+  check(kept.config.locations.length === 1 && kept.config.locations[0].city === 'Knoxville' && !kept.config.locations[0].profileUrl, 'a typed city on the same location is kept')
+  const good = 'https://www.google.com/maps/place/Bee+Busters/@35.9,-83.9,17z/data=!3m1!4b1!4m6!3m5!1s0x1a100fa8624d481:0xbc2e8032b12426c7'
+  const real = await identifyCompany(parseRunConfig({ company: { name: 'Bee Busters', url: URL }, locations: [{ profileUrl: good }] }), { get: serving(page('Bee Buster')), ...direct })
+  check(real.config.locations[0]?.profileUrl === good && real.caveat === null, 'a real profile link is untouched and gets no note', real.caveat ?? 'null')
+}
+
 async function main(): Promise<number> {
   await homeHints()
+  await unreadableLink()
   await foundByName()
   await wholeFlow()
   await foundByPhone()
