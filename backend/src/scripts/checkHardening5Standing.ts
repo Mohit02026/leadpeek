@@ -7,7 +7,7 @@ import type { SerpItem } from '../report/collect/rankings'
 import { deriveAll, ledgerRows } from '../report/derive'
 import { fallbackNarrative } from '../report/narrative/fallback'
 import { validateNarrative } from '../report/narrative/validate'
-import { renderReport } from '../report/render'
+import { pageOf, renderReport } from '../report/render'
 import { ReportData, Standing, isOk } from '../report/types'
 import { assemble, clone, pickMeasured } from './checkDeriveCases'
 
@@ -144,16 +144,16 @@ function narrative(): void {
 function rendering(): void {
   out('\nrender: pages 2 and 3')
   const all = world([0, 1, 2, 3])
-  const pages = renderReport(all).pages
-  const p3 = pages[2]
+  const rendered = renderReport(all)
+  const p3 = pageOf(rendered, 3)
   check((p3.match(/No map pack/g) ?? []).length === 4 && !/Not in top 3/.test(p3), 'page 3 prints "No map pack" for the four searches and no "Not in top 3"', String((p3.match(/No map pack/g) ?? []).length))
   const houston = (p3.split('Searched across each city')[1] ?? '').split('med spa colleyville')[0]
   check(houston.includes('laser nail fungus removal houston') && !/You lead the map|on the map/.test(houston), 'page 3 names no map winner and no map leader on the no-pack rows', houston.match(/class="cc4 wins">[^<]*/g)?.join(' | ') ?? '')
-  const p2 = pages[1]
+  const p2 = pageOf(rendered, 2)
   check(/class="num mute">—<\/div><div class="t3">Houston map packs/.test(p2), 'page 2 shows a dash, not "0 of 4", on the Houston map pack card', (p2.match(/<div class="num[^>]*>[^<]*<\/div><div class="t3">Houston map packs/g) ?? []).join())
-  const mixed = renderReport(world([0])).pages
-  check((mixed[2].match(/No map pack/g) ?? []).length === 1 && (mixed[2].match(/Not in top 3/g) ?? []).length === 3, 'a mixed city prints one "No map pack" and three "Not in top 3"')
-  check(/class="num bad">0 of 4<\/div><div class="t3">Houston map packs/.test(mixed[1]), 'page 2 keeps "0 of 4" on the Houston card for the mixed city, the same count as the callout')
+  const mixed = renderReport(world([0]))
+  check((pageOf(mixed, 3).match(/No map pack/g) ?? []).length === 1 && (pageOf(mixed, 3).match(/Not in top 3/g) ?? []).length === 3, 'a mixed city prints one "No map pack" and three "Not in top 3"')
+  check(/class="num bad">0 of 4<\/div><div class="t3">Houston map packs/.test(pageOf(mixed, 2)), 'page 2 keeps "0 of 4" on the Houston card for the mixed city, the same count as the callout')
 }
 
 async function main(): Promise<number> {

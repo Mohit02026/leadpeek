@@ -195,7 +195,7 @@ export default function SeoReports() {
     <div className="px-8 py-7 min-h-full space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">SEO Reports</h1>
-        <p className="text-sm text-slate-400 mt-0.5">Audit a business and get a 13-page PDF report</p>
+        <p className="text-sm text-slate-400 mt-0.5">Audit a business and get a PDF report</p>
       </div>
 
       <SeoRunForm onStarted={started} />
@@ -215,7 +215,7 @@ export default function SeoReports() {
             <tbody>
               {rows.map(r => (
                 <tr key={r.id} className="border-b border-slate-50 last:border-0">
-                  <td className="px-5 py-3 font-medium text-slate-800">{r.domain} <span className="text-slate-400">v{r.version}</span>{r.report_version === 2 && <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0369A1]">13 pages</span>}</td>
+                  <td className="px-5 py-3 font-medium text-slate-800">{r.domain} <span className="text-slate-400">v{r.version}</span>{r.report_version === 2 && <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0369A1]">Report</span>}</td>
                   <td className="px-5 py-3 text-slate-500">{r.business_type || '—'}</td>
                   <td className="px-5 py-3"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>{r.status === 'running' && <span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />}{r.status}</span></td>
                   <td className="px-5 py-3 text-slate-400">{fmt(r.created_at)}</td>

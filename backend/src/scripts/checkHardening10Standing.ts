@@ -8,7 +8,7 @@ import { deriveAll, ledgerRows } from '../report/derive'
 import { fallbackNarrative } from '../report/narrative/fallback'
 import { narrativeUser } from '../report/narrative/prompt'
 import { validateNarrative } from '../report/narrative/validate'
-import { renderReport } from '../report/render'
+import { pageOf, renderReport } from '../report/render'
 import { parseRunConfig } from '../report/run/config'
 import { standing } from '../report/run/collect'
 import type { Env } from '../report/run/collect'
@@ -155,11 +155,12 @@ function narrative(d: ReportData): void {
 
 function pages(d: ReportData): void {
   out('\n(c) pages 2 and 3')
-  const p = renderReport(d).pages
+  const rendered = renderReport(d)
+  const p = rendered.pages
   check(p.length === 13, 'thirteen pages', String(p.length))
-  check(p[2].includes(LINE) && !/class="cc4 wins"/.test(p[2]) && !/Map pack<\/div>/.test(p[2]), 'page 3 prints the sentence in place of the city rows and header', (p[2].match(/City searches were not run[^<]*/) ?? [''])[0])
-  check(/class="nm">/.test(p[2]) && p[2].includes('From each front door'), 'page 3 still shows the door rows')
-  check(!/City: Google desktop/.test(p[2]), 'the page 3 source line does not describe city columns')
+  check(pageOf(rendered, 3).includes(LINE) && !/class="cc4 wins"/.test(pageOf(rendered, 3)) && !/Map pack<\/div>/.test(pageOf(rendered, 3)), 'page 3 prints the sentence in place of the city rows and header', (pageOf(rendered, 3).match(/City searches were not run[^<]*/) ?? [''])[0])
+  check(/class="nm">/.test(pageOf(rendered, 3)) && pageOf(rendered, 3).includes('From each front door'), 'page 3 still shows the door rows')
+  check(!/City: Google desktop/.test(pageOf(rendered, 3)), 'the page 3 source line does not describe city columns')
   check(p[1].includes(LINE) && /class="num mute">—<\/div><div class="t3">[^<]*map packs/.test(p[1]), 'page 2 shows a dash and the sentence on the city card', (p[1].match(/City searches were not run[^<]*/) ?? [''])[0])
 }
 
@@ -185,7 +186,7 @@ async function main(): Promise<number> {
   narrative(d)
   pages(d)
   const whole = world(base, null)
-  check(crossChecks(whole).length === 0 && !/not run/.test(renderReport(whole).pages[2]) && /class="cc4 wins"/.test(renderReport(whole).pages[2]), '(d) the golden with both halves renders its city rows and no "not run" line')
+  check(crossChecks(whole).length === 0 && !/not run/.test(pageOf(renderReport(whole), 3)) && /class="cc4 wins"/.test(pageOf(renderReport(whole), 3)), '(d) the golden with both halves renders its city rows and no "not run" line')
   check(textOf(whole, 'city-map-pack-missing') + whole.measurements.filter(m => m.key.startsWith('city-')).length > 0, '(d) and still derives its city finding and rows')
   await realRender(d)
   out(failures ? `\nFAIL ${failures} check(s)` : '\nPASS')

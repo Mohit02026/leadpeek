@@ -11,9 +11,12 @@ export interface Ctx {
   dateLong: string
   // The tool name the source lines print, "OpenSEO" for the standard run.
   via: string
+  // The printed page number of a page. Pages keep one fixed identity (the keys of PAGE_SECTION, the caveats and the sources); where
+  // they sit in the report depends on the report, so footers print this and nothing else does.
+  pos: (page: number) => number
 }
 
-export function makeCtx(d: ReportData): Ctx {
+export function makeCtx(d: ReportData, pos: (page: number) => number = n => n): Ctx {
   const tools = d.meta.tools
   return {
     d,
@@ -21,6 +24,7 @@ export function makeCtx(d: ReportData): Ctx {
     date: shortDate(d.meta.runDate),
     dateLong: longDate(d.meta.runDate),
     via: tools.find(t => /openseo/i.test(t)) ?? tools[0] ?? 'our tools',
+    pos,
   }
 }
 

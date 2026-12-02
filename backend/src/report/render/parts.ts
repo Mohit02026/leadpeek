@@ -28,7 +28,7 @@ export function footer(c: Ctx, n: number, source: string): Safe {
 }
 
 export function pageShell(c: Ctx, n: number, theme: Theme, body: Safe, source: string): Safe {
-  return html`<section class="page ${theme}" data-page="${n}"><div class="content">${body}</div>${footer(c, n, source)}</section>`
+  return html`<section class="page ${theme}" data-page="${n}"><div class="content">${body}</div>${footer(c, c.pos(n), source)}</section>`
 }
 
 export type Tone = 'good' | 'mid' | 'bad'

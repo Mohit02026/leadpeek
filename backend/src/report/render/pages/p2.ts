@@ -90,7 +90,7 @@ export function unavailableNames(c: Ctx): string[] {
 }
 
 // The site audit as its own section: its problems grouped by area, the two worst areas with their biggest problems named (more areas
-// and the fix are on page 9). Shown only when the audit has a problem list with a warning or worse; notices alone do not earn the room.
+// and the fix are on the audit page). Shown only when the audit has a problem list with a warning or worse; notices alone do not earn the room.
 function auditGroups(c: Ctx): { a: NonNullable<ReturnType<typeof auditOf>>; groups: AuditGroup[] } | null {
   const a = auditOf(c)
   const types = a?.types ?? []

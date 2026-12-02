@@ -57,21 +57,8 @@ function siteLine(w: Ok<ReportData['website']>): string {
   return stop ? `We read ${fmtInt(w.sitemap.pagesFetched)} of ${fmtInt(w.sitemap.urlsInSitemap)} pages in your sitemap: ${endSentence(stop.reason)}` : ''
 }
 
-// The OpenSEO audit's own on-page problems, worst first with how many of the audited pages each one touches. Without the audit's
-// issue list (an older report, or an audit that could not be read) there is no band and nothing is claimed.
-function auditTypes(w: Ok<ReportData['website']>): NonNullable<NonNullable<Ok<ReportData['website']>['sitemap']['audit']>['types']> {
-  return w.sitemap.audit?.types ?? []
-}
-
-function auditBand(w: Ok<ReportData['website']>): Safe {
-  const a = w.sitemap.audit
-  const types = auditTypes(w)
-  if (!a || !types.length) return html``
-  const groups = groupAudit(types)
-  const biggest = types[0]
-  const fix = biggest.fix ? html`<p class="howfix"><b>The biggest one is ${biggest.title} (${fmtInt(biggest.pages)} of ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')}). How to fix it:</b> ${endSentence(biggest.fix)}</p>` : html``
-  return html`<div class="audit"><span class="label">What the site audit found · ${kindsLine(groups, a.pages, 3)}</span>${auditRows(groups, 3, 3)}${fix}</div>`
-}
+// The audit's problem kinds, for the headline only: the problems themselves are on the audit page. None without an audit list.
+const auditTypes = (w: Ok<ReportData['website']>): NonNullable<NonNullable<Ok<ReportData['website']>['sitemap']['audit']>['types']> => w.sitemap.audit?.types ?? []
 
 export function page9(c: Ctx): Safe {
   const w = c.d.website
@@ -89,6 +76,6 @@ export function page9(c: Ctx): Safe {
   const ran = `ran ${keys.length - open} of ${keys.length === 6 ? 'six' : 'five'} checks. None found a problem.`
   const none = w.sitemap.stoppedEarly ? `${siteLine(w)} We ${ran}` : `We fetched ${fmtInt(w.sitemap.pagesFetched)} pages from your sitemap and ${ran}`
   const intro = found > 0 ? `${c.d.narrative.website.intro} ${siteLine(w)}` : none
-  const body = html`${eb}${headline(head)}${lead(intro.trim())}<div class="dg">${cells(c, w)}</div>${auditBand(w)}`
+  const body = html`${eb}${headline(head)}${lead(intro.trim())}<div class="dg">${cells(c, w)}</div>`
   return pageShell(c, 9, 'pale', body, src)
 }

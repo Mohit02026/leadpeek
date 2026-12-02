@@ -6,7 +6,7 @@ import type { ReportData } from '../types'
 import type { ReportBody } from '../narrative/corpus'
 import type { NarrativeTrailEntry } from '../narrative/stage'
 import type { NarrativeIssue } from '../narrative/validate'
-import { renderReport } from '../render'
+import { expectedPageCount, renderReport } from '../render'
 import { pagePngs } from '../render/inspect'
 import { pdfPageCount, toPdf } from '../render/pdf'
 
@@ -60,7 +60,7 @@ export function writeLayoutRecord(runDir: string, swapped: number[], remaining: 
   } catch { /* diagnostic only */ }
 }
 
-// `pageProblems`: the page count is wrong (a report that is not 13 pages is not a report). `problems`: those and the overflow findings.
+// `pageProblems`: the page count is wrong (a report that does not have the pages its data calls for is not a report). `problems`: those and the overflow findings.
 export interface Rendered { html: string; pdf: Buffer; pdfPages: number; problems: string[]; pageProblems: string[] }
 
 export async function renderFiles(data: ReportData, runDir: string): Promise<Rendered> {
@@ -72,8 +72,8 @@ export async function renderFiles(data: ReportData, runDir: string): Promise<Ren
   pngs.forEach((png, i) => fs.writeFileSync(path.join(runDir, `p${i + 1}.png`), png))
   const pdfPages = pdfPageCount(pdf)
   const pageProblems = [
-    ...(pages.length !== 13 ? [`the renderer produced ${pages.length} pages, not 13`] : []),
-    ...(pdfPages !== 13 ? [`the PDF has ${pdfPages} pages, not 13`] : []),
+    ...(pages.length !== expectedPageCount(data) ? [`the renderer produced ${pages.length} pages, not ${expectedPageCount(data)}`] : []),
+    ...(pdfPages !== expectedPageCount(data) ? [`the PDF has ${pdfPages} pages, not ${expectedPageCount(data)}`] : []),
   ]
   const problems = [...pageProblems, ...issues.map(i => `page ${i.page} ${i.kind}: ${i.detail}`)]
   return { html, pdf, pdfPages, problems, pageProblems }

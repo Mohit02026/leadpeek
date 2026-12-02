@@ -21,7 +21,7 @@ export function rings(cy: number): Safe {
 }
 
 export function coverShell(c: Ctx, n: number, cy: number, body: Safe, source: string): Safe {
-  return html`<section class="page navy cover${n === 13 ? ' last' : ''}" data-page="${n}">${rings(cy)}<div class="cover-top">${logo(c)}</div>${body}${footer(c, n, source)}</section>`
+  return html`<section class="page navy cover${n === 13 ? ' last' : ''}" data-page="${n}">${rings(cy)}<div class="cover-top">${logo(c)}</div>${body}${footer(c, c.pos(n), source)}</section>`
 }
 
 export function lines(text: string): Safe[] {

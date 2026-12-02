@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseRunConfig } from '../report/run/config'
 import type { RunConfig } from '../report/run/config'
-import { renderReport } from '../report/render'
+import { expectedPageCount, renderReport } from '../report/render'
 import { buildCorpus } from '../report/narrative/corpus'
 import { validateNarrative } from '../report/narrative/validate'
 import type { ReportData } from '../report/types'
@@ -50,7 +50,7 @@ export function renderProblems(d: ReportData): string[] {
   try {
     const r = renderReport(d)
     const found: string[] = []
-    if (r.pages.length !== 13) found.push(`rendered ${r.pages.length} pages, not 13`)
+    if (r.pages.length !== expectedPageCount(d)) found.push(`rendered ${r.pages.length} pages, not ${expectedPageCount(d)}`)
     const text = r.html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')
     const m = text.match(/\bundefined\b|\bNaN\b|\[object [A-Za-z]+\]|\bnull\b/)
     if (m) found.push(`the page text holds "${m[0]}" near "${text.slice(Math.max(0, (m.index ?? 0) - 40), (m.index ?? 0) + 40).replace(/\s+/g, ' ')}"`)

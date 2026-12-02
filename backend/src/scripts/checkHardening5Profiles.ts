@@ -6,7 +6,7 @@ import { collectProfiles } from '../report/collect/profiles'
 import { deriveAll } from '../report/derive'
 import { fallbackNarrative } from '../report/narrative/fallback'
 import { validateNarrative } from '../report/narrative/validate'
-import { renderReport } from '../report/render'
+import { pageOf, renderReport } from '../report/render'
 import { compareReports } from '../report/run/compare'
 import { Profiles, ReportData, isOk } from '../report/types'
 import { assemble, clone, pickMeasured } from './checkDeriveCases'
@@ -116,10 +116,10 @@ function narrative(): void {
   check(/Glow Colleyville: .*?one-star count not shown/.test(n.yourProfiles), 'and the unknown one-star count is not shown', n.yourProfiles)
   const issues = validateNarrative(d, d.narrative)
   check(issues.length === 0, 'the template narrative passes the validator', issues.map(i => `${i.slot}: ${i.reason}`).join(' | '))
-  const p6 = renderReport(d).pages[5]
+  const p6 = pageOf(renderReport(d), 6)
   check(/>not shown</.test(p6), 'page 6 prints "not shown" in the one-star chart for the unknown count', (p6.match(/class="bv"[^>]*>[^<]*</g) ?? []).join(' | '))
   check(!/class="bl you">Glow Colleyville<\/div><div class="bt"><div class="bar you"[^>]*><\/div><div class="bv"[^>]*>0</.test(p6), 'and does not draw it as a zero')
-  const ok = renderReport(world(() => undefined)).pages[5]
+  const ok = pageOf(renderReport(world(() => undefined)), 6)
   check(!/>not shown</.test(ok), 'known values print no "not shown"')
 }
 

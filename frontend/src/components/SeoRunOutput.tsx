@@ -48,7 +48,7 @@ export default function SeoRunOutput({ report }: { report: SeoReportDetail }) {
 
   return (
     <div>
-      <h3 className="text-sm font-semibold text-slate-800 mb-2">13-page report</h3>
+      <h3 className="text-sm font-semibold text-slate-800 mb-2">Report</h3>
       <div className="flex flex-wrap gap-2">
         {pdfReady && <button onClick={() => void open(`${report.id}/pdf`)} className="rounded-lg bg-[#0369A1] px-4 py-2 text-sm font-semibold text-white hover:bg-[#075985]">View PDF</button>}
         {pdfReady && <button onClick={() => void download()} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Download PDF</button>}

@@ -1,4 +1,5 @@
 import { fontCss } from './fonts'
+import { AUDIT_PAGE_CSS } from './pages/pAudit'
 
 // Theme tokens copied from services/pdf/theme.ts (v0) so the new renderer does not
 // import react-pdf. The values equal v0's C object; the rest are read from the Spec.
@@ -262,5 +263,5 @@ const PROOF = `
 `
 
 export function stylesheet(): string {
-  return [fontCss(), TOKENS, BASE, COVER, SHORT, STAND, GRIDS, NAMES, BARS, AI, SITE, PLAN, MEASURE, PROOF].join('\n')
+  return [fontCss(), TOKENS, BASE, COVER, SHORT, STAND, GRIDS, NAMES, BARS, AI, SITE, PLAN, MEASURE, PROOF, AUDIT_PAGE_CSS].join('\n')
 }

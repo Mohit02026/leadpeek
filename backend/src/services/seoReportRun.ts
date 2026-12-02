@@ -22,6 +22,7 @@ import type { ReportData } from '../report/types'
 import { OpenSeoError, openSeoSession, resilientOpen } from './openseo'
 import { RequestError, StartRequest } from './seoRunConfig'
 import { drawReport } from '../report/render/layoutPdf'
+import { expectedPageCount } from '../report/render'
 import type { PdfResult } from './seoRunRender'
 import { guardRun, startHeartbeat } from './seoRunGuard'
 import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, packPartial, runIsBusy, savePartial, touchRun, writeProgress } from './seoRunStore'
@@ -162,7 +163,7 @@ async function settle(id: string, outcome: RunOutcome, runDir: string, session: 
   const made = await drawReport(data)
   const pdf = deliverable(made)
   writeLayoutRecord(runDir, made.swapped, made.remaining, made.layoutNote)
-  const detail = pdf.status === 'ready' ? ['13 pages', made.layoutNote].filter(Boolean).join('. ') : (made.note ?? 'PDF not available on this server')
+  const detail = pdf.status === 'ready' ? [`${expectedPageCount(made.data)} pages`, made.layoutNote].filter(Boolean).join('. ') : (made.note ?? 'PDF not available on this server')
   tracker.push({ stage: 'render', state: pdf.status === 'ready' ? 'done' : 'unavailable', detail }, session.spent())
   await tracker.flush()
   await finishRun(id, { status: sectionsDown(data) ? 'partial' : 'complete', data: scrubbed(made.data), pdf: pdf.pdf, pdfStatus: pdf.status, pdfNote: pdf.status === 'ready' ? made.layoutNote : pdf.note, calls, used: session.spent(), narrativeSource: source, profileCategory: profileCategoriesOf(data)[0] ?? null })

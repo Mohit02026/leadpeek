@@ -1,5 +1,5 @@
 import { deriveAll } from '../report/derive'
-import { renderReport } from '../report/render'
+import { pageOf, renderReport } from '../report/render'
 import { isOk, type ReportData } from '../report/types'
 import { assemble, noProfile, pickMeasured } from './checkDeriveCases'
 
@@ -44,7 +44,7 @@ export function standingAndAiDown(base: ReportData): ReportData {
   return d
 }
 
-const text = (d: ReportData, page: number): string => renderReport(d).pages[page - 1].replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ')
+const text = (d: ReportData, page: number): string => pageOf(renderReport(d), page).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ')
 const count = (hay: string, needle: string): number => hay.split(needle).length - 1
 
 export function textChecks(base: ReportData): Array<[string, boolean]> {

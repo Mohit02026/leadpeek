@@ -2,7 +2,7 @@ import { fallbackNarrative } from '../narrative/fallback'
 import type { ReportBody } from '../narrative/corpus'
 import { validateNarrative } from '../narrative/validate'
 import type { Narrative, ReportData } from '../types'
-import { renderReport } from './index'
+import { pageOrder, renderReport } from './index'
 import type { PageIssue } from './inspect'
 
 // Text that does not fit its page (a slot within its length, on a page that is full) is caught after the render, not before: the
@@ -26,17 +26,19 @@ const pagesOf = (issues: PageIssue[]): number[] => [...new Set(issues.map(i => i
 // Template wording for the sections behind `pages`, kept only where it differs from what is there and passes the same checks as
 // any narrative (the numbers and names in it are the data's own).
 function templateFor(data: ReportData, pages: number[]): Partial<Narrative> {
+  const order = pageOrder(data)
   const { narrative, ...rest } = data
   const body = rest as ReportBody
   const template = fallbackNarrative(body)
-  const sections = [...new Set(pages.flatMap(p => (PAGE_SECTION[p] ? [PAGE_SECTION[p]] : [])))]
+  const sections = [...new Set(pages.flatMap(p => (PAGE_SECTION[order[p - 1]] ? [PAGE_SECTION[order[p - 1]]] : [])))]
   const swapped = sections.filter(s => JSON.stringify(template[s]) !== JSON.stringify(narrative[s]))
   const next = { ...narrative, ...Object.fromEntries(swapped.map(s => [s, template[s]])) } as Narrative
   const bad = new Set(validateNarrative(body, next).map(i => i.slot.split(/[.[]/)[0]))
   return Object.fromEntries(swapped.filter(s => !bad.has(s)).map(s => [s, template[s]]))
 }
 
-const pageOf = (section: keyof Narrative): number => Number(Object.entries(PAGE_SECTION).find(([, s]) => s === section)?.[0])
+// The printed position of the page a section is drawn on.
+const pageOf = (section: keyof Narrative, order: number[]): number => order.indexOf(Number(Object.entries(PAGE_SECTION).find(([, s]) => s === section)?.[0])) + 1
 
 export async function fitLayout(data: ReportData, deps: LayoutDeps): Promise<LayoutFit> {
   const html = renderReport(data).html
@@ -45,7 +47,7 @@ export async function fitLayout(data: ReportData, deps: LayoutDeps): Promise<Lay
   if (!problems.length) return asIs
   let template: Partial<Narrative>
   try { template = templateFor(data, asIs.remaining) } catch { return asIs }
-  const tried = (Object.keys(template) as Array<keyof Narrative>).map(pageOf).sort((a, b) => a - b)
+  const tried = (Object.keys(template) as Array<keyof Narrative>).map(s => pageOf(s, pageOrder(data))).sort((a, b) => a - b)
   if (!tried.length) return asIs
   const swapped: ReportData = { ...data, narrative: { ...data.narrative, ...template } }
   const again = renderReport(swapped).html

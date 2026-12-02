@@ -1,5 +1,5 @@
 import { findChrome } from '../pitch/kit/interactions/_check/cdp'
-import { renderReport } from '../report/render'
+import { expectedPageCount, renderReport } from '../report/render'
 import { pdfPageCount, toPdf } from '../report/render/pdf'
 import type { ReportData } from '../report/types'
 
@@ -27,8 +27,9 @@ export async function makePdf(data: ReportData): Promise<PdfResult> {
   if (!chromeAvailable()) return { pdf: null, status: 'unavailable', note: NO_PDF_NOTE }
   try {
     const pdf = await toPdf(renderReport(data).html)
+    const expected = expectedPageCount(data)
     const pages = pdfPageCount(pdf)
-    return { pdf, status: 'ready', note: pages === 13 ? null : `The PDF has ${pages} pages, not 13.` }
+    return { pdf, status: 'ready', note: pages === expected ? null : `The PDF has ${pages} pages, not ${expected}.` }
   } catch {
     return { pdf: null, status: 'unavailable', note: 'The PDF could not be drawn on this server. Run the report again, or tell the developer.' }
   }

@@ -4,6 +4,7 @@ import { pageIssues } from './inspect'
 import type { PageIssue } from './inspect'
 import { fitLayout, layoutNote } from './layoutFallback'
 import { pdfPageCount, toPdf } from './pdf'
+import { expectedPageCount } from './index'
 
 // The delivered PDF of a finished report: laid out once (and, when a page overflows, once more with template wording on that
 // page, see layoutFallback.ts), then printed once. `data` is the report as printed, so the stored report matches its PDF.
@@ -23,7 +24,7 @@ export async function drawReport(data: ReportData, deps: DrawDeps = {}): Promise
     const fit = await fitLayout(data, { measure: deps.measure ?? pageIssues })
     const pdf = await (deps.print ?? toPdf)(fit.html)
     const pages = pdfPageCount(pdf)
-    return { pdf, status: 'ready', note: pages === 13 ? null : `The PDF has ${pages} pages, not 13.`, layoutNote: layoutNote(fit), data: fit.data, swapped: fit.swapped, remaining: fit.remaining }
+    return { pdf, status: 'ready', note: pages === expectedPageCount(fit.data) ? null : `The PDF has ${pages} pages, not ${expectedPageCount(fit.data)}.`, layoutNote: layoutNote(fit), data: fit.data, swapped: fit.swapped, remaining: fit.remaining }
   } catch {
     return none('The PDF could not be drawn on this server. Run the report again, or tell the developer.')
   }

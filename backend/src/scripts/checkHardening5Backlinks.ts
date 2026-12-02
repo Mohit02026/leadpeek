@@ -6,7 +6,7 @@ import type { CollectContext, ResolvedLocation, ToolSession } from '../report/co
 import { deriveAll } from '../report/derive'
 import { fallbackNarrative } from '../report/narrative/fallback'
 import { validateNarrative } from '../report/narrative/validate'
-import { renderReport } from '../report/render'
+import { pageOf, renderReport } from '../report/render'
 import { compareReports } from '../report/run/compare'
 import { Backlinks, ReportData, isOk } from '../report/types'
 import { assemble, clone, pickMeasured } from './checkDeriveCases'
@@ -100,14 +100,14 @@ function deriving(): void {
 function rendering(): void {
   out('\nrender: pages 2 and 7')
   const unread = world(false)
-  const p7 = renderReport(unread).pages[6]
+  const p7 = pageOf(renderReport(unread), 7)
   check(/>527</.test(p7) && /List unavailable/.test(p7), 'page 7 shows the summary numbers and "List unavailable"')
   check(!/We found no lookalike domain/.test(p7) && !/>0<\/div>/.test(p7), 'and no "0" lookalike card or "no lookalike" sentence')
   const aiText = clone(unread)
   Object.assign(aiText.narrative.backlinks, { lookalikeText: 'We found no lookalike domain linking to you.', whatYouHave: 'We found no review directories that link to you.' })
-  const guarded = renderReport(aiText).pages[6]
+  const guarded = pageOf(renderReport(aiText), 7)
   check(!/found no lookalike/.test(guarded) && !/found no review directories/.test(guarded), 'page 7 does not print written text that claims "none found" when the list is unavailable')
-  const read = renderReport(world(true)).pages[6]
+  const read = pageOf(renderReport(world(true)), 7)
   check(!/List unavailable/.test(read), 'a list that was read prints no "List unavailable"')
   const noFix = clone(unread)
   noFix.summary.fixTodayFindingId = null

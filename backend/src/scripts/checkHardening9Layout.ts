@@ -1,4 +1,4 @@
-import { renderReport } from '../report/render'
+import { expectedPageCount, pageOrder, renderReport } from '../report/render'
 import { pageIssues } from '../report/render/inspect'
 import type { PageIssue } from '../report/render/inspect'
 import { fitLayout, layoutNote } from '../report/render/layoutFallback'
@@ -25,13 +25,15 @@ const check = (ok: boolean, what: string): void => { if (!ok) fails.push(what); 
 const has = (d: ReportData, s: string): boolean => renderReport(d).html.includes(s)
 const section = <K extends keyof Narrative>(d: ReportData, k: K): string => JSON.stringify(d.narrative[k])
 
-// The fake measurement reports a problem on a page when the page's marker text is in the document.
+// The fake measurement reports a problem on a page when the page's marker text is in the document. The markers name a page by its
+// identity (5 = other names, 9 = website, 12 = fixed text); the measurement reports where that page sits in the report.
+const posIn = (order: number[], logical: number): number => order.indexOf(logical) + 1
 const MARKS: Array<[string, number]> = [['MARK-FIVE', 5], ['MARK-NINE', 9], ['MARK-DATA-NINE', 9], ['MARK-TWELVE', 12]]
-function fake(): { measure: (html: string) => Promise<PageIssue[]>; calls: () => number } {
+function fake(order: number[]): { measure: (html: string) => Promise<PageIssue[]>; calls: () => number } {
   let n = 0
   return {
     calls: () => n,
-    measure: async html => { n++; return MARKS.filter(([m]) => html.includes(m)).map(([, page]) => ({ page, kind: 'vertical', detail: 'content bottom 1100px, footer top 972px' })) },
+    measure: async html => { n++; return MARKS.filter(([m]) => html.includes(m)).map(([, page]) => ({ page: posIn(order, page), kind: 'vertical', detail: 'content bottom 1100px, footer top 972px' })) },
   }
 }
 
@@ -49,42 +51,44 @@ function marked(d: ReportData, marks: { five?: boolean; nine?: boolean; differ?:
 async function fakeCases(body: ReportBody): Promise<void> {
   out('\n== layout fallback with a fake measurement')
   const base = templated(body)
-  const clean = fake()
+  const order = pageOrder(base)
+  const at = (logical: number): number => posIn(order, logical)
+  const clean = fake(order)
   const a = await fitLayout(base, clean)
   check(clean.calls() === 1 && a.swapped.length === 0 && a.data === base, 'a clean render is measured once and left alone')
-  const five = fake()
+  const five = fake(order)
   const written = marked(base, { five: true })
   const b = await fitLayout(written, five)
   check(five.calls() === 2, `an overflowing page costs exactly one more render (${five.calls()} measurements)`)
-  check(b.swapped.join() === '5' && b.problems.length === 0 && b.remaining.length === 0, 'page 5 is swapped and the second render is clean')
+  check(b.swapped.join() === String(at(5)) && b.problems.length === 0 && b.remaining.length === 0, 'page 5 is swapped and the second render is clean')
   check(section(b.data, 'otherNames') === section(base, 'otherNames') && !has(b.data, 'MARK-FIVE'), 'page 5 now holds the template wording')
   const others = (Object.keys(base.narrative) as Array<keyof Narrative>).filter(k => k !== 'otherNames')
   check(others.every(k => section(b.data, k) === section(written, k)), 'the text of every other page is untouched')
-  const stuck = fake()
+  const stuck = fake(order)
   const c = await fitLayout(marked(base, { dataNine: true }), stuck)
   check(stuck.calls() === 1 && c.tried.length === 0, 'a page whose overflow is not in a narrative slot (here a page 9 marker in the data) already holds the template wording: no second render')
-  const both = fake()
+  const both = fake(order)
   const d = await fitLayout(marked(base, { five: true, nine: true, dataNine: true }), both)
   check(both.calls() === 2, `two overflowing pages still cost one more render (${both.calls()})`)
-  check(d.swapped.join() === '5,9' && d.remaining.join() === '9', 'page 5 is fixed, page 9 still fails (its marker is in the data) and is kept')
-  check(layoutNote(d) !== null && /Pages 5 and 9/.test(layoutNote(d) ?? '') && /Page 9 still runs past the footer/.test(layoutNote(d) ?? ''), `the note names the swapped and the remaining pages (${layoutNote(d)})`)
+  check(d.swapped.join() === [at(5), at(9)].sort((x, y) => x - y).join() && d.remaining.join() === String(at(9)), 'page 5 is fixed, page 9 still fails (its marker is in the data) and is kept')
+  check(layoutNote(d) !== null && new RegExp(`Pages ${Math.min(at(5), at(9))} and ${Math.max(at(5), at(9))}`).test(layoutNote(d) ?? '') && new RegExp(`Page ${at(9)} still runs past the footer`).test(layoutNote(d) ?? ''), `the note names the swapped and the remaining pages (${layoutNote(d)})`)
   const fixed = layoutNote(b)
-  check(fixed !== null && /Page 5/.test(fixed) && !/still/.test(fixed), `a fixed page is noted without a warning (${fixed})`)
+  check(fixed !== null && new RegExp(`Page ${at(5)}`).test(fixed) && !/still/.test(fixed), `a fixed page is noted without a warning (${fixed})`)
   check(layoutNote(a) === null, 'a clean layout has no note')
-  const same = fake()
+  const same = fake(order)
   const e = await fitLayout(marked(base, { differ: true, dataNine: true }), same)
-  check(same.calls() === 2 && e.swapped.length === 0 && e.tried.join() === '9' && e.remaining.join() === '9', 'a swap that does not reduce the problems is not kept (the written text stays) and is not tried again')
+  check(same.calls() === 2 && e.swapped.length === 0 && e.tried.join() === String(at(9)) && e.remaining.join() === String(at(9)), 'a swap that does not reduce the problems is not kept (the written text stays) and is not tried again')
   const fixedNote = layoutNote(e)
-  check(fixedNote !== null && /Page 9 still runs past the footer/.test(fixedNote), `the note still flags the page (${fixedNote})`)
-  const none = fake()
+  check(fixedNote !== null && new RegExp(`Page ${at(9)} still runs past the footer`).test(fixedNote), `the note still flags the page (${fixedNote})`)
+  const none = fake(order)
   const f = await fitLayout(marked(base, { twelve: true }), none)
-  check(none.calls() === 1 && f.remaining.join() === '12' && f.swapped.length === 0, 'page 12 holds no narrative text: nothing to swap, no second render, flagged in the note')
+  check(none.calls() === 1 && f.remaining.join() === String(at(12)) && f.swapped.length === 0, 'page 12 holds no narrative text: nothing to swap, no second render, flagged in the note')
   const quiet = await drawReport(written, { available: () => false })
   check(quiet.status === 'unavailable' && quiet.pdf === null && quiet.data === written, 'with no Chrome the PDF is unavailable and the data is as it was')
   const pages: Buffer[] = []
-  const g = fake()
+  const g = fake(order)
   const drawn = await drawReport(written, { available: () => true, measure: g.measure, print: async html => { const b = Buffer.from(`/Type /Page ${html.length}`); pages.push(b); return b } })
-  check(pages.length === 1 && g.calls() === 2 && drawn.swapped.join() === '5', 'drawReport prints once, after the layout is settled')
+  check(pages.length === 1 && g.calls() === 2 && drawn.swapped.join() === String(at(5)), 'drawReport prints once, after the layout is settled')
 }
 
 // Real render -----------------------------------------------------------------------------------------------------
@@ -108,32 +112,35 @@ async function realCases(base: ReportBody): Promise<void> {
   out('\n== real Chrome render: a six-card page 5 at the old maximums')
   const body = withCards(base, 6, 'short')
   const data = oldMaximums(body)
+  const at5 = posIn(pageOrder(data), 5)
+  const total = expectedPageCount(data)
   const before = await pageIssues(renderReport(data).html)
-  check(problemsOn(before, 5).some(i => i.kind === 'vertical'), `the overflow is reported by the measurement (${problemsOn(before, 5).map(i => `page ${i.page} ${i.kind}: ${i.detail}`).join(' | ')})`)
+  check(problemsOn(before, at5).some(i => i.kind === 'vertical'), `the overflow is reported by the measurement (${problemsOn(before, at5).map(i => `page ${i.page} ${i.kind}: ${i.detail}`).join(' | ')})`)
   const legacy = await makePdf(data)
-  check(legacy.status === 'ready' && legacy.note === null && pdfPageCount(legacy.pdf ?? Buffer.alloc(0)) === 13, 'before: the old PDF path delivers that report as it is, 13 pages, with no note')
+  check(legacy.status === 'ready' && legacy.note === null && pdfPageCount(legacy.pdf ?? Buffer.alloc(0)) === total, `before: the old PDF path delivers that report as it is, ${total} pages, with no note`)
 
   const counted = countingMeasure()
   const drawn = await drawReport(data, { measure: counted.measure })
-  check(drawn.status === 'ready' && drawn.note === null && pdfPageCount(drawn.pdf ?? Buffer.alloc(0)) === 13, 'after: the PDF is ready with 13 pages')
-  check(drawn.swapped.join() === '5' && drawn.remaining.length === 0, `after: page 5 is swapped and nothing remains (swapped ${drawn.swapped.join()}, remaining ${drawn.remaining.join() || 'none'})`)
+  check(drawn.status === 'ready' && drawn.note === null && pdfPageCount(drawn.pdf ?? Buffer.alloc(0)) === total, `after: the PDF is ready with ${total} pages`)
+  check(drawn.swapped.join() === String(at5) && drawn.remaining.length === 0, `after: page 5 is swapped and nothing remains (swapped ${drawn.swapped.join()}, remaining ${drawn.remaining.join() || 'none'})`)
   check(counted.calls() === 2, `after: exactly one re-render (${counted.calls()} measurements)`)
   const again = await pageIssues(renderReport(drawn.data).html)
   check(again.length === 0, `after: the stored report renders with 0 problems (${again.slice(0, 2).map(i => `page ${i.page} ${i.kind}`).join(', ')})`)
   check(section(drawn.data, 'otherNames') === JSON.stringify(fallbackNarrative(body).otherNames), 'after: page 5 holds the template wording for its cards')
   const rest = (Object.keys(data.narrative) as Array<keyof Narrative>).filter(k => k !== 'otherNames')
   check(rest.every(k => section(drawn.data, k) === section(data, k)), 'after: every other page keeps its text')
-  check(typeof drawn.layoutNote === 'string' && /Page 5/.test(drawn.layoutNote), `after: the note says page 5 uses the template wording (${drawn.layoutNote})`)
+  check(typeof drawn.layoutNote === 'string' && new RegExp(`Page ${at5}`).test(drawn.layoutNote), `after: the note says page ${at5} uses the template wording (${drawn.layoutNote})`)
 
   out('\n== a page that still fails after the swap (page 9 stopped early with a reason longer than the page)')
   const long = clone(withAudit(base)) as unknown as { website: { sitemap: { stoppedEarly?: { reason: string } } } }
-  long.website.sitemap.stoppedEarly = { reason: `the crawl was stopped by the site ${padText(700)}` }
+  long.website.sitemap.stoppedEarly = { reason: `the crawl was stopped by the site ${padText(2200)}` }
   const stuckBody = long as unknown as ReportBody
   const stuckData = asData(stuckBody, atTheLimits(stuckBody))
+  const at9 = posIn(pageOrder(stuckData), 9)
   const c2 = countingMeasure()
   const stuck = await drawReport(stuckData, { measure: c2.measure })
-  check(stuck.status === 'ready' && stuck.note === null && pdfPageCount(stuck.pdf ?? Buffer.alloc(0)) === 13, 'a page that cannot be fixed still gives a PDF of 13 pages')
-  check(stuck.remaining.includes(9) && /Page 9 still runs past the footer/.test(stuck.layoutNote ?? ''), `the note flags page 9 (${stuck.layoutNote})`)
+  check(stuck.status === 'ready' && stuck.note === null && pdfPageCount(stuck.pdf ?? Buffer.alloc(0)) === expectedPageCount(stuckData), 'a page that cannot be fixed still gives a PDF with every page')
+  check(stuck.remaining.includes(at9) && new RegExp(`Page ${at9} still runs past the footer`).test(stuck.layoutNote ?? ''), `the note flags the website page (${stuck.layoutNote})`)
   check(c2.calls() <= 2, `never more than one re-render (${c2.calls()} measurements)`)
 
   out('\n== a clean report is measured once')
