@@ -1,6 +1,7 @@
 import type { ToolSession } from '../report/collect/context'
 import type { Getter } from '../report/collect/website/http'
 import { collectTreatments, normalizeService } from '../report/collect/treatments'
+import { nearbyTownTest } from '../report/collect/tradeWords'
 import { collectVolumes } from '../report/collect/volumes'
 import { combineServices, deriveServices, serviceNamesFromUrls } from '../report/run/services'
 import { parseRunConfig } from '../report/run/config'
@@ -119,8 +120,23 @@ function pageFiles(): void {
   check(kept.join('|') === 'neck tightening', 'a stray "html" term is dropped even if it reaches the filter', kept.join(', '))
 }
 
+// The same site listed Gilbert, Mesa, Tempe and Ahwatukee as services: they are the towns it serves.
+function neighbouringTowns(): void {
+  out('\nNeighbouring towns are not services')
+  const chandler = { latitude: 33.3281636, longitude: -111.8755097 }
+  const near = nearbyTownTest([chandler], ['Chandler'])
+  check(near('gilbert med spa') && near('mesa med spa') && near('tempe med spa') && near('Scottsdale Laser'), 'a term holding a town within 40 km is a town page')
+  check(!near('laser hair removal') && !near('med spa') && !near('microneedling') && !near('chandler laser hair removal'), 'services, and the client own city, are kept')
+  check(!near('brazilian wax') && !near('swedish massage') && !near('boston terrier grooming') && !near('french manicure'), 'a word that is a far-away place never matches')
+  check(!nearbyTownTest([], ['Chandler'])('gilbert med spa'), 'with no known location nothing is dropped')
+  const kept = combineServices(['laser hair removal', 'gilbert med spa', 'mesa med spa', 'neck tightening', 'tempe med spa'], ['Facial spa'], [], near)
+  check(kept.join('|') === 'laser hair removal|neck tightening|Facial spa', 'combineServices drops the town pages and keeps the rest in order', kept.join('|'))
+  check(combineServices(['gilbert med spa'], [], []).join('|') === 'gilbert med spa', 'without the test (a typed list, a run with no coordinates) nothing changes')
+}
+
 async function main(): Promise<number> {
   badEscapes()
+  neighbouringTowns()
   pageFiles()
   await derived()
   await emptyServices()

@@ -85,16 +85,17 @@ const MAX_SITE_WORDS = 3
 // Page headings, the business's own name, generic fillers and bare generic words are not services. A page name is also held to
 // MAX_SITE_WORDS and to the business name; a Google category is a service the business listed itself, so only the generic rules apply.
 // Order is kept: the site's names first, then the profile's extra categories.
-export function combineServices(fromSite: string[], fromProfiles: string[], names: string[]): string[] {
-  const site = keepTerms(fromSite, { names, maxWords: MAX_SITE_WORDS })
+export function combineServices(fromSite: string[], fromProfiles: string[], names: string[], nearTown: (term: string) => boolean = () => false): string[] {
+  // A page named after a neighbouring town ("gilbert med spa") is where the business works, not a service.
+  const site = keepTerms(fromSite, { names, maxWords: MAX_SITE_WORDS }).filter(t => !nearTown(t))
   return [...new Set([...site, ...keepTerms(fromProfiles, { listed: true })])]
 }
 
 // categories: every Google category of every location, primary first. names: what the business is called (typed name and profile titles).
-export async function deriveServices(siteUrl: string, categories: string[][], cities: string[], get: Getter = makeGetter(), names: string[] = []): Promise<ServiceSources> {
+export async function deriveServices(siteUrl: string, categories: string[][], cities: string[], get: Getter = makeGetter(), names: string[] = [], nearTown?: (term: string) => boolean): Promise<ServiceSources> {
   const warnings: string[] = []
   const fromProfiles = categories.flatMap(c => c.slice(1))
   const fromSite = await namesFromSite(siteUrl, categories, cities, get, warnings)
-  const services = combineServices(fromSite, fromProfiles, names)
+  const services = combineServices(fromSite, fromProfiles, names, nearTown)
   return { services, fromSite: fromSite.length, fromProfiles: fromProfiles.length, warnings }
 }

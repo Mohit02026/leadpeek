@@ -4,6 +4,7 @@ import type { CollectContext, ResolvedLocation, Treatment } from '../collect/con
 import { cidFromLink, nameFromLink, resolveLocations } from '../collect/locations'
 import type { LocationInput, Resolution } from '../collect/locations'
 import { collectTreatments, MAX_DERIVED_TREATMENTS } from '../collect/treatments'
+import { anchorOf, nearbyTownTest } from '../collect/tradeWords'
 import type { TreatmentPlan } from '../collect/treatments'
 import { Location } from '../types'
 import type { RunMeta } from '../types'
@@ -231,7 +232,8 @@ export async function planTreatments(config: RunConfig, session: RunSession, loc
   let services = given ?? kept ?? []
   const derived = !config.treatmentsOverride?.length && !given && !kept
   if (derived) {
-    const got = await deriveServices(config.company.url, cats, located.forCity.map(l => l.city), get, businessNames(config, located))
+    const nearTown = nearbyTownTest(located.forCity.flatMap(l => anchorOf(l) ?? []), located.forCity.map(l => l.city))
+    const got = await deriveServices(config.company.url, cats, located.forCity.map(l => l.city), get, businessNames(config, located), nearTown)
     services = got.services
     notes.push(...got.warnings)
   }

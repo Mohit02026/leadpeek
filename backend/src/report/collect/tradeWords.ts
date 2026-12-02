@@ -131,6 +131,34 @@ export function buildVocab(input: VocabInput = {}): NameVocab {
 
 export const DEFAULT_VOCAB: NameVocab = buildVocab()
 
+// A site that serves the towns around it has a page per town ("Gilbert Med Spa"). That names where it works, not what it sells, and
+// "gilbert med spa chandler" is not a search anyone makes. True when a term holds the whole name of a place within TOWN_KM of one of
+// the anchors, other than the client's own cities. Whole names only, near the client only: a word that is also a far-away place
+// ("Brazilian", "Swedish") never matches.
+const TOWN_KM = 40
+const MIN_TOWN_CHARS = 4
+
+export function nearbyTownTest(anchors: readonly Anchor[], ownCities: readonly string[], km = TOWN_KM): (term: string) => boolean {
+  if (!anchors.length) return () => false
+  const own = new Set(ownCities.map(c => wordsOf(c).join(' ')))
+  const data = require('../../data/usPlaces.json') as Record<string, Row[]>
+  const towns = new Set<string>()
+  for (const rows of Object.values(data)) {
+    for (const [name, lat, lon, , alias] of rows) {
+      if (!anchors.some(a => Math.abs(a.latitude - lat) < 0.5 && kmBetween(a, lat, lon) <= km)) continue
+      for (const n of [name, alias ?? '']) {
+        const key = wordsOf(n).join(' ')
+        if (key.length >= MIN_TOWN_CHARS && !own.has(key)) towns.add(key)
+      }
+    }
+  }
+  return term => {
+    const padded = ` ${wordsOf(term).join(' ')} `
+    for (const town of towns) if (padded.includes(` ${town} `)) return true
+    return false
+  }
+}
+
 // The words of a name that say who the business is: filler and generic words are cut.
 export const coreWords = (name: string, vocab: NameVocab = DEFAULT_VOCAB): string[] => wordsOf(name).filter(w => !vocab.isGeneric(w))
 
@@ -141,7 +169,7 @@ export function distinctWords(words: readonly string[], vocab: NameVocab): strin
 }
 
 // A location's map point; one without coordinates (a city-only location) is placed by its city.
-function anchorOf(l: Pick<ResolvedLocation, 'latitude' | 'longitude' | 'city' | 'region'>): Anchor | null {
+export function anchorOf(l: Pick<ResolvedLocation, 'latitude' | 'longitude' | 'city' | 'region'>): Anchor | null {
   if (l.latitude !== 0 || l.longitude !== 0) return { latitude: l.latitude, longitude: l.longitude }
   const r = resolvePlace(l.city, l.region)
   return r.status === 'exact' ? { latitude: r.place.lat, longitude: r.place.lon } : null
