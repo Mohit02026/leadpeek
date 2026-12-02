@@ -5,6 +5,7 @@ import { INDUSTRY_GROUPS } from '../data/templates'
 import LocationFields, { HELP, INPUT, LABEL, emptyLoc } from './SeoLocationFields'
 import type { Loc } from './SeoLocationFields'
 import SeoEstimateDialog from './SeoEstimateDialog'
+import SeoCachePurge from './SeoCachePurge'
 import SeoServiceCheck, { blockingProblem } from './SeoServiceCheck'
 import type { HealthResult, RunEstimate, RunEstimateInput, SeoReportRow } from '../lib/seoTypes'
 
@@ -19,6 +20,8 @@ interface LeadPrefill {
 }
 
 const TYPES = INDUSTRY_GROUPS.flatMap(g => g.types)
+// The dropdown's last option: the type is typed in a box beside it. Never sent; the typed text is.
+const OTHER = '__other__'
 
 function useLeadPrefill(set: { url: (v: string) => void; name: (v: string) => void; type: (v: string) => void; locs: (l: Loc[]) => void }): { leadId: string | undefined; forgetLead: () => void } {
   const [params, setParams] = useSearchParams()
@@ -41,6 +44,8 @@ function useLeadPrefill(set: { url: (v: string) => void; name: (v: string) => vo
 export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRow) => void }) {
   const [url, setUrl] = useState('')
   const [type, setType] = useState('')
+  const [other, setOther] = useState(false)
+  const [fresh, setFresh] = useState(false)
   const [name, setName] = useState('')
   const [locs, setLocs] = useState<Loc[]>([emptyLoc()])
   const [services, setServices] = useState('')
@@ -53,9 +58,16 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
   const { leadId, forgetLead } = useLeadPrefill({ url: setUrl, name: setName, type: setType, locs: setLocs })
 
   // After a run starts the form is empty again: the next site must not inherit this one's city, type or name.
+  function pickType(value: string) {
+    setOther(value === OTHER)
+    setType(value === OTHER ? '' : value)
+  }
+
   function resetForm() {
     setUrl('')
     setType('')
+    setOther(false)
+    setFresh(false)
     setName('')
     setLocs([emptyLoc()])
     setServices('')
@@ -75,7 +87,7 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
 
   const payload = (maxCalls?: number, from: Loc[] = locs): RunEstimateInput => ({
     ...(leadId ? { leadId } : {}), url, businessName: name, businessType: type, locations: from.filter(l => l.city || l.address || l.phone || l.profileUrl),
-    services: services.split(/[\n,]+/).map(s => s.trim()).filter(Boolean), ...(maxCalls ? { maxCalls } : {}),
+    services: services.split(/[\n,]+/).map(s => s.trim()).filter(Boolean), ...(maxCalls ? { maxCalls } : {}), ...(fresh ? { fresh: true } : {}),
   })
 
   async function ask(maxCalls?: number, from: Loc[] = locs) {
@@ -119,18 +131,27 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
           <span className={LABEL}>Website URL</span>
           <input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com" required className={INPUT} />
         </label>
-        <label className="md:w-64">
-          <span className={LABEL}>Business type</span>
-          <select value={type} onChange={e => setType(e.target.value)} className={`${INPUT} bg-white`}>
-            <option value="">Not chosen</option>
-            {INDUSTRY_GROUPS.map(g => (
-              <optgroup key={g.id} label={g.label}>
-                {g.types.map(t => <option key={t} value={t}>{t}</option>)}
-              </optgroup>
-            ))}
-          </select>
-          <span className={HELP}>If left blank, we read it from the Google profile</span>
-        </label>
+        <div className="md:w-64 space-y-2">
+          <label className="block">
+            <span className={LABEL}>Business type</span>
+            <select value={other ? OTHER : type} onChange={e => pickType(e.target.value)} className={`${INPUT} bg-white`}>
+              <option value="">Not chosen</option>
+              {INDUSTRY_GROUPS.map(g => (
+                <optgroup key={g.id} label={g.label}>
+                  {g.types.map(t => <option key={t} value={t}>{t}</option>)}
+                </optgroup>
+              ))}
+              <option value={OTHER}>Other (type it)</option>
+            </select>
+          </label>
+          {other && (
+            <label className="block">
+              <span className="sr-only">Type the business type</span>
+              <input value={type} onChange={e => setType(e.target.value)} placeholder="Med spa" maxLength={80} aria-label="Type the business type" className={INPUT} />
+            </label>
+          )}
+          <span className={HELP}>If left blank, we use the category from the Google profile, which may not be accurate. Check that the business type is right before you start.</span>
+        </div>
       </div>
       <label className="block">
         <span className={LABEL}>Business name</span>
@@ -149,6 +170,10 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
         <span className={LABEL}>Services to search</span>
         <input value={services} onChange={e => setServices(e.target.value)} placeholder="laser hair removal, microneedling" className={INPUT} />
         <span className={HELP}>The 2 to 4 main services. If left blank, we read them from the site and profile.</span>
+      </label>
+      <label className="flex items-start gap-2 text-sm text-slate-700">
+        <input type="checkbox" checked={fresh} onChange={e => setFresh(e.target.checked)} className="mt-1" />
+        <span>Fetch fresh data<span className={`${HELP} !mt-0`}> Ignore answers stored from earlier runs and buy every search again. Use it when a stored answer looks wrong. It costs more calls.</span></span>
       </label>
       <div className="flex items-center gap-3">
         <button type="submit" disabled={busy}
@@ -170,6 +195,7 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
       )}
       <SeoServiceCheck health={health} onResult={setHealth} />
     </form>
+    <SeoCachePurge />
     {estimate && <SeoEstimateDialog estimate={estimate} websiteOnly={websiteOnly} blocked={blockingProblem(health)} busy={busy} error={error} onRecalculate={n => void ask(n)} onConfirm={() => void confirm()} onClose={() => { setEstimate(null); setError('') }} />}
     </>
   )

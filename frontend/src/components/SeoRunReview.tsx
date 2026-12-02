@@ -20,6 +20,7 @@ export default function SeoRunReview({ reportId, question, onAnswered }: { repor
   const [services, setServices] = useState(question.typedServices.join(', '))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [fresh, setFresh] = useState(false)
   const categories = [...new Set(question.google.flatMap(g => g.categories))]
   const typedOk = type.trim().length >= 2
 
@@ -36,7 +37,7 @@ export default function SeoRunReview({ reportId, question, onAnswered }: { repor
   }
 
   const apply = (from: string, to: string) => { setType(t => replaced(t, from, to)); setServices(s => replaced(s, from, to)) }
-  const typedAnswer = (): ReviewAnswer => ({ choice: 'typed', type: type.trim(), services: services.split(/[\n,]+/).map(s => s.trim()).filter(Boolean) })
+  const typedAnswer = (): ReviewAnswer => ({ choice: 'typed', type: type.trim(), services: services.split(/[\n,]+/).map(s => s.trim()).filter(Boolean), ...(fresh ? { fresh: true } : {}) })
 
   return (
     <section aria-label="Check before the searches start" className="mb-5 space-y-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-4 text-sm text-amber-950">
@@ -68,11 +69,15 @@ export default function SeoRunReview({ reportId, question, onAnswered }: { repor
           <input value={services} onChange={e => setServices(e.target.value)} placeholder="laser hair removal, microneedling" className={INPUT} /></label>
       </div>
       <p className="text-xs text-amber-800">Searching as what you typed uses your business type instead of Google's main category. Services with no search volume are dropped, so a mistyped one costs nothing.</p>
+      <label className="flex items-start gap-2 text-xs">
+        <input type="checkbox" checked={fresh} onChange={e => setFresh(e.target.checked)} className="mt-0.5" />
+        <span>Fetch fresh from here on. Ignore stored answers from earlier runs and buy the searches again (costs more calls).</span>
+      </label>
       {error && <p role="alert" className="text-xs font-semibold text-red-700">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={busy || !typedOk} onClick={() => void send(typedAnswer())}
           className="min-h-[44px] rounded-lg bg-[#0369A1] px-4 text-sm font-semibold text-white hover:bg-[#075985] disabled:opacity-50">Continue searching as typed</button>
-        <button type="button" disabled={busy} onClick={() => void send({ choice: 'google' })}
+        <button type="button" disabled={busy} onClick={() => void send({ choice: 'google', ...(fresh ? { fresh: true } : {}) })}
           className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Continue with Google's categories</button>
         <button type="button" disabled={busy} onClick={() => void send({ choice: 'cancel' })}
           className="min-h-[44px] rounded-lg px-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Stop this report</button>

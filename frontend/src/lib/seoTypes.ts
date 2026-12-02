@@ -162,8 +162,8 @@ export interface ReviewQuestion {
 }
 
 export type ReviewAnswer =
-  | { choice: 'typed'; type: string; services: string[] }
-  | { choice: 'google' }
+  | { choice: 'typed'; type: string; services: string[]; fresh?: boolean }
+  | { choice: 'google'; fresh?: boolean }
   | { choice: 'cancel' }
 
 export interface RunStatus {
@@ -189,6 +189,7 @@ export interface RunEstimateInput {
   locations: Array<{ city: string; address: string; phone: string; profileUrl: string }>
   services: string[]
   maxCalls?: number
+  fresh?: boolean
 }
 
 export interface SeoTemplate {
