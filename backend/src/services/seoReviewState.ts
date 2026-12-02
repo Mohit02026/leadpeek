@@ -11,8 +11,8 @@ const pending = new Map<string, Pending>()
 
 const Text = z.string().trim().min(1).max(60)
 export const AnswerBody = z.discriminatedUnion('choice', [
-  z.object({ choice: z.literal('typed'), type: z.string().trim().min(2).max(80), services: z.array(Text).max(30).default([]) }).strict(),
-  z.object({ choice: z.literal('google') }).strict(),
+  z.object({ choice: z.literal('typed'), type: z.string().trim().min(2).max(80), services: z.array(Text).max(30).default([]), fresh: z.boolean().optional() }).strict(),
+  z.object({ choice: z.literal('google'), fresh: z.boolean().optional() }).strict(),
   z.object({ choice: z.literal('cancel') }).strict(),
 ])
 

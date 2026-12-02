@@ -7,6 +7,7 @@ import { STAGES } from '../report/run/types'
 import { startRun } from '../services/seoReportRun'
 import { citySuggestions } from '../services/seoCities'
 import { checkServices } from '../services/seoHealth'
+import { MIN_MATCH, purgeCache } from '../services/callCacheStore'
 import { answerReview, pendingQuestion } from '../services/seoReviewState'
 import { EstimateRequest, RequestError, createEstimate } from '../services/seoRunConfig'
 import { NO_PDF_NOTE, htmlReport } from '../services/seoRunRender'
@@ -43,6 +44,16 @@ seoRunRouter.get('/cities', limit(240), (req, res) => {
     const result = citySuggestions(req.query)
     res.status(result.status).json(result.body)
   } catch { res.status(500).json({ error: 'Could not look up cities' }) }
+})
+
+// Stored answers of earlier runs: count what a word matches (apply false) or remove it (apply true). Admin only, like the whole router.
+const PurgeBody = z.object({ match: z.string().trim().min(MIN_MATCH).max(120), apply: z.boolean().default(false) }).strict()
+seoRunRouter.post('/cache/purge', limit(30), async (req, res) => {
+  const parsed = PurgeBody.safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: `Type at least ${MIN_MATCH} characters` }); return }
+  try {
+    res.json(await purgeCache(parsed.data.match, parsed.data.apply))
+  } catch { res.status(500).json({ error: 'Could not reach the stored answers' }) }
 })
 
 // The form's "Check services" button. Declared before the /:id routes so "health" is never read as a report id.

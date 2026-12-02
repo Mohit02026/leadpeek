@@ -67,6 +67,7 @@ export const EstimateRequest = z.object({
   locations: z.array(LocationInput).max(4).optional(),
   services: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
   maxCalls: z.number().int().min(10).max(HARD_MAX_CALLS).optional(),
+  fresh: z.boolean().optional(),
 }).strict()
 export type EstimateRequest = z.infer<typeof EstimateRequest>
 
@@ -119,7 +120,7 @@ export async function buildConfig(req: EstimateRequest): Promise<{ config: RunCo
   const name = req.businessName ?? lead?.business_name ?? new URL(url).hostname.replace(/^www\./, '').split('.')[0]
   // Blank stays '' here: the profile category is only known once the run has finished (see seoRunStore.finishRun).
   const businessType = req.businessType ?? lead?.category?.trim() ?? ''
-  const raw = { company: { name, url }, locations: locationsOf(req, lead), ...(req.services?.length ? { services: req.services } : {}) }
+  const raw = { company: { name, url }, locations: locationsOf(req, lead), ...(req.services?.length ? { services: req.services } : {}), ...(req.fresh ? { fresh: true } : {}) }
   try {
     return { config: parseRunConfig(raw), businessType, leadId: lead?.id ?? null }
   } catch {

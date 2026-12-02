@@ -101,6 +101,26 @@ async function prune(query: QueryFn): Promise<void> {
   try { await query(PRUNE_SQL) } catch (e) { warn(e) }
 }
 
+export interface PurgeResult { count: number; sample: string[]; deleted: boolean }
+
+const MATCH_SQL = "FROM seo_call_cache WHERE key ILIKE $1 ESCAPE '\\'"
+export const MIN_MATCH = 3
+
+// Removes the stored answers whose request contains `match` (a domain, a business name, a keyword, a city). With apply=false it only counts
+// and shows a few, so the admin sees what would go. Unlike get/put this throws: the admin must know when it did not work.
+export async function purgeCache(match: string, apply: boolean, query: QueryFn = defaultQuery): Promise<PurgeResult> {
+  const text = match.trim()
+  if (text.length < MIN_MATCH) throw new Error(`Type at least ${MIN_MATCH} characters`)
+  if (!(await ensureTable(query))) throw new Error('The stored answers are not available')
+  const pattern = `%${text.replace(/[\\%_]/g, '\\$&')}%`
+  const { rows } = await query(`SELECT count(*)::int AS n ${MATCH_SQL}`, [pattern])
+  const count = Number(rows[0]?.n ?? 0)
+  const sample = (await query(`SELECT key ${MATCH_SQL} ORDER BY created_at DESC LIMIT 5`, [pattern])).rows.map(r => String(r.key).slice(0, 140))
+  if (!apply || count === 0) return { count, sample, deleted: false }
+  await query(`DELETE ${MATCH_SQL}`, [pattern])
+  return { count, sample, deleted: true }
+}
+
 export function pgCallCache(query: QueryFn = defaultQuery): CallCache {
   return {
     async get(key) {

@@ -82,6 +82,14 @@ export function usable(tool: string, hit: CachedCall): boolean {
   return !shortLived(tool, hit.result) || Date.now() - at < SHORT_TTL_HOURS * 3_600_000
 }
 
+// "Fetch fresh": while `on` is set the store is not read, so every call is bought again; the new answers are still written and replace
+// the old ones. The flag is shared and can be switched on mid-run (the review panel), which is why it is an object and not a boolean.
+export interface Freshness { on: boolean }
+
+export function freshable(cache: CallCache, fresh: Freshness): CallCache {
+  return { get: key => (fresh.on ? Promise.resolve(null) : cache.get(key)), put: (key, tool, result) => cache.put(key, tool, result) }
+}
+
 export const DEFAULT_TTL_HOURS = 72
 
 // CALL_CACHE=off switches the cache off (every call is live); CALL_CACHE_TTL_HOURS changes how old a stored answer may be.

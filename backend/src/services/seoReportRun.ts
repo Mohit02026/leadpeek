@@ -6,8 +6,8 @@ import { fallbackNarrative } from '../report/narrative/fallback'
 import type { ReportBody } from '../report/narrative/corpus'
 import { profileCategoriesOf } from '../lib/sector'
 import { validateData } from '../report/run/assemble'
-import { cacheEnabled } from '../report/run/callCache'
-import type { CallCache } from '../report/run/callCache'
+import { cacheEnabled, freshable } from '../report/run/callCache'
+import type { CallCache, Freshness } from '../report/run/callCache'
 import { companyHost, parseRunConfig } from '../report/run/config'
 import type { RunConfig } from '../report/run/config'
 import { readJson, writeLayoutRecord } from '../report/run/output'
@@ -28,7 +28,7 @@ import { guardRun, startHeartbeat } from './seoRunGuard'
 import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, packPartial, runIsBusy, savePartial, touchRun, writeProgress } from './seoRunStore'
 import { pgCallCache } from './callCacheStore'
 import { askAndWait } from './seoReviewState'
-import type { ReviewQuestion } from '../report/run/reviewStep'
+import type { ReviewAnswer, ReviewQuestion } from '../report/run/reviewStep'
 
 // Railway runs this service with NODE_ENV=development, so the server is recognised by its Railway variable too.
 const onServer = (): boolean => process.env.NODE_ENV === 'production' || Boolean(process.env.RAILWAY_ENVIRONMENT)
@@ -171,7 +171,7 @@ async function settle(id: string, outcome: RunOutcome, runDir: string, session: 
   await finishRun(id, { status: sectionsDown(data) ? 'partial' : 'complete', data: scrubbed(made.data), pdf: pdf.pdf, pdfStatus: pdf.status, pdfNote: pdf.status === 'ready' ? made.layoutNote : pdf.note, calls, used: session.spent(), narrativeSource: source, profileCategory: profileCategoriesOf(data)[0] ?? null })
 }
 
-interface Prepared { config: RunConfig; session: RunSession; cache: CallCache | undefined; close: () => void }
+interface Prepared { config: RunConfig; session: RunSession; cache: CallCache | undefined; fresh: Freshness; close: () => void }
 
 async function prepare(config: RunConfig, maxCalls: number, runDir: string, signal: AbortSignal): Promise<Prepared> {
   const replay = replayDir()
@@ -182,9 +182,11 @@ async function prepare(config: RunConfig, maxCalls: number, runDir: string, sign
   const live = replay ? null : await liveTransport()
   const cap = replay ? Math.max(1, stored.filter(s => !s.record.local).length) : maxCalls
   // Answers kept from earlier runs are reused (nothing bought, not counted). Never in a replay: that run already answers from its own saved files.
-  const cache = live && cacheEnabled() ? pgCallCache() : undefined
+  // "Fetch fresh" skips the reads but still writes, so the new answers replace the old ones.
+  const fresh: Freshness = { on: effective.fresh === true }
+  const cache = live && cacheEnabled() ? freshable(pgCallCache(), fresh) : undefined
   const session = new RunSession({ runDir, transport: live?.transport ?? null, projectId: null, maxCalls: cap, stored, signal, ...(cache ? { cache } : {}) })
-  return { config: effective, session, cache, close: () => live?.close() }
+  return { config: effective, session, cache, fresh, close: () => live?.close() }
 }
 
 // Never rejects: whatever happens ends in the run's row being finished or failed, with the calls it made.
@@ -202,7 +204,13 @@ async function execute(id: string, config: RunConfig, maxCalls: number, business
     const mode = narrativeMode(replayDir() !== null)
     await selectProject(session)
     // A replay answers from its own saved files, so it is never reviewed.
-    const review = replayDir() ? {} : { review: { typedType: businessType, ask: (q: ReviewQuestion) => askAndWait(id, q, handle.abort.signal) } }
+    const fresh = prepared.fresh
+    const ask = async (q: ReviewQuestion): Promise<ReviewAnswer> => {
+      const answer = await askAndWait(id, q, handle.abort.signal)
+      if (answer.choice !== 'cancel' && answer.fresh) fresh.on = true
+      return answer
+    }
+    const review = replayDir() ? {} : { review: { typedType: businessType, ask } }
     const outcome = await runReport(prepared.config, { session, runDir, skipRender: true, narrative: { mode }, ...review, ...(prepared.cache ? { apifyCache: prepared.cache } : {}), onProgress: p => tracker.push(p, session.spent()) })
     await tracker.flush()
     // Past the time limit most sections came back unavailable only because the run was stopped; that is not a report.

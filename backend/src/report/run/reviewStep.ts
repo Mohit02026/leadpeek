@@ -18,9 +18,10 @@ export interface ReviewQuestion extends ReviewVerdict {
   google: Array<{ title: string | null; categories: string[] }>
 }
 
+// `fresh`: from here on the run does not read stored answers (it is the run's cache, not its config, that acts on it: see seoReportRun).
 export type ReviewAnswer =
-  | { choice: 'typed'; type: string; services: string[] }
-  | { choice: 'google' }
+  | { choice: 'typed'; type: string; services: string[]; fresh?: boolean }
+  | { choice: 'google'; fresh?: boolean }
   | { choice: 'cancel' }
 
 // `ask` shows the question to the user and gives back the answer. `check` replaces the model call (tests).
