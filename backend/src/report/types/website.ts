@@ -119,6 +119,9 @@ export function applicableDefectKeys(defects: { brokenBooking: { status: string;
 export const Website = section({
   sitemap: measured({
     urlsInSitemap: Count,
+    // False when the pages were read by the hosted crawler, which does not report the sitemap's size: urlsInSitemap then repeats the
+    // pages read, and the pages say "we read N pages of your site" instead of "N of M in your sitemap".
+    sitemapSizeKnown: z.boolean().optional(),
     pagesFetched: Count,
     crawlDelayRespected: z.boolean(),
     // Set when the crawl stopped early (wall, 429, time budget): the page says 'stopped at N of M'.

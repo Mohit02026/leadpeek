@@ -83,7 +83,7 @@ type ReadResult = { ok: true; read: SiteRead } | { ok: false; reason: string }
 
 interface FetchConfig { mode: FetchMode; token: string; railway: boolean; maxPages: number; maxUsd: number }
 
-const HOSTED_CAVEAT = (host: string): string => `Our own requests to ${host} were refused or could not connect, so its pages were read through Apify. The count is the pages read, not the sitemap total.`
+const HOSTED_CAVEAT = (host: string): string => `Our own requests to ${host} were refused or could not connect, so its pages were read through Apify.`
 
 async function openBooking(opener: LinkOpener | null, urls: string[]): Promise<{ results: LinkResult[] | null; unavailable: string | null }> {
   if (!opener || !urls.length) return { results: null, unavailable: opener ? null : 'No browser was provided to open the booking links.' }
@@ -199,6 +199,7 @@ async function finish(ctx: CollectContext, opts: WebsiteOptions, siteHost: strin
     status: 'ok',
     sitemap: {
       urlsInSitemap: read.urlsInSitemap,
+      ...(hosted ? { sitemapSizeKnown: false } : {}),
       pagesFetched: readable,
       // Request starts were at least the crawl-delay apart (50 ms of timer slack allowed); the hosted actor sets its own pace.
       crawlDelayRespected: read.delayMs !== null && (gap === null || gap >= read.delayMs - 50),

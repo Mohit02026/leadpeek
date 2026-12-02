@@ -8,7 +8,7 @@ import type { AuditResult } from './types'
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 const trim = (s: string, n = 240): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
-export interface CrawlView { status: 'ok'; pagesFetched: number; urlsInSitemap: number }
+export interface CrawlView { status: 'ok'; pagesFetched: number; urlsInSitemap: number; sitemapSizeKnown?: boolean }
 
 function reusedNote(a: SiteAudit, runDate: string): string {
   const days = ageDays(a.auditedOn, runDate)
@@ -18,7 +18,7 @@ function reusedNote(a: SiteAudit, runDate: string): string {
 function compareNote(a: SiteAudit, crawl: CrawlView): string | null {
   const gap = Math.abs(a.pages - crawl.pagesFetched)
   return gap >= Math.max(3, Math.round(Math.max(a.pages, crawl.pagesFetched) * 0.1))
-    ? `The OpenSEO audit read ${a.pages} pages and our crawl read ${crawl.pagesFetched} of ${crawl.urlsInSitemap} in the sitemap; the six checks use our crawl.`
+    ? `The OpenSEO audit read ${a.pages} pages and our crawl read ${crawl.sitemapSizeKnown === false ? `${crawl.pagesFetched}` : `${crawl.pagesFetched} of ${crawl.urlsInSitemap} in the sitemap`}; the six checks use our crawl.`
     : null
 }
 

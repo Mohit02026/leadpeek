@@ -65,6 +65,10 @@ function card(t: AuditIssueType, total: number, domain: string): Safe {
   </div>`
 }
 
+// The problem count the audit page prints in its headline, and page 3 quotes beside its own six checks.
+export const auditTotal = (a: NonNullable<Website['sitemap']['audit']>, types: AuditIssueType[]): number =>
+  a.issues ? a.issues.critical + a.issues.warning + a.issues.notice : types.reduce((s, t) => s + t.pages, 0)
+
 export function auditProblems(w: Website): AuditIssueType[] {
   const rank = { red: 0, orange: 1 } as const
   return [...(w.sitemap.audit?.types ?? [])].sort((a, b) => rank[tierOf(a)] - rank[tierOf(b)] || b.pages - a.pages)
@@ -90,7 +94,7 @@ export function pageAudit(c: Ctx): Safe | null {
   const a = w.sitemap.audit
   const types = auditProblems(w)
   if (!a || !types.length) return null
-  const total = a.issues ? a.issues.critical + a.issues.warning + a.issues.notice : types.reduce((s, t) => s + t.pages, 0)
+  const total = auditTotal(a, types)
   const shown = types.slice(0, MAX_CARDS)
   const more = types.length - shown.length
   const reds = types.filter(t => tierOf(t) === 'red').length

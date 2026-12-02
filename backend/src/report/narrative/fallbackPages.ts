@@ -161,8 +161,8 @@ export function websiteText(r: ReportBody): Out<'website'> {
   const words = s.treatmentPageWords ? `Service pages run ${fmt(s.treatmentPageWords.min)} to ${count(s.treatmentPageWords.max, 'word')}.` : ''
   const stop = s.stoppedEarly ? `The crawl stopped early: ${s.stoppedEarly.reason.replace(/[.\s]+$/, '')}.` : ''
   return {
-    headline: n ? `${n} website ${plural(n, 'problem')} found.` : 'No website problems found.',
-    intro: pack(lim['website.intro'] ?? 280, [{ text: `We fetched ${s.pagesFetched} of ${count(s.urlsInSitemap, 'page')} in your sitemap and ran ${keys.length} checks.`, keep: true }, stop, words]),
+    headline: n ? `${n} ${plural(n, 'problem')} in our ${keys.length} checks.` : 'No website problems found.',
+    intro: pack(lim['website.intro'] ?? 280, [{ text: s.sitemapSizeKnown === false ? `We read ${count(s.pagesFetched, 'page')} of your site and ran ${keys.length} checks.` : `We fetched ${s.pagesFetched} of ${count(s.urlsInSitemap, 'page')} in your sitemap and ran ${keys.length} checks.`, keep: true }, stop, words]),
     defects: Object.fromEntries(DEFECT_KEYS.map(k => [k, defect(r, k, w, lim['website.defects.<key>.body'] ?? 320)])) as Out<'website'>['defects'],
   }
 }

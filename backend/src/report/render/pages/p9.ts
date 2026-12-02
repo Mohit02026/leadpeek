@@ -5,6 +5,7 @@ import type { Ctx } from '../ctx'
 import { auditRows, groupAudit, kindsLine } from '../auditGroups'
 import { eyebrow, headline, lead, pageShell, unavailableNotice } from '../parts'
 import { sourceFor } from '../source'
+import { auditProblems, auditTotal, hasAuditPage } from './pAudit'
 
 type Defect = Ok<ReportData['website']>['defects'][DefectKey]
 
@@ -54,7 +55,17 @@ function cells(c: Ctx, w: Ok<ReportData['website']>): Safe[] {
 
 function siteLine(w: Ok<ReportData['website']>): string {
   const stop = w.sitemap.stoppedEarly
-  return stop ? `We read ${fmtInt(w.sitemap.pagesFetched)} of ${fmtInt(w.sitemap.urlsInSitemap)} pages in your sitemap: ${endSentence(stop.reason)}` : ''
+  if (!stop) return ''
+  const of = w.sitemap.sitemapSizeKnown === false ? `${fmtInt(w.sitemap.pagesFetched)} pages of your site` : `${fmtInt(w.sitemap.pagesFetched)} of ${fmtInt(w.sitemap.urlsInSitemap)} pages in your sitemap`
+  return `We read ${of}: ${endSentence(stop.reason)}`
+}
+
+// Beside the six checks, so "1 problem" is not read as the whole site: the audit page follows this one.
+function auditLine(d: Ctx['d'], w: Ok<ReportData['website']>): string {
+  const a = w.sitemap.audit
+  if (!a || !hasAuditPage(d)) return ''
+  const total = auditTotal(a, auditProblems(w))
+  return `The site audit on the next page found ${fmtInt(total)} ${plural(total, 'problem', 'problems')} across ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')}.`
 }
 
 // The audit's problem kinds, for the headline only: the problems themselves are on the audit page. None without an audit list.
@@ -74,8 +85,12 @@ export function page9(c: Ctx): Safe {
   const auditWorry = auditTypes(w).some(t => t.severity !== 'notice')
   const head = found > 0 ? c.d.narrative.website.headline : auditWorry ? 'The site audit found problems on your pages.' : open > 0 ? 'No problems in the checks we could run.' : 'We found nothing wrong on your website.'
   const ran = `ran ${keys.length - open} of ${keys.length === 6 ? 'six' : 'five'} checks. None found a problem.`
-  const none = w.sitemap.stoppedEarly ? `${siteLine(w)} We ${ran}` : `We fetched ${fmtInt(w.sitemap.pagesFetched)} pages from your sitemap and ${ran}`
-  const intro = found > 0 ? `${c.d.narrative.website.intro} ${siteLine(w)}` : none
+  const fetched = w.sitemap.sitemapSizeKnown === false ? `We read ${fmtInt(w.sitemap.pagesFetched)} pages of your site` : `We fetched ${fmtInt(w.sitemap.pagesFetched)} pages from your sitemap`
+  const none = w.sitemap.stoppedEarly ? `${siteLine(w)} We ${ran}` : `${fetched} and ${ran}`
+  const tail = found > 0 || !auditWorry ? auditLine(c.d, w) : ''
+  // The narrative intro already says when the crawl stopped early; the page's own line is added only when it does not.
+  const said = /stopped early/i.test(c.d.narrative.website.intro)
+  const intro = `${found > 0 ? `${c.d.narrative.website.intro} ${said ? '' : siteLine(w)}` : none} ${tail}`
   const body = html`${eb}${headline(head)}${lead(intro.trim())}<div class="dg">${cells(c, w)}</div>`
   return pageShell(c, 9, 'pale', body, src)
 }

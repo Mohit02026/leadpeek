@@ -65,11 +65,13 @@ type Run = z.infer<typeof RunEnvelope>['data']
 export function actorInput(startUrl: string, maxPages: number): ActorInput {
   return {
     startUrls: [{ url: startUrl }],
-    // Sitemap-driven discovery: depth 0 still reads the sitemap pages (proven on numaspa.com).
+    // Sitemap-driven discovery (proven on numaspa.com). The actor gives its sitemap lookup 30 seconds and then carries on without it
+    // (seen on ampaesthetics.com, a 122-page site): depth 1 keeps the read to the home page plus the pages it links to, so a missed
+    // sitemap does not leave a one-page read. maxCrawlPages and the cost cap bound it either way.
     useSitemaps: true,
     respectRobotsTxtFile: true,
     maxCrawlPages: maxPages,
-    maxCrawlDepth: 0,
+    maxCrawlDepth: 1,
     crawlerType: 'cheerio',
     saveHtml: true,
     htmlTransformer: 'none',
