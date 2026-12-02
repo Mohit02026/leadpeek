@@ -26,6 +26,7 @@ import { readManifest, writeManifest } from './runStore'
 import { Notes, makeRunner, reasonOf, sectionOf } from './runner'
 import type { Runner } from './runner'
 import { reviewStep } from './reviewStep'
+import { searchNote } from './searchNote'
 import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments, siteMismatchNote } from './setup'
 import type { Identified } from './setup'
 import type { Located } from './setup'
@@ -129,7 +130,7 @@ async function crawlOrGone(env: Env, run: Runner, audit: AuditResult | null): Pr
 async function websiteStage(env: Env, run: Runner, runDate: string): Promise<ReportData['website']> {
   const audit = await auditOrNull(env, run, runDate)
   const section = await crawlOrGone(env, run, audit)
-  const crawl = isOk(section) ? { status: 'ok' as const, pagesFetched: section.sitemap.pagesFetched, urlsInSitemap: section.sitemap.urlsInSitemap } : null
+  const crawl = isOk(section) ? { status: 'ok' as const, pagesFetched: section.sitemap.pagesFetched, urlsInSitemap: section.sitemap.urlsInSitemap, sitemapSizeKnown: section.sitemap.sitemapSizeKnown } : null
   try { auditNotes(audit, crawl, runDate).forEach(t => env.notes.add(9, t)) } catch { /* the audit notes are extra; the section stands without them */ }
   return section
 }
@@ -355,6 +356,8 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   const plans = await plan(reviewed.config, located, o, notes, run)
   const env: Env = { config: reviewed.config, located, plan: plans, session: o.session, o, notes }
   const sections = await collectAll(env, run, runDate)
+  const searched = searchNote(env.config, plans)
+  if (searched) notes.add(13, searched)
   reuseNote(env)
   return finishSafely(env, run, sections, runDate)
 }
