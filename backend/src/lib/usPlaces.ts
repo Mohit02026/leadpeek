@@ -63,7 +63,7 @@ function load(): Index {
 export const placeCount = (): number => load().places.length
 
 // Edit distance with an adjacent swap counted as one edit; returns max + 1 as soon as the distance is certainly above max.
-function distance(a: string, b: string, max: number): number {
+export function distance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1
   let prev2: number[] = []
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j)

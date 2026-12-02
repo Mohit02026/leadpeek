@@ -6,11 +6,12 @@ import type { ReportData, Unavailable } from '../types'
 import type { CallCache } from './callCache'
 import type { RunSession } from './session'
 import type { CallRecord } from './runStore'
+import type { ReviewHook } from './reviewStep'
 
 // Shared types of the report run (card R3.2).
 
 // The fixed stage list the progress callback reports on, in the order a run starts them.
-export const STAGES = ['locations', 'treatments', 'standing', 'grids', 'aiCheck', 'otherNames', 'backlinks', 'volumes', 'profiles', 'siteAudit', 'website', 'derive', 'narrative', 'render'] as const
+export const STAGES = ['locations', 'review', 'treatments', 'standing', 'grids', 'aiCheck', 'otherNames', 'backlinks', 'volumes', 'profiles', 'siteAudit', 'website', 'derive', 'narrative', 'render'] as const
 export type StageName = (typeof STAGES)[number]
 export type StageState = 'running' | 'done' | 'unavailable' | 'skipped' | 'waiting'
 export interface Progress { stage: StageName; state: StageState; detail: string }
@@ -33,6 +34,8 @@ export interface RunOptions {
   apifyCache?: CallCache
   // Tests: a fake hosted (Apify) site reader; the website stage then reads only through it.
   apifyRun?: ActorRunner
+  // The review step (reviewStep.ts). Absent: no check and no question (the command-line run, tests).
+  review?: ReviewHook
   // Skip the HTML, PDF and PNG output (tests that only compare data).
   skipRender?: boolean
   // ISO date (YYYY-MM-DD) of the run; default: the date in run.json, else today.

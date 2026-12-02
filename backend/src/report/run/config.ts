@@ -28,6 +28,11 @@ export const RunConfig = z.object({
   services: z.array(z.string().min(1).max(60)).max(30).optional(),
   // Replaces the derived list, with no search-volume check. Max 8.
   treatmentsOverride: z.array(z.string().min(1).max(60)).max(8).optional(),
+  // Set by the review step (reviewStep.ts) from the user's answer. searchAs: the business type the searches start from in place of
+  // Google's primary category (its extra categories are then not read as services). reviewed: the check was answered, so a run that
+  // uses this config is not asked again.
+  searchAs: z.string().trim().min(2).max(80).optional(),
+  reviewed: z.boolean().optional(),
   // Name of the rival to show on page 6 instead of the largest in the door search. Reserved: not read yet.
   competitorOverride: z.string().min(1).optional(),
   // An OpenSEO site audit of this site (5 pages or more, completed) at most this many days old is read as is

@@ -25,6 +25,7 @@ import type { MapsRunner } from './mapsLookup'
 import { readManifest, writeManifest } from './runStore'
 import { Notes, makeRunner, reasonOf, sectionOf } from './runner'
 import type { Runner } from './runner'
+import { reviewStep } from './reviewStep'
 import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments, siteMismatchNote } from './setup'
 import type { Identified } from './setup'
 import type { Located } from './setup'
@@ -349,8 +350,10 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   located.warnings.forEach(w => { const shown = marketNote(w); if (shown) notes.add(13, shown); else notes.log(w) })
   noProfileNotes(located, notes)
   run.emit('locations', 'done', `${located.resolved.length} of ${located.meta.length} with a Google profile`)
-  const plans = await plan(config, located, o, notes, run)
-  const env: Env = { config, located, plan: plans, session: o.session, o, notes }
+  const reviewed = await reviewStep(config, located, o, run)
+  if ('cancelled' in reviewed) return failedAt(o, notes, reviewed.cancelled)
+  const plans = await plan(reviewed.config, located, o, notes, run)
+  const env: Env = { config: reviewed.config, located, plan: plans, session: o.session, o, notes }
   const sections = await collectAll(env, run, runDate)
   reuseNote(env)
   return finishSafely(env, run, sections, runDate)

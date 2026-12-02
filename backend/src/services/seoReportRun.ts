@@ -27,6 +27,8 @@ import type { PdfResult } from './seoRunRender'
 import { guardRun, startHeartbeat } from './seoRunGuard'
 import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, packPartial, runIsBusy, savePartial, touchRun, writeProgress } from './seoRunStore'
 import { pgCallCache } from './callCacheStore'
+import { askAndWait } from './seoReviewState'
+import type { ReviewQuestion } from '../report/run/reviewStep'
 
 // Railway runs this service with NODE_ENV=development, so the server is recognised by its Railway variable too.
 const onServer = (): boolean => process.env.NODE_ENV === 'production' || Boolean(process.env.RAILWAY_ENVIRONMENT)
@@ -87,7 +89,7 @@ class Tracker {
   constructor(private readonly id: string) {}
   push(p: Progress, used: number): void {
     // The narrative stage reports the path of its handoff request file; that is not for a browser.
-    this.latest.set(p.stage, p.state === 'waiting' ? { ...p, detail: 'waiting for the narrative' } : p)
+    this.latest.set(p.stage, p.state === 'waiting' && p.stage === 'narrative' ? { ...p, detail: 'waiting for the narrative' } : p)
     const snapshot = [...this.latest.values()]
     this.chain = this.chain.then(() => writeProgress(this.id, snapshot, used))
   }
@@ -186,7 +188,7 @@ async function prepare(config: RunConfig, maxCalls: number, runDir: string, sign
 }
 
 // Never rejects: whatever happens ends in the run's row being finished or failed, with the calls it made.
-async function execute(id: string, config: RunConfig, maxCalls: number, handle: RunHandle): Promise<void> {
+async function execute(id: string, config: RunConfig, maxCalls: number, businessType: string, handle: RunHandle): Promise<void> {
   const runDir = path.join(runsRoot(), id)
   const tracker = new Tracker(id)
   let prepared: Prepared | null = null
@@ -199,7 +201,9 @@ async function execute(id: string, config: RunConfig, maxCalls: number, handle: 
     handle.session = session
     const mode = narrativeMode(replayDir() !== null)
     await selectProject(session)
-    const outcome = await runReport(prepared.config, { session, runDir, skipRender: true, narrative: { mode }, ...(prepared.cache ? { apifyCache: prepared.cache } : {}), onProgress: p => tracker.push(p, session.spent()) })
+    // A replay answers from its own saved files, so it is never reviewed.
+    const review = replayDir() ? {} : { review: { typedType: businessType, ask: (q: ReviewQuestion) => askAndWait(id, q, handle.abort.signal) } }
+    const outcome = await runReport(prepared.config, { session, runDir, skipRender: true, narrative: { mode }, ...review, ...(prepared.cache ? { apifyCache: prepared.cache } : {}), onProgress: p => tracker.push(p, session.spent()) })
     await tracker.flush()
     // Past the time limit most sections came back unavailable only because the run was stopped; that is not a report.
     if (handle.abort.signal.aborted) { await keepCollected(id, outcome); throw new RunStopped('the report') }
@@ -222,9 +226,9 @@ async function execute(id: string, config: RunConfig, maxCalls: number, handle: 
 
 // At the time limit the run is stopped through its session, so it cannot keep buying. Its row is failed by the run itself
 // (with the calls it made); only a run that ignores the stop is failed from here, still with the calls it made.
-function startGuarded(id: string, config: RunConfig, maxCalls: number, key: string): void {
+function startGuarded(id: string, config: RunConfig, maxCalls: number, businessType: string, key: string): void {
   const handle: RunHandle = { abort: new AbortController(), session: null }
-  const work = execute(id, config, maxCalls, handle)
+  const work = execute(id, config, maxCalls, businessType, handle)
   const gaveUp = (): Promise<void> => failRun(id, TIMEOUT_MESSAGE, scrubbed(callLog(handle.session?.calls() ?? [])), handle.session?.spent() ?? 0)
   void guardRun(work, handle.abort, gaveUp, { limitMs: RUN_TIMEOUT_MS, graceMs: STOP_GRACE_MS })
   // The business stays locked until the run has really ended, so a run that is still going cannot be joined by a second one.
@@ -253,7 +257,7 @@ export async function startRun(user: string, body: unknown): Promise<Record<stri
   try {
     if (!(await consumeEstimate(est.id))) throw new RequestError('This estimate was already used. Run the estimate again', 410)
     const row = await insertRun({ domain, targetUrl: config.company.url, businessType: est.business_type, businessName: config.company.name, city: config.locations[0]?.city ?? null, leadId: est.lead_id, config, maxCalls: est.max_calls, estimateId: est.id })
-    startGuarded(row.id as string, config, est.max_calls, key)
+    startGuarded(row.id as string, config, est.max_calls, est.business_type, key)
     return row
   } catch (e) {
     active.delete(key)

@@ -149,6 +149,23 @@ export interface RunEstimate {
 
 export type RunStageState = 'pending' | 'running' | 'done' | 'unavailable' | 'skipped' | 'waiting'
 
+// The check a running report waits on before it buys anything (fit and spelling). `fixes` are offers, never applied unless accepted.
+export interface ReviewQuestion {
+  fit: 'yes' | 'maybe' | 'no'
+  reason: string
+  fixes: Array<{ typed: string; suggestion: string }>
+  source: 'ai' | 'wordlist'
+  typedType: string
+  typedServices: string[]
+  businessName: string
+  google: Array<{ title: string | null; categories: string[] }>
+}
+
+export type ReviewAnswer =
+  | { choice: 'typed'; type: string; services: string[] }
+  | { choice: 'google' }
+  | { choice: 'cancel' }
+
 export interface RunStatus {
   id: string
   status: SeoStatus
@@ -160,6 +177,8 @@ export interface RunStatus {
   pdfNote: string | null
   narrativeSource: 'ai' | 'handoff' | 'template' | null
   createdAt: string
+  // Absent on an older server; null when the run is not waiting for an answer.
+  review?: ReviewQuestion | null
 }
 
 export interface RunEstimateInput {

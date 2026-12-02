@@ -224,7 +224,8 @@ export interface TreatmentRun { plan: TreatmentPlan; notes: string[]; services: 
 // `saved` is the service list a first attempt of this run derived, so a resumed run asks the same keywords (the site may have changed).
 export async function planTreatments(config: RunConfig, session: RunSession, located: Located, get: Getter | undefined, saved: string[] | null = null): Promise<TreatmentRun> {
   const cats = categoriesOf(located)
-  const primaries = cats.flatMap(c => (c[0] ? [c[0]] : []))
+  // A type the user answered the review with replaces Google's primary category, and Google's extra categories stop being services.
+  const primaries = config.searchAs ? [config.searchAs] : cats.flatMap(c => (c[0] ? [c[0]] : []))
   const notes: string[] = []
   // An empty list is "none given": a form's blank list or a first attempt that found nothing must not switch discovery off.
   const given = config.services?.length ? config.services : null
@@ -233,7 +234,7 @@ export async function planTreatments(config: RunConfig, session: RunSession, loc
   const derived = !config.treatmentsOverride?.length && !given && !kept
   if (derived) {
     const nearTown = nearbyTownTest(located.forCity.flatMap(l => anchorOf(l) ?? []), located.forCity.map(l => l.city))
-    const got = await deriveServices(config.company.url, cats, located.forCity.map(l => l.city), get, businessNames(config, located), nearTown)
+    const got = await deriveServices(config.company.url, config.searchAs ? [] : cats, located.forCity.map(l => l.city), get, businessNames(config, located), nearTown)
     services = got.services
     notes.push(...got.warnings)
   }

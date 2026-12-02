@@ -7,6 +7,7 @@ import { STAGES } from '../report/run/types'
 import { startRun } from '../services/seoReportRun'
 import { citySuggestions } from '../services/seoCities'
 import { checkServices } from '../services/seoHealth'
+import { answerReview, pendingQuestion } from '../services/seoReviewState'
 import { EstimateRequest, RequestError, createEstimate } from '../services/seoRunConfig'
 import { NO_PDF_NOTE, htmlReport } from '../services/seoRunRender'
 import { readDataRow, readStatus } from '../services/seoRunStore'
@@ -72,8 +73,19 @@ function statusView(row: StatusRow): Record<string, unknown> {
     stages: STAGES.map(stage => ({ stage, state: seen.get(stage)?.state ?? 'pending', detail: seen.get(stage)?.detail ?? '' })),
     callsUsed: row.run_calls_used ?? 0, maxCalls: row.run_max_calls,
     pdfStatus: row.pdf_status, pdfNote: row.pdf_note, narrativeSource: row.narrative_source,
+    review: pendingQuestion(row.id),
   }
 }
+
+// The admin's answer to the check a running report is waiting on (fit and spelling). One answer per question.
+seoRunRouter.post('/:id/review', limit(30), (req, res) => {
+  const id = idOf(req.params.id)
+  if (!id) { res.status(400).json({ error: 'Invalid report id' }); return }
+  const result = answerReview(id, req.body)
+  if (result === 'invalid') { res.status(400).json({ error: 'Check the answer: some values are not valid' }); return }
+  if (result === 'none') { res.status(409).json({ error: 'This report is not waiting for an answer' }); return }
+  res.json({ ok: true })
+})
 
 seoRunRouter.get('/:id/status', async (req, res) => {
   const id = idOf(req.params.id)
