@@ -7,7 +7,7 @@ import { onePageReason, pastFailureReason } from './siteAudit/skip'
 import { failure } from './siteAudit/types'
 import type { AuditResult } from './siteAudit/types'
 import { resolveReachableOrigin } from './website/origin'
-import type { OriginOptions } from './website/origin'
+import type { Attempt, OriginOptions } from './website/origin'
 import type { Getter } from './website/http'
 import { plainReason } from './reason'
 
@@ -18,7 +18,9 @@ import { plainReason } from './reason'
 //   2. The newest one at most `maxAgeDays` old is read as is (get_audit_status, get_audit_pages,
 //      get_audit_issues, all free). run_site_audit is not called.
 //   3. Otherwise, when allowed, one new audit (50 pages, no JavaScript, no Lighthouse; the same options
-//      as the v0 report) on the reachable origin, polled with the free get_audit_status.
+//      as the v0 report) on the reachable origin, polled with the free get_audit_status. When our own server cannot reach the
+//      site, the audit is still sent to OpenSEO (its crawler may get in where ours is turned away); only a host that is not a
+//      public address stops it.
 //   4. A new audit is skipped, recorded as not-run with a plain reason, when it cannot pay off (siteAudit/skip.ts): an audit
 //      of this site inside the reuse window already read 1 page or failed, or the home page links to no other page and no
 //      sitemap lists one.
@@ -149,12 +151,29 @@ async function poll(ctx: AuditContext, o: AuditOptions, id: string): Promise<Aud
   return `it did not finish within ${secs % 60 === 0 ? `${secs / 60} minutes` : `${secs} seconds`}`
 }
 
-async function runNew(ctx: AuditContext, o: AuditOptions): Promise<AuditResult> {
+const NOT_PUBLIC = 'does not resolve to a public address'
+
+// The audit is OpenSEO's own crawl, so our server failing to reach the site (a reset, a TLS error, a timeout, often a firewall that
+// drops our server's requests) is no reason to withhold it. The one thing that stops it is a host that is not a public address:
+// that is a safety rule, and OpenSEO would be asked to fetch something it should not. The first host that does resolve publicly is audited.
+function unreachedOrigin(tried: Attempt[]): string | null {
+  return tried.find(t => !t.outcome.includes(NOT_PUBLIC))?.origin ?? null
+}
+
+async function auditTarget(ctx: AuditContext, o: AuditOptions): Promise<{ origin: string } | { stop: AuditResult }> {
   const where = await resolveReachableOrigin(ctx.company.url, o.get, { isPublic: o.isPublic })
-  if (!where.ok) return failure('unavailable', `no audit was started: ${where.reason}`, false)
-  const onePage = await onePageReason(where.origin, ctx.company.domain, where.robots, o.get)
-  if (onePage) return failure('not-run', onePage, false)
-  const url = `${where.origin}/`
+  if (where.ok) {
+    const onePage = await onePageReason(where.origin, ctx.company.domain, where.robots, o.get)
+    return onePage ? { stop: failure('not-run', onePage, false) } : { origin: where.origin }
+  }
+  const origin = unreachedOrigin(where.tried)
+  return origin ? { origin } : { stop: failure('unavailable', `no audit was started: ${where.reason}`, false) }
+}
+
+async function runNew(ctx: AuditContext, o: AuditOptions): Promise<AuditResult> {
+  const target = await auditTarget(ctx, o)
+  if ('stop' in target) return target.stop
+  const url = `${target.origin}/`
   const start = (): Promise<OpenSeoResult> => ctx.session.callStructured('run_site_audit', { url, maxPages: AUDIT_MAX_PAGES, renderJavaScript: false, runLighthouse: false })
   const id = startedAuditId(await (o.paid ? o.paid(start) : start()))
   if (!id) return failure('unavailable', 'OpenSEO did not return an audit id for the new audit', false)
