@@ -8,8 +8,8 @@ import { DEFAULT_VOCAB, vocabOf, type NameVocab } from './tradeWords'
 import { plainReason } from './reason'
 import { placeOf } from '../../lib/usStates'
 
-// Page 8: 4 assistants x 2 questions, one explore_prompt call per question with
-// all four models (web search on, no country: Gemini rejects it). Every verdict
+// Page 8: 4 assistants x 2 questions. Per question, two explore_prompt calls: the three
+// that take a search country (US), then Gemini alone with no country (it rejects one). Every verdict
 // field is code over the answer text. brandMentioned and matchedBrand from the
 // tool are never read as a verdict. No projectId here: the ToolSession adds it.
 
@@ -24,6 +24,15 @@ const MODELS = [
   { id: 'gemini', label: 'Gemini' }, { id: 'claude', label: 'Claude' },
 ] as const
 const MAX_QUOTE = 160
+// Owner's decision: answers reflect US search results only.
+const SEARCH_COUNTRY = 'US'
+const GEMINI = 'gemini'
+interface ExploreCall { models: readonly string[]; country?: string }
+// Gemini's tool rejects a search country, so it is asked in a call of its own.
+const EXPLORE_CALLS: readonly ExploreCall[] = [
+  { models: MODELS.map(m => m.id).filter(id => id !== GEMINI), country: SEARCH_COUNTRY },
+  { models: [GEMINI] },
+]
 
 const RawCitation = z.object({ url: z.string(), domain: z.string().nullish(), title: z.string().nullish() })
 const RawResult = z.discriminatedUnion('status', [
@@ -286,20 +295,31 @@ export function parseExplore(r: OpenSeoResult): z.infer<typeof RawResult>[] {
 
 interface Asked { q: AiQuestion; got: Map<string, RawSuccess>; error: string | null }
 
-// One retry for models that errored or returned nothing, asking only for those; answers already cached cost nothing.
+// The country key is absent for a call with no country: the tool rejects it for Gemini.
+function exploreArgs(ctx: CollectContext, prompt: string, models: string[], country?: string): Record<string, unknown> {
+  return { prompt, models, highlightBrand: ctx.company.name, webSearch: true, ...(country ? { webSearchCountryCode: country } : {}) }
+}
+
+// One retry per call for models that errored or returned nothing, asking only for those; answers already held cost nothing.
 // A reply whose shape cannot be read is not asked for again: it would come back the same and be paid for twice.
-async function askQuestion(ctx: CollectContext, q: AiQuestion): Promise<Asked> {
-  const asked: Asked = { q, got: new Map(), error: null }
-  for (let attempt = 0; attempt < 2 && asked.got.size < MODELS.length; attempt++) {
-    const missing = MODELS.filter(m => !asked.got.has(m.id)).map(m => m.id)
+async function askCall(ctx: CollectContext, asked: Asked, call: ExploreCall): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const missing = call.models.filter(m => !asked.got.has(m))
+    if (missing.length === 0) return
     try {
-      const r = await ctx.session.callStructured('explore_prompt', { prompt: q.text, models: missing, highlightBrand: ctx.company.name, webSearch: true })
+      const r = await ctx.session.callStructured('explore_prompt', exploreArgs(ctx, asked.q.text, missing, call.country))
       for (const x of parseExplore(r)) if (x.status === 'success' && x.text.trim()) asked.got.set(x.model, x)
     } catch (e) {
       asked.error = plainReason(e, 160)
-      if (e instanceof ExploreShapeError) break
+      if (e instanceof ExploreShapeError) return
     }
   }
+}
+
+// A failed call costs only its own models: answers from the other call are kept.
+async function askQuestion(ctx: CollectContext, q: AiQuestion): Promise<Asked> {
+  const asked: Asked = { q, got: new Map(), error: null }
+  for (const call of EXPLORE_CALLS) await askCall(ctx, asked, call)
   return asked
 }
 

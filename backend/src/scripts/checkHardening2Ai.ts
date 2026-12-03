@@ -53,16 +53,16 @@ async function partialParse(): Promise<void> {
 
   const noUrl = fake((_n, models) => ({ results: models.map(m => ({ ...ok(m), citations: [{ title: 'a page with no url' }] })) }))
   const sec2 = await collectAiCheck(makeCtx(noUrl.session))
-  check(sec2.status === 'ok' && noUrl.calls.length === 2, `a citation with no url costs no second call (${noUrl.calls.length} calls for 2 questions)`)
+  check(sec2.status === 'ok' && noUrl.calls.length === 4, `a citation with no url costs no second call (${noUrl.calls.length} calls for 2 questions, 2 calls each)`)
 
   const unreadable = fake(() => ({ weird: true }))
   const sec3 = await collectAiCheck(makeCtx(unreadable.session))
-  check(sec3.status === 'unavailable' && unreadable.calls.length === 2, `an answer in an unreadable shape is not asked for again (${unreadable.calls.length} calls for 2 questions)`)
+  check(sec3.status === 'unavailable' && unreadable.calls.length === 4, `an answer in an unreadable shape is not asked for again (${unreadable.calls.length} calls for 2 questions, one call for the three and one for Gemini)`)
 
   let n = 0
   const flaky = fake((_c, models) => (++n === 1 ? new Error('provider 502') : all(models)))
   const sec4 = await collectAiCheck(makeCtx(flaky.session))
-  check(sec4.status === 'ok' && flaky.calls.length === 3 && flaky.calls[1]?.length === 4, `a transport failure is still retried once (${flaky.calls.length} calls for 2 questions)`)
+  check(sec4.status === 'ok' && flaky.calls.length === 5 && flaky.calls[1]?.length === 3, `a transport failure is still retried once (${flaky.calls.length} calls for 2 questions)`)
 }
 
 async function dropped(): Promise<void> {
@@ -70,7 +70,7 @@ async function dropped(): Promise<void> {
   const noClaude = fake((_n, models) => ({ results: models.filter(m => m !== 'claude').map(m => ok(m)) }))
   const sec = await collectAiCheck(makeCtx(noClaude.session))
   check(sec.status === 'ok' && JSON.stringify(sec.dropped) === '["Claude"]', `the section lists Claude as dropped (${sec.status === 'ok' ? JSON.stringify(sec.dropped) : sec.status})`)
-  check(noClaude.calls.length === 4 && noClaude.calls[1]?.join() === 'claude', 'the missing model is asked once more per question, alone, and no more')
+  check(noClaude.calls.length === 6 && noClaude.calls[1]?.join() === 'claude', 'the missing model is asked once more per question, alone, and no more')
 }
 
 function aliases(): void {

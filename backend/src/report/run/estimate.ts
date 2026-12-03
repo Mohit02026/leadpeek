@@ -88,7 +88,7 @@ export function planRun(config: RunConfig, maxCalls: number | null, audit: Audit
     step('standing', 'get_local_serp_results', pairs, null, `front-door map searches, ${pairs} location-and-search pairs`),
     ...citySteps(pairs),
     step('grids', 'get_local_rank_grid', locations + 1, null, `${locations} grids of 25 points plus one 25-point off-view test`),
-    step('aiCheck', 'explore_prompt', 2, null, '2 questions asked of 4 assistants (one retry for a model that fails)'),
+    step('aiCheck', 'explore_prompt', 4, null, '2 questions asked of 4 assistants in 2 calls each: three with web search in the US, then Gemini alone (one retry for a model that fails)'),
     ...otherNameSteps(locations),
     step('backlinks', 'get_backlinks_overview', 1, BACKLINKS_OVERVIEW, 'scope subdomains, spam filtered'),
     step('volumes', 'get_keyword_metrics', 1, null, `monthly searches for the ${pairs} city searches`),
