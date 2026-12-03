@@ -3,11 +3,17 @@ import type { CollectContext, ResolvedLocation } from './context'
 import type { Location, Provenance } from '../types'
 import { plainReason } from './reason'
 import { hasOpeningHours } from './profileHours'
-import { fold, namesMatch } from './nameMatch'
+import { namesMatch, norm } from './nameMatch'
 import { placeOf, stateName } from '../../lib/usStates'
 import { placeKey } from '../../lib/usPlaces'
 import { chooseCity, judgeTypedCity } from './typedCity'
 import type { CityChoice, TypedCity } from './typedCity'
+import { pickCity } from './pickCity'
+import type { SerpLoc } from './pickCity'
+import { matchGoogleCity } from '../../lib/googlePlaces'
+import type { GoogleCity } from '../../lib/googlePlaces'
+
+export { pickCity }
 
 // R1.1 part 1: input locations (name or Google profile link, optional address and
 // phone) -> ResolvedLocation[]. Coordinates, cid and title always come from the
@@ -25,13 +31,16 @@ export interface LocationInput {
   phone?: string
   city?: string
   region?: string
+  // A place picked from Google's list: its name and code are the search location, with no matching and no lookup.
+  google?: { name: string; code: number }
 }
 export interface ResolveInput {
   company: { name: string; url: string }
   locations: LocationInput[]
   countryCode?: string
 }
-export type ResolveContext = Pick<CollectContext, 'session' | 'now'>
+// googleCities: tests and dry runs pass their own list; production leaves it out and the bundled file is read.
+export type ResolveContext = Pick<CollectContext, 'session' | 'now'> & { googleCities?: GoogleCity[] }
 
 export interface BusinessProfile {
   cid: string
@@ -94,7 +103,6 @@ const SerpLocations = z.object({
 export const provenance = (ctx: Pick<CollectContext, 'now'>, tool: string, query?: string): Provenance =>
   ({ tool, ...(query === undefined ? {} : { query }), at: ctx.now() })
 
-export const norm = (s: string): string => fold(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
 export const slug = (s: string): string => norm(s).replace(/ /g, '-')
 const host = (s: string): string => s.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]
 const last10 = (s: string): string => s.replace(/\D/g, '').slice(-10)
@@ -174,22 +182,14 @@ export function judgeMatch(input: LocationInput, wanted: string, p: BusinessProf
   return namesMatch(p.title, wanted) ? null : `profile "${p.title}" found, but its name and website do not match "${wanted}"`
 }
 
-interface SerpLoc { name: string; code: number }
 interface Run { ctx: ResolveContext; input: ResolveInput; cc: string; cities: Map<string, SerpLoc | null>; warnings: string[] }
 
-export function pickCity(list: z.infer<typeof SerpLocations>['locations'], city: string, region: string | null): SerpLoc | null {
-  // Census says "St. Louis", Google says "Saint Louis": both spellings of one name count.
-  const same = (name: string): boolean => norm(name) === norm(city) || placeKey(name) === placeKey(city)
-  const cities = list.filter(l => l.locationType === 'City' && same(l.locationName.split(',')[0]))
-  // A state that was given is a filter, not a hint: a lone city of another state would put the report in the wrong market.
-  const state = region ? norm(stateName(region)) : ''
-  const hit = state ? cities.find(l => norm(l.locationName).includes(state)) : cities.length === 1 ? cities[0] : undefined
-  return hit ? { name: hit.locationName, code: hit.locationCode } : null
-}
-
+// The bundled Google list names a US city without a paid call; only a city it cannot settle (no match, or two candidates) is asked live.
 async function serpLocation(run: Run, city: string, region: string | null, cc: string): Promise<SerpLoc | null> {
   const key = `${norm(city)}|${norm(region ?? '')}|${cc}`
   if (run.cities.has(key)) return run.cities.get(key) ?? null
+  const bundled = cc === 'us' ? matchGoogleCity(city, region, run.ctx.googleCities) : null
+  if (bundled?.status === 'match') { run.cities.set(key, bundled.loc); return bundled.loc }
   const query = region ? `${city}, ${stateName(region)}` : city
   const ask = async (): Promise<z.infer<typeof SerpLocations>> =>
     SerpLocations.parse((await run.ctx.session.callStructured('search_serp_locations', { query, countryCode: cc })).structured)
@@ -219,7 +219,7 @@ async function lookup(run: Run, wanted0: LocationInput, typedText: string): Prom
   const wanted = li.name ?? (li.profileUrl && !cid ? nameFromLink(li.profileUrl) : null) ?? run.input.company.name
   if (!cid) {
     const named = li.city && !norm(wanted).includes(norm(li.city)) ? `${wanted} ${li.city}` : wanted
-    const loc = li.city && typed?.use !== 'skip' ? await serpLocation(run, li.city, li.region ?? null, run.cc) : null
+    const loc = li.google ?? (li.city && typed?.use !== 'skip' ? await serpLocation(run, li.city, li.region ?? null, run.cc) : null)
     args = { businessName: named, ...(loc ? { locationCode: loc.code } : {}) }
   }
   // The data provider sometimes answers a temporary 500; one more try costs one call and saves a run that would fail at its first step.
@@ -250,7 +250,7 @@ function locationOf(d: Draft, id: string, label: string, city: string, region: s
 async function entryFor(run: Run, d: Draft, id: string, label: string, pick: CityChoice & { city: string }, dup: boolean): Promise<LocationResolution> {
   const p = d.profile
   const { city } = pick
-  const loc = pick.skip ? null : await serpLocation(run, city, pick.region, p?.countryCode ?? run.cc)
+  const loc = d.input.google ?? (pick.skip ? null : await serpLocation(run, city, pick.region, p?.countryCode ?? run.cc))
   const location = locationOf(d, id, label, city, pick.region)
   if (!p || dup || p.latitude === null || p.longitude === null) {
     const reason = dup ? 'resolved to the same profile as an earlier location' : (d.reason ?? 'the profile has no coordinates')

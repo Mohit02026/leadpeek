@@ -11,6 +11,9 @@ import type { CallPlan } from '../report/run/estimate'
 import { stableStringify } from '../report/run/runStore'
 import { readCities } from './seoCities'
 import type { CityReading } from './seoCities'
+import { googleCityOf } from '../lib/googleSuggest'
+
+const NOT_IN_LIST = "That place is not in Google's list: pick the city from the suggestions"
 
 // Turns what the admin typed (and, optionally, a lead) into a RunConfig, and decides the
 // call cap. The cap is chosen on the server: a client may ask for a lower one, never above
@@ -56,6 +59,8 @@ const LocationInput = z.object({
   region: opt(z.string().trim().min(2).max(40)),
   // Not checked as a URL here: text that is not a link is an unreadable link, and the estimate says so instead of a generic error.
   profileUrl: opt(z.string().trim().max(500)),
+  // The pick from the city box's suggestions; checked against Google's list in fromInput, never trusted as sent.
+  google: opt(z.object({ name: z.string().trim().min(1).max(200), code: z.number().int().positive() }).strict()),
 }).strict()
 
 export const EstimateRequest = z.object({
@@ -98,8 +103,14 @@ function leadLocation(l: LeadRow): LocationConfig {
 // "Houston, TX" typed into the single city box.
 const cityLocation = (raw: string): LocationConfig => clean(placeOf(raw))
 
-// The same split for the locations list the form sends: a state typed in its own field wins over the city's tail.
-const fromInput = (l: z.infer<typeof LocationInput>): LocationConfig => clean({ ...l, ...placeOf(l.city, l.region) })
+// The same split for the locations list the form sends: a state typed in its own field wins over the city's tail. A pick from the
+// suggestions is read from Google's row for it, so a forged name or code cannot name a place the list does not have.
+function fromInput(l: z.infer<typeof LocationInput>): LocationConfig {
+  if (!l.google) return clean({ ...l, ...placeOf(l.city, l.region) })
+  const row = googleCityOf(l.google)
+  if (!row) throw new RequestError(NOT_IN_LIST)
+  return clean({ ...l, city: row.name, region: row.state, google: l.google })
+}
 
 function siteUrl(raw: string | null | undefined): string {
   const url = raw ? normalizeUrl(raw) : null

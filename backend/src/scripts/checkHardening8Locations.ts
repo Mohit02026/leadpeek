@@ -48,7 +48,7 @@ function fake(profile: Profile | null): Calls {
 const service = (at: { lat: number; lon: number }): Profile => ({ lat: at.lat, lon: at.lon })
 
 async function run(c: Calls, loc: LocationInput, countryCode?: string): Promise<Resolution> {
-  return resolveLocations({ session: c.session, now: () => NOW }, { company: COMPANY, locations: [loc], ...(countryCode ? { countryCode } : {}) })
+  return resolveLocations({ session: c.session, now: () => NOW, googleCities: [] }, { company: COMPANY, locations: [loc], ...(countryCode ? { countryCode } : {}) })
 }
 const has = (r: Resolution, ...parts: string[]): boolean => r.warnings.some(w => parts.every(p => w.includes(p)))
 

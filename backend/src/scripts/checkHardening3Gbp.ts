@@ -30,7 +30,7 @@ function session(reply: unknown, calls: Array<Record<string, unknown>>): ToolSes
 }
 
 async function run(reply: unknown, locations: LocationInput[], calls: Array<Record<string, unknown>> = []): ReturnType<typeof resolveLocations> {
-  return resolveLocations({ session: session(reply, calls), now: () => NOW }, { company: COMPANY, locations })
+  return resolveLocations({ session: session(reply, calls), now: () => NOW, googleCities: [] }, { company: COMPANY, locations })
 }
 
 async function cityGuard(): Promise<void> {

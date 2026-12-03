@@ -100,7 +100,7 @@ export function expectedJson(): { meta: { locations: Array<Record<string, unknow
 const fails: string[] = []
 const check = (ok: boolean, what: string): void => { if (!ok) fails.push(what); out(`${ok ? 'ok  ' : 'FAIL'} ${what}`) }
 const run = (company: ResolveInput['company'], locations: LocationInput[], fail: string[] = []): Promise<Resolution> =>
-  resolveLocations({ session: makeStub(fail).session, now: () => NOW }, { company, locations })
+  resolveLocations({ session: makeStub(fail).session, now: () => NOW, googleCities: [] }, { company, locations })
 
 async function glowResolution(): Promise<Resolution> {
   const r = await run(GLOW_COMPANY, GLOW_LOCATIONS)
@@ -153,7 +153,7 @@ async function edgeScenarios(): Promise<void> {
     if (name === 'get_business_profile' && ++profileCalls === 1) throw new Error('Internal SE Server Error. The data provider is temporarily unavailable')
     return flaky.session.callStructured(name, args)
   } }
-  const g2 = await resolveLocations({ session, now: () => NOW }, { company: GLOW_COMPANY, locations: [GLOW_LOCATIONS[0]] })
+  const g2 = await resolveLocations({ session, now: () => NOW, googleCities: [] }, { company: GLOW_COMPANY, locations: [GLOW_LOCATIONS[0]] })
   check(g2.resolved.length === 1 && profileCalls === 2, `one retry resolves the location (profile calls ${profileCalls})`)
   out('\nScenario H: search_serp_locations fails (no guessed Google location name)')
   const h = await run(GLOW_COMPANY, GLOW_LOCATIONS, ['search_serp_locations'])

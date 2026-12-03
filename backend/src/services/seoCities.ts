@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import { resolvePlace, suggestPlaces } from '../lib/usPlaces'
-import type { Suggestion } from '../lib/usPlaces'
+import { matchGoogleCity } from '../lib/googlePlaces'
+import { labelOfGoogleName, suggestGooglePlaces } from '../lib/googleSuggest'
+import type { GoogleSuggestion } from '../lib/googleSuggest'
 
 // The city box of the report form: suggestions while typing, and what a typed city will be read as when the estimate is made.
-// Both use the bundled US place list the run itself uses; neither makes any paid call.
+// Both use Google's own location list, the one a run names a city with; neither makes any paid call.
 
 export const DEFAULT_SUGGESTIONS = 8
 export const MAX_SUGGESTIONS = 10
@@ -13,13 +14,13 @@ export const CitiesQuery = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_SUGGESTIONS).optional(),
 })
 
-export type CitiesResult = { status: 200; body: { suggestions: Suggestion[] } } | { status: 400; body: { error: string } }
+export type CitiesResult = { status: 200; body: { suggestions: GoogleSuggestion[] } } | { status: 400; body: { error: string } }
 
 // Handler logic of GET /seo/cities, kept free of Express so it can be tested directly. The error text never echoes the input or the schema.
 export function citySuggestions(query: unknown): CitiesResult {
   const parsed = CitiesQuery.safeParse(query)
   if (!parsed.success) return { status: 400, body: { error: 'Enter 1 to 80 characters for the city' } }
-  return { status: 200, body: { suggestions: suggestPlaces(parsed.data.q, parsed.data.limit ?? DEFAULT_SUGGESTIONS) } }
+  return { status: 200, body: { suggestions: suggestGooglePlaces(parsed.data.q, parsed.data.limit ?? DEFAULT_SUGGESTIONS) } }
 }
 
 export interface CityReading {
@@ -30,28 +31,31 @@ export interface CityReading {
   note?: string
 }
 
-const SHOWN_STATES = 6
+// A location as the run keeps it: the typed city and region, and the Google pick when the form made one.
+export interface CityLocation { city?: string; region?: string; google?: { name: string; code: number } }
 
-// Same judgement as report/collect/typedCity: a name shared by two or more states is ambiguous; one state with several places of the
-// name is left to Google's own list, so it is "unknown" here (the city goes through as typed).
-export function readCity(typed: string, city: string | undefined, region: string | undefined): CityReading {
+const NOT_IN_LIST = "Not in Google's list: pick a place from the suggestions"
+
+// A pick from the form is read as that Google place, with no matching. A typed city is read the way the run reads it (the bundled list,
+// one City row or none); a name that is not on the list is not searched as if it were.
+export function readCity(typed: string, loc: CityLocation): CityReading {
   const text = typed.trim()
-  if (!city?.trim()) return { typed: '', status: 'none' }
-  const r = resolvePlace(city, region ?? null)
-  if (r.status === 'exact' || r.status === 'fuzzy') {
-    const place = `${r.place.name}, ${r.place.stateName}`
-    return { typed: text, status: r.status, place, note: r.status === 'fuzzy' ? `Read '${text}' as ${place}` : `Searching in: ${place}` }
+  if (loc.google) {
+    const place = labelOfGoogleName(loc.google.name)
+    return { typed: text, status: 'exact', place, note: `Searching in: ${place}` }
   }
-  if (r.status === 'ambiguous') {
-    const states = [...new Set(r.candidates.map(c => c.state))].sort()
-    if (states.length > 1) {
-      const names = new Set(r.candidates.map(c => c.name))
-      const shown = states.slice(0, SHOWN_STATES).join(', ') + (states.length > SHOWN_STATES ? ', ...' : '')
-      return { typed: text, status: 'ambiguous', states, note: `${names.size === 1 ? [...names][0] : text} exists in ${states.length} states (${shown}). Add the state for an accurate market.` }
-    }
+  if (!loc.city?.trim()) return { typed: '', status: 'none' }
+  const m = matchGoogleCity(loc.city, loc.region ?? null)
+  if (m.status === 'match') {
+    const place = labelOfGoogleName(m.loc.name)
+    return { typed: text, status: 'exact', place, note: `Searching in: ${place}` }
   }
-  return { typed: text, status: 'unknown', note: `Searching in: ${text || city} (used as typed)` }
+  if (m.status === 'ambiguous') {
+    const states = [...new Set(m.names.map(n => n.split(',').slice(-2)[0]))].sort()
+    return { typed: text, status: 'ambiguous', states, note: `${loc.city.trim()} matches ${m.names.length} places in Google's list: pick one from the suggestions` }
+  }
+  return { typed: text, status: 'unknown', note: NOT_IN_LIST }
 }
 
-export const readCities = (typed: string[], locations: Array<{ city?: string; region?: string }>): CityReading[] =>
-  locations.map((l, i) => readCity(typed[i] ?? '', l.city, l.region))
+export const readCities = (typed: string[], locations: CityLocation[]): CityReading[] =>
+  locations.map((l, i) => readCity(typed[i] ?? '', l))

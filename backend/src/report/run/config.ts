@@ -17,6 +17,9 @@ export const LocationConfig = z.object({
   // Needed only when no profile can be found, so city searches still work.
   city: z.string().min(1).optional(),
   region: z.string().min(1).optional(),
+  // A place picked from Google's own location list (its name and code as the list writes them): searched as is, with no lookup.
+  // The estimate checks the pair against the list; a config without it reads exactly as before.
+  google: z.object({ name: z.string().min(1).max(200), code: z.number().int().positive() }).strict().optional(),
 }).strict()
 export type LocationConfig = z.infer<typeof LocationConfig>
 

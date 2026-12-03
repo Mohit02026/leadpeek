@@ -61,29 +61,70 @@ const KNOX = [{ locationName: 'Knoxville,Tennessee,United States', locationCode:
 async function noAddress(): Promise<void> {
   out('\nB: a service-area profile (no street address) gets its Google location name from the typed city')
   const typed = session(KNOX)
-  const r = await safe('resolve typed city', () => resolveLocations({ session: typed.session, now: () => NOW }, { company: { name: 'Bee Busters', url: URL }, locations: [{ cid: '135599', city: 'Knoxville', region: 'Tennessee' }] }))
+  const r = await safe('resolve typed city', () => resolveLocations({ session: typed.session, now: () => NOW, googleCities: [] }, { company: { name: 'Bee Busters', url: URL }, locations: [{ cid: '135599', city: 'Knoxville', region: 'Tennessee' }] }))
   check(r?.resolved[0]?.serpLocationName === 'Knoxville,Tennessee,United States', 'the name returned by search_serp_locations is used', r?.resolved[0]?.serpLocationName ?? 'none')
   check(typed.calls.find(c => c.name === 'search_serp_locations')?.args.query === 'Knoxville, Tennessee', 'the query spells the state out', String(typed.calls.find(c => c.name === 'search_serp_locations')?.args.query))
 
   const dirty = session(KNOX)
-  const d = await safe('resolve city, tn', () => resolveLocations({ session: dirty.session, now: () => NOW }, { company: { name: 'Bee Busters', url: URL }, locations: [{ cid: '135599', city: 'Knoxville, tn' }] }))
+  const d = await safe('resolve city, tn', () => resolveLocations({ session: dirty.session, now: () => NOW, googleCities: [] }, { company: { name: 'Bee Busters', url: URL }, locations: [{ cid: '135599', city: 'Knoxville, tn' }] }))
   check(d?.resolved[0]?.serpLocationName === 'Knoxville,Tennessee,United States', 'a "City, tn" that reaches the resolver is split there as well', d?.resolved[0]?.serpLocationName ?? 'none')
   check(d?.resolved[0]?.city === 'Knoxville' && d?.resolved[0]?.region === 'Tennessee', 'the location keeps a bare city and a spelled-out state', `${d?.resolved[0]?.city} / ${d?.resolved[0]?.region}`)
   check(dirty.calls.find(c => c.name === 'search_serp_locations')?.args.query === 'Knoxville, Tennessee', 'the query never carries "tn"')
 
   // Knoxville is a place in several states, so a bare "Knoxville" is not guessed: the profile's map point names the place (Townsend, TN).
   const lone = session([{ locationName: 'Townsend,Tennessee,United States' }])
-  const l = await safe('resolve bare city, one result', () => resolveLocations({ session: lone.session, now: () => NOW }, { company: { name: 'Bee Busters', url: URL }, locations: [{ cid: '135599', city: 'Knoxville' }] }))
+  const l = await safe('resolve bare city, one result', () => resolveLocations({ session: lone.session, now: () => NOW, googleCities: [] }, { company: { name: 'Bee Busters', url: URL }, locations: [{ cid: '135599', city: 'Knoxville' }] }))
   check(l?.resolved[0]?.serpLocationName === 'Townsend,Tennessee,United States', 'a bare city shared by several states takes the place nearest the profile map point', l?.resolved[0]?.serpLocationName ?? 'none')
 
   const many = session([{ locationName: 'Knoxville,Tennessee,United States' }, { locationName: 'Knoxville,Iowa,United States' }])
-  const m = await safe('resolve bare city, two results', () => resolveLocations({ session: many.session, now: () => NOW }, { company: { name: 'Bee Busters', url: URL }, locations: [{ cid: '135599', city: 'Knoxville' }] }))
+  const m = await safe('resolve bare city, two results', () => resolveLocations({ session: many.session, now: () => NOW, googleCities: [] }, { company: { name: 'Bee Busters', url: URL }, locations: [{ cid: '135599', city: 'Knoxville' }] }))
   check(m?.resolved[0]?.serpLocationName === '' && !!m?.warnings.some(w => w.includes('no Google location name')), 'two cities and no state: not guessed, and the warning says so', m?.warnings.join(' | '))
 
   const one = pickCity([{ locationName: 'Knoxville,Tennessee,United States', locationCode: 1, locationType: 'City' }, { locationName: 'Tennessee,United States', locationCode: 2, locationType: 'State' }], 'Knoxville', null)
   check(one?.name === 'Knoxville,Tennessee,United States', 'pickCity ignores non-City rows')
   const wrong = pickCity([{ locationName: 'Knoxville,Iowa,United States', locationCode: 1, locationType: 'City' }], 'Knoxville', 'Tennessee')
   check(wrong === null, 'a lone city in another state is still refused when a state was given')
+  // Production 2 Dec: Google named Warminster, PA "Warminster Township", so no city search ran for two Newtown Pest Control reports.
+  const twp = pickCity([{ locationName: 'Warminster Township,Pennsylvania,United States', locationCode: 1025374, locationType: 'City' }], 'Warminster', 'Pennsylvania')
+  check(twp?.code === 1025374, 'a "<City> Township" Google name is accepted for the bare city name')
+  const both = pickCity([
+    { locationName: 'Warminster Township,Pennsylvania,United States', locationCode: 1, locationType: 'City' },
+    { locationName: 'Warminster,Pennsylvania,United States', locationCode: 2, locationType: 'City' },
+  ], 'Warminster', 'Pennsylvania')
+  check(both?.code === 2, 'an exact city name wins over the township form')
+  const otherState = pickCity([{ locationName: 'Warminster Township,Ohio,United States', locationCode: 3, locationType: 'City' }], 'Warminster', 'Pennsylvania')
+  check(otherState === null, 'the township form of another state is refused when a state was given')
+  const unrelated = pickCity([{ locationName: 'Warminster Heights,Pennsylvania,United States', locationCode: 4, locationType: 'City' }], 'Warminster', 'Pennsylvania')
+  check(unrelated === null, 'a different place that only starts with the city name is refused')
+  // Replies recorded from search_serp_locations on 2 Dec 2026.
+  const merion = pickCity([{ locationName: 'Lower Merion Township,Pennsylvania,United States', locationCode: 9223541, locationType: 'Municipality' }], 'Lower Merion', 'Pennsylvania')
+  check(merion?.code === 9223541, 'a place Google lists only as a Municipality township is accepted')
+  const newtown = pickCity([
+    { locationName: 'Newtown,Pennsylvania,United States', locationCode: 1025149, locationType: 'City' },
+    { locationName: 'Newtown Township,Bucks County,Pennsylvania,United States', locationCode: 9194356, locationType: 'Municipality' },
+    { locationName: 'Newtown Township,Delaware County,Pennsylvania,United States', locationCode: 9189949, locationType: 'Municipality' },
+  ], 'Newtown', 'Pennsylvania')
+  check(newtown?.code === 1025149, 'the exact City wins over two township Municipality rows')
+  const shelby = pickCity([
+    { locationName: 'Shelby Township,Macomb County,Michigan,United States', locationCode: 9052832, locationType: 'City' },
+    { locationName: 'Shelby Township,Oceana County,Michigan,United States', locationCode: 9228580, locationType: 'Municipality' },
+  ], 'Shelby', 'Michigan')
+  check(shelby?.code === 9052832, 'one township of the City type beats a same-name Municipality in another county')
+  const twoCounties = pickCity([
+    { locationName: 'Lafayette Township,Sussex County,New Jersey,United States', locationCode: 5, locationType: 'Municipality' },
+    { locationName: 'Lafayette Township,Somerset County,New Jersey,United States', locationCode: 6, locationType: 'Municipality' },
+  ], 'Lafayette', 'New Jersey')
+  check(twoCounties === null, 'two same-rung candidates in one state are not guessed between')
+  const hempstead = pickCity([
+    { locationName: 'Hempstead,Hempstead,New York,United States', locationCode: 1022987, locationType: 'City' },
+    { locationName: 'Hempstead,New York,United States', locationCode: 9198814, locationType: 'Municipality' },
+    { locationName: 'West Hempstead,New York,United States', locationCode: 1023479, locationType: 'City' },
+  ], 'Hempstead', 'New York')
+  check(hempstead?.code === 1022987, 'a City with a town segment in its name still matches, and West Hempstead does not')
+  const borough = pickCity([{ locationName: 'New York,New York,United States', locationCode: 1023191, locationType: 'City' }], 'Brooklyn', 'New York')
+  check(borough?.code === 1023191, 'a New York City borough is searched as New York')
+  const brooklynOh = pickCity([{ locationName: 'Brooklyn,Ohio,United States', locationCode: 9051651, locationType: 'City' }], 'Brooklyn', 'New York')
+  check(brooklynOh === null, 'Brooklyn, Ohio is not taken for Brooklyn, New York')
 }
 
 const loc = (serpLocationName: string): ResolvedLocation => ({

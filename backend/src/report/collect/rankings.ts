@@ -271,7 +271,10 @@ async function collectCities(ctx: CollectContext, o: StandingOptions, warn: (m: 
     else if (got.some(g => g === null)) warn(`city search "${w.query}": ${got.filter(g => g === null).length} of ${got.length} reads missing, website column uses the rest`)
     if (row) rows.push(row)
   }
-  return { rows, skipped: all.length - wanted.length, gap: cityGap(all.length, why) }
+  // The treatment gate drops every city search when a location has no Google name, so nothing was "planned": say that reason instead.
+  const unnamed = ctx.locations.filter(l => !l.serpLocationName?.trim()).map(l => l.city)
+  const gateReason = !all.length && unnamed.length ? [`no Google search location name was found for ${unnamed.join(', ')}`] : why
+  return { rows, skipped: all.length - wanted.length, gap: cityGap(all.length, gateReason) }
 }
 
 export async function collectStanding(ctx: CollectContext, o: StandingOptions = {}): Promise<StandingT> {

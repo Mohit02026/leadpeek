@@ -9,6 +9,9 @@ export const fold = (s: string): string => s.normalize('NFKD').replace(/[̀-ͯ]/
 
 export const nameWords = (s: string): string[] => fold(s).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP.has(w))
 
+// Lower case, accents and punctuation removed, single spaces: the form names are compared in.
+export const norm = (s: string): string => fold(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+
 // Letters and digits only, so word breaks do not matter.
 export const squash = (s: string): string => fold(s).replace(/[^a-z0-9]+/g, '')
 
