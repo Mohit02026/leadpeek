@@ -302,15 +302,21 @@ export function serpMetas(ctx: CollectContext): SerpMeta[] {
   })
 }
 
-async function fetchSerpChunk(ctx: CollectContext, metas: SerpMeta[], failures: string[]): Promise<SerpSet[]> {
+const sameSearch = (m: SerpMeta, s: SerpSet): boolean => m.locationId === s.locationId && m.kind === s.kind && m.keyword === s.keyword
+
+// One call can answer some rows and fail others (a provider error on a single query). Only the failed rows are asked again, once:
+// the rows that answered are kept and not bought twice.
+async function fetchSerpChunk(ctx: CollectContext, metas: SerpMeta[], failures: string[], retry = true): Promise<SerpSet[]> {
   const res = await attempt('web SERP', failures, () => ctx.session.callStructured('get_serp_results', {
     depth: 20, queries: metas.map(m => ({ keyword: m.keyword, locationName: m.locationName, device: 'desktop' })),
   }))
   const parsed = res ? parseSerpSets(res.structured, metas) : null
   if (!parsed) return []
   if (isFailure(parsed)) { failures.push(parsed.reason); return [] }
-  failures.push(...parsed.failures)
-  return parsed.sets
+  const failed = metas.filter(m => !parsed.sets.some(s => sameSearch(m, s)))
+  if (!retry || failed.length === 0 || failed.length === metas.length) { failures.push(...parsed.failures); return parsed.sets }
+  const again = await fetchSerpChunk(ctx, failed, failures, false)
+  return [...parsed.sets, ...again]
 }
 
 async function fetchProfiles(ctx: CollectContext, doors: DoorSerp[], serps: SerpSet[], failures: string[]): Promise<LocalRow[]> {

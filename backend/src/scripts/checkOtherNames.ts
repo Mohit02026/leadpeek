@@ -176,13 +176,39 @@ function liveSession(calls: Array<{ name: string; args: Record<string, unknown> 
   }, calls)
 }
 
+// A provider error on one query of a batch (seen live on newtownpestcontrol.com): only that row is asked again, once, and the answered rows are not bought twice.
+async function transientRetry(ctx: CollectContext, inputs: { aiAnswers: AiAnswerInput[]; referringDomains: ReferringDomain[] }): Promise<void> {
+  out('\n== a failed row inside a batch is retried alone, once')
+  const base = liveSession([])
+  const sent: string[][] = []
+  const flaky = (always: boolean): CollectContext['session'] => {
+    let first = true
+    return { ...base, callStructured: async (tool: string, args: Record<string, unknown>) => {
+      if (tool !== 'get_serp_results') return base.callStructured(tool, args)
+      const q = (args.queries as Array<{ keyword: string }>).map(x => x.keyword)
+      sent.push(q)
+      const r = await base.callStructured(tool, args)
+      const bad = q.find(k => k.includes('Colleyville') || k.includes('Rd')) ?? q[0]
+      const rows = (r.structured as { results: Array<{ keyword: string }> }).results.map(x => (x.keyword === bad && (first || always) ? { keyword: x.keyword, ok: false, error: 'Internal SE Server Error' } : x))
+      first = false
+      return { ...r, structured: { results: rows } }
+    } } as CollectContext['session']
+  }
+  await collectOtherNames({ ...ctx, session: flaky(false) }, inputs)
+  const flakyCalls = sent.length
+  check(sent.length >= 2 && sent[1].length < sent[0].length, `the second call carries only the failed rows (${sent.map(x => x.length).join(' then ')})`)
+  sent.length = 0
+  await collectOtherNames({ ...ctx, session: flaky(true) }, inputs)
+  check(sent.length === flakyCalls, `a row that fails again is retried once, not in a loop (${sent.length} calls)`)
+}
+
 async function collectChecks(ctx: CollectContext, inputs: { aiAnswers: AiAnswerInput[]; referringDomains: ReferringDomain[] }): Promise<void> {
   out('\n== collectOtherNames over a replaying session')
   const calls: Array<{ name: string; args: Record<string, unknown> }> = []
   const sec = await collectOtherNames({ ...ctx, session: liveSession(calls) }, inputs)
   const names = calls.map(c => c.name)
   out(`     calls: ${names.join(', ')} (${calls.length})`)
-  check(isOk(sec) && names.filter(n => n === 'get_local_serp_results').length === 3 && names.filter(n => n === 'get_serp_results').length === 1, '3 door searches and one batched web SERP call (9 queries)')
+  check(isOk(sec) && names.filter(n => n === 'get_local_serp_results').length === 3 && names.filter(n => n === 'get_serp_results').length >= 1, '3 door searches and a batched web SERP call (9 queries); rows the replay has no answer for are asked once more')
   const queries = (calls.find(c => c.name === 'get_serp_results')?.args.queries ?? []) as Array<{ keyword: string; device: string; locationName: string }>
   check(queries.length === serpMetas(ctx).length && queries.every(q => q.device === 'desktop' && q.locationName.length > 0), `web SERP queries are desktop with each location's locationName (${queries.map(q => q.keyword).join(' | ')})`)
   check(!names.includes('get_business_profile'), 'no profile lookup when door rows already explain the phone-SERP titles')
@@ -197,6 +223,7 @@ async function collectChecks(ctx: CollectContext, inputs: { aiAnswers: AiAnswerI
   check(dead.status === 'unavailable' && dead.reason.length > 0, `every search fails -> unavailable (${'reason' in dead ? dead.reason : ''})`)
   const partial = await collectOtherNames({ ...ctx, session: liveSession([], ['get_serp_results']) }, inputs)
   check(isOk(partial) && partial.items.some(i => i.id === 'new-look-asthetics'), 'web SERP fails, door searches work -> still a section with the door finding')
+  await transientRetry(ctx, inputs)
   const again: Array<{ name: string; args: Record<string, unknown> }> = []
   const given = await collectOtherNames({ ...ctx, session: liveSession(again) }, { ...inputs, doorSerps: fixtureDiscovery().doors })
   check(isOk(given) && again.every(c => c.name !== 'get_local_serp_results'), 'door SERPs passed in are reused, not fetched again')

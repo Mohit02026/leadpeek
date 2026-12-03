@@ -37,6 +37,8 @@ check(bare?.hasHours === false && bare?.websiteUrl === null, 'profile with no wo
 check(hasOpeningHours(undefined) === false && hasOpeningHours(null) === false, 'missing work_time is not hours')
 check(hasOpeningHours('Mon 8am-5pm') === true && hasOpeningHours('Mon 8 PM') === true, 'am/pm times count as hours')
 check(hasOpeningHours('closed') === false, 'the word closed is not hours')
+check(hasOpeningHours({ work_hours: { timetable: { monday: [{ open: { hour: 9, minute: 0 }, close: { hour: 17, minute: 0 } }], sunday: null } } }) === true, 'numeric hour parts (real provider shape) count as hours')
+check(hasOpeningHours({ work_hours: { timetable: { monday: null, sunday: null } } }) === false, 'an all-closed week is not hours')
 const stored = Profile.safeParse({ locationId: 'austin', label: 'Fixture Austin', reviews: 40, rating: 4.8, oneStar: 1, claimed: true, categories: ['Med spa'], phone: null, rival: null, source: src })
 check(stored.success, 'a stored Profile row without hasHours or websiteUrl still parses')
 const fresh = Profile.safeParse({ locationId: 'austin', label: 'Fixture Austin', reviews: 40, rating: 4.8, oneStar: 1, claimed: true, categories: [], phone: null, rival: null, hasHours: true, websiteUrl: null, source: src })

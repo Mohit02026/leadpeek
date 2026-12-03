@@ -42,6 +42,19 @@ const UNAVAILABLE = `<example name="a section that failed or a check that came b
 </slots>
 </example>`
 
+const VOICE = `<example name="voice, one story and weak evidence: an opener, one plain comparison, a single sighting labelled once">
+<data_fragment>
+{"meta":{"company":{"name":"Maple Row Plumbing"}},
+ "grids":[{"locationId":"fairview","top3":9,"counted":15,"sparsePoints":2}],
+ "otherNames":{"items":[{"id":"fairview-plumbing-care","name":"Fairview Plumbing Care","kind":"duplicate-profile","linkedToYou":1}]},
+ "findings":[{"id":1,"kind":"duplicate-profile","severity":"critical"}]}
+</data_fragment>
+<slots>
+{"summary":{"fixTitle":"Another listing uses your phone number.","fixBody":"Okay. Think of two shop signs on one street with the same phone number. Customers pick the wrong one. “Fairview Plumbing Care” has your number and linked to your site once. We have not confirmed who owns it."},
+"grids":{"captions":[{"locationId":"fairview","text":"You are in the top 3 at 9 of 15 points. 2 points came back thin, so we leave them out of the win count."}]}}
+</slots>
+</example>`
+
 const PLAN = `<example name="plan steps: title and detail follow the cited findings, the intro follows the order of the steps">
 <data_fragment>
 {"meta":{"locations":[{"id":"fairview","city":"Fairview"}]},
@@ -75,6 +88,8 @@ ${OWNERSHIP}
 ${AI_ANSWERS}
 
 ${UNAVAILABLE}
+
+${VOICE}
 
 ${PLAN}
 
