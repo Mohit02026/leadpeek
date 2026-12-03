@@ -132,8 +132,11 @@ async function crawlOrGone(env: Env, run: Runner, audit: AuditResult | null): Pr
 async function websiteStage(env: Env, run: Runner, runDate: string): Promise<ReportData['website']> {
   const audit = await auditOrNull(env, run, runDate)
   const section = await crawlOrGone(env, run, audit)
+  const own = isOk(section) && audit?.state !== 'ok' ? section.sitemap.audit : undefined
+  // The audit stage ran before the crawl and ended amber; once our own crawl has supplied the audit, it says so.
+  if (own?.via === 'crawl') run.emit('siteAudit', 'done', `${own.pages} pages read by our own crawl, because the site blocks the OpenSEO audit crawler`)
   const crawl = isOk(section) ? { status: 'ok' as const, pagesFetched: section.sitemap.pagesFetched, urlsInSitemap: section.sitemap.urlsInSitemap, sitemapSizeKnown: section.sitemap.sitemapSizeKnown } : null
-  try { auditNotes(audit, crawl, runDate).forEach(t => env.notes.add(9, t)) } catch { /* the audit notes are extra; the section stands without them */ }
+  try { auditNotes(audit, crawl, runDate, own?.via === 'crawl').forEach(t => env.notes.add(9, t)) } catch { /* the audit notes are extra; the section stands without them */ }
   return section
 }
 

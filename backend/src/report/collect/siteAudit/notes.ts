@@ -30,8 +30,9 @@ function flaggedNote(a: SiteAudit, rowsRead: number): string | null {
 }
 
 // `crawl`: our own crawl's counts when that section is ok, else null.
-export function auditNotes(r: AuditResult | null, crawl: CrawlView | null, runDate: string): string[] {
+export function auditNotes(r: AuditResult | null, crawl: CrawlView | null, runDate: string, builtFromCrawl = false): string[] {
   if (!r) return []
+  if (builtFromCrawl && r.state !== 'ok') return [trim(`The OpenSEO audit was not used: ${r.reason} The audit page uses our own crawl of the site instead.`)]
   if (r.state === 'failed') return [trim(`The OpenSEO audit did not read the site (${r.reason}); it adds no evidence and is not a clean result.`)]
   if (r.state !== 'ok') return [trim(`OpenSEO audit evidence is not available: ${r.reason}`)]
   const a = r.evidence

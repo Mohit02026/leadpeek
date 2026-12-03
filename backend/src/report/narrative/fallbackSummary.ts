@@ -1,6 +1,7 @@
 import { cityNotRunLine, isOk } from '../types'
 import type { Narrative } from '../types'
 import type { ReportBody } from './corpus'
+import { slotLimits } from './budget'
 import { entryFor, MEASURE_KEY } from '../derive/plan'
 import { findingText, FIX_ACTION, STEP_TITLE } from './fallbackFindings'
 import { allNoPack, cityPackLine, count, fit, fmt, focusOf, humanize, list, noPackNote, ofSearches, pack, plural, shareOf, unavailableLine } from './fallbackKit'
@@ -103,12 +104,13 @@ export function summaryText(r: ReportBody): Out<'summary'> {
 }
 
 export function standingText(r: ReportBody): Out<'standing'> {
-  if (!isOk(r.standing)) return { headline: 'Positions were not available this run.', callout: fit(unavailableLine('The search check', r.standing.reason), 380) }
+  const cap = slotLimits(r)['standing.callout'] ?? 380
+  if (!isOk(r.standing)) return { headline: 'Positions were not available this run.', callout: fit(unavailableLine('The search check', r.standing.reason), cap) }
   const rows = r.standing.tallies.city.map(c => cityPackLine(r.meta.locations.find(l => l.id === c.locationId)?.label ?? '', c))
   const share = isOk(r.volumes) && r.volumes.share ? shareOf(focusOf(r).label, r.volumes.share) : ''
-  if (r.standing.cityNotRun) return { headline: 'Where you stand at the door.', callout: pack(380, [{ text: cityNotRunLine(r.standing.cityNotRun), keep: true }, doorsLine(r), share]) }
+  if (r.standing.cityNotRun) return { headline: 'Where you stand at the door.', callout: pack(cap, [{ text: cityNotRunLine(r.standing.cityNotRun), keep: true }, doorsLine(r), share]) }
   const headline = hasDoors(r) ? 'Where you stand at the door and across each city.' : 'Where you stand across each city.'
-  return { headline, callout: pack(380, [{ text: rows.join(' '), keep: true }, share]) }
+  return { headline, callout: pack(cap, [{ text: rows.join(' '), keep: true }, share]) }
 }
 
 function caption(r: ReportBody, g: Extract<ReportBody['grids'], { status: 'ok' }>['grids'][number]): string {

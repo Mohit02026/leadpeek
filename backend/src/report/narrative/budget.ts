@@ -87,8 +87,19 @@ const PROFILE_CHECK_LIMITS: Record<string, number> = {
   'profileChecks.siteHours.headline': 36, 'profileChecks.siteHours.body': 120, 'profileChecks.siteHours.fix': 70,
 }
 
+// Page 5 (where you stand): the two tables grow with the searches, and the blue callout sits under them. A page with 8 city searches
+// has room for about two lines of callout (measured on a delivered 8-row report: one line left 39 px above the footer rule); with
+// 6 or 7 rows about three; fewer rows leave the schema's maximum.
+function standingLimits(r: ReportBody): Record<string, number> {
+  if (!isOk(r.standing)) return {}
+  const rows = Math.max(r.standing.citySearches.length, r.standing.doorSearches.length)
+  if (rows >= 8) return { 'standing.callout': 150 }
+  if (rows >= 6) return { 'standing.callout': 230 }
+  return {}
+}
+
 export function slotLimits(r: ReportBody): SlotLimits {
-  return { ...otherNamesLimits(r), ...websiteLimits(r), ...PROFILE_CHECK_LIMITS }
+  return { ...otherNamesLimits(r), ...websiteLimits(r), ...standingLimits(r), ...PROFILE_CHECK_LIMITS }
 }
 
 // The limit a slot has for this report, when it is tighter than the schema's.

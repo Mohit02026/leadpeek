@@ -83,7 +83,7 @@ export default function SeoRunStages({ reportId, startedAt, onEnded }: { reportI
             <Dot state={s.state} />
             <div className="min-w-0">
               <p className={`text-sm ${s.state === 'running' ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>{LABELS[s.stage] ?? s.stage}</p>
-              {s.detail && s.state !== 'pending' && <p className={`truncate text-xs ${s.state === 'unavailable' ? 'text-amber-700' : 'text-slate-400'}`}>{s.detail}</p>}
+              {s.detail && s.state !== 'pending' && <p className={`break-words text-xs ${s.state === 'unavailable' ? 'text-amber-700' : 'text-slate-400'}`}>{s.detail}</p>}
             </div>
           </li>
         ))}
