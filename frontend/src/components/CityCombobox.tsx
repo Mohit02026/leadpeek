@@ -1,23 +1,23 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
-import type { CitySuggestion } from '../lib/seoTypes'
+import type { GoogleSuggestion } from '../lib/seoTypes'
 
-// City box with a suggestions list (ARIA combobox). The text box always works on its own: a plain city can be typed and submitted
-// without picking anything, and a failed request just means no list.
+// City box that searches Google's place list (ARIA combobox). Typing only searches: the value that counts is the pick,
+// which reaches the parent through onPick. A failed request just means no list.
 
-const MIN_LETTERS = 2
+const MIN_CHARS = 2
 const DEBOUNCE_MS = 200
+const LIMIT = 10
+export const NO_MATCH = "No place by that name in Google's list"
 
 interface Props {
   value: string
-  onChange: (value: string) => void
+  onType: (text: string) => void
+  onPick: (s: GoogleSuggestion) => void
   ariaLabel: string
   placeholder: string
   inputClass: string
 }
-
-const letters = (s: string): number => s.replace(/[^\p{L}]/gu, '').length
-
 
 const LIST_MAX = 352
 const LIST_MIN = 240
@@ -31,10 +31,12 @@ function listBox(el: HTMLElement): { side: 'left' | 'right'; max: number } {
   return right >= LIST_MIN || right >= left ? { side: 'left', max: Math.max(r.width, Math.min(LIST_MAX, right)) } : { side: 'right', max: Math.max(r.width, Math.min(LIST_MAX, left)) }
 }
 
-export default function CityCombobox({ value, onChange, ariaLabel, placeholder, inputClass }: Props) {
+export default function CityCombobox({ value, onType, onPick, ariaLabel, placeholder, inputClass }: Props) {
   const listId = useId()
-  const [items, setItems] = useState<CitySuggestion[]>([])
+  const noteId = `${listId}-note`
+  const [items, setItems] = useState<GoogleSuggestion[]>([])
   const [open, setOpen] = useState(false)
+  const [noMatch, setNoMatch] = useState(false)
   const [active, setActive] = useState(-1)
   // Suggestions follow what the person types, not a value set by the form (a lead prefill, a pick, a removed location).
   const typing = useRef(false)
@@ -46,23 +48,27 @@ export default function CityCombobox({ value, onChange, ariaLabel, placeholder, 
   useEffect(() => {
     if (!typing.current) return
     const text = value.trim()
-    if (letters(text) < MIN_LETTERS) { setItems([]); setOpen(false); return }
+    if (text.length < MIN_CHARS) { setItems([]); setOpen(false); setNoMatch(false); return }
     const ctrl = new AbortController()
     const timer = window.setTimeout(() => {
-      api.get<{ suggestions: CitySuggestion[] }>(`/seo/cities?q=${encodeURIComponent(text)}`, ctrl.signal)
-        .then(r => { if (!typing.current) return; setItems(r.suggestions); setActive(-1); setOpen(r.suggestions.length > 0) })
-        .catch(() => { if (!ctrl.signal.aborted) { setItems([]); setOpen(false) } })
+      api.get<{ suggestions: GoogleSuggestion[] }>(`/seo/cities?q=${encodeURIComponent(text)}&limit=${LIMIT}`, ctrl.signal)
+        .then(r => {
+          if (!typing.current) return
+          setItems(r.suggestions); setActive(-1); setOpen(r.suggestions.length > 0); setNoMatch(r.suggestions.length === 0)
+        })
+        .catch(() => { if (!ctrl.signal.aborted) { setItems([]); setOpen(false); setNoMatch(false) } })
     }, DEBOUNCE_MS)
     return () => { window.clearTimeout(timer); ctrl.abort() }
   }, [value])
 
   function close(): void { setOpen(false); setActive(-1) }
 
-  function pick(s: CitySuggestion): void {
+  function pick(s: GoogleSuggestion): void {
     typing.current = false
     setItems([])
+    setNoMatch(false)
     close()
-    onChange(s.label)
+    onPick(s)
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>): void {
@@ -90,23 +96,24 @@ export default function CityCombobox({ value, onChange, ariaLabel, placeholder, 
       <input
         role="combobox" aria-label={ariaLabel} aria-autocomplete="list" aria-expanded={open} aria-controls={listId}
         aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+        aria-describedby={noMatch ? noteId : undefined}
         autoComplete="off" value={value} placeholder={placeholder} className={inputClass}
-        onChange={e => { typing.current = true; onChange(e.target.value) }}
+        onChange={e => { typing.current = true; onType(e.target.value) }}
         onKeyDown={onKeyDown}
         onBlur={() => { typing.current = false; close() }}
       />
       <span role="status" className="sr-only">{open ? `${items.length} suggestions, use the arrow keys` : ''}</span>
+      {noMatch && !open && <span id={noteId} className="mt-1 block text-xs text-red-600">{NO_MATCH}</span>}
       {open && (
         <ul id={listId} role="listbox" aria-label={`${ariaLabel} suggestions`}
           onMouseDown={e => e.preventDefault()}
           style={{ maxWidth: box.max, minWidth: Math.min(LIST_MIN, box.max) }}
           className={`absolute ${box.side === 'left' ? 'left-0' : 'right-0'} top-full z-20 mt-1 max-h-72 w-max overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg`}>
           {items.map((s, i) => (
-            <li key={s.label} id={`${listId}-${i}`} role="option" aria-selected={i === active}
+            <li key={`${s.googleCode}-${i}`} id={`${listId}-${i}`} role="option" aria-selected={i === active}
               onClick={() => pick(s)} onMouseEnter={() => setActive(i)}
-              className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-3 text-sm text-slate-800 ${i === active ? 'bg-sky-50 ring-2 ring-inset ring-sky-500/40' : 'hover:bg-slate-50'}`}>
+              className={`flex min-h-[44px] cursor-pointer items-center px-3 text-sm text-slate-800 ${i === active ? 'bg-sky-50 ring-2 ring-inset ring-sky-500/40' : 'hover:bg-slate-50'}`}>
               <span className="min-w-0 truncate font-medium">{s.label}</span>
-              <span className="shrink-0 text-xs text-slate-400">{s.stateName}</span>
             </li>
           ))}
         </ul>

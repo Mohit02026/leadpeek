@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../lib/api'
 import { INDUSTRY_GROUPS } from '../data/templates'
-import LocationFields, { HELP, INPUT, LABEL, emptyLoc } from './SeoLocationFields'
+import LocationFields, { HELP, INPUT, LABEL, emptyLoc, requestLocation, unpicked } from './SeoLocationFields'
 import type { Loc } from './SeoLocationFields'
+import { PICK_MESSAGE } from './SeoCityPicker'
 import SeoEstimateDialog from './SeoEstimateDialog'
 import SeoCachePurge from './SeoCachePurge'
 import SeoServiceCheck, { blockingProblem } from './SeoServiceCheck'
@@ -34,7 +35,9 @@ function useLeadPrefill(set: { url: (v: string) => void; name: (v: string) => vo
       set.url(l.website_url ?? '')
       set.name(l.business_name)
       if (l.category && TYPES.includes(l.category)) set.type(l.category)
-      set.locs([{ city: [l.city, l.state].filter(Boolean).join(', '), address: l.address ?? '', phone: l.phone ?? '', profileUrl: l.google_maps_url ?? '' }])
+      // A lead's city is text, not a Google pick: the city box flags it until someone picks from the list.
+      const city = [l.city, l.state].filter(Boolean).join(', ')
+      set.locs([{ ...emptyLoc(), query: city, city, address: l.address ?? '', phone: l.phone ?? '', profileUrl: l.google_maps_url ?? '' }])
     }).catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leadId])
@@ -86,11 +89,13 @@ export default function SeoRunForm({ onStarted }: { onStarted: (row: SeoReportRo
   const websiteOnly = !leadId && !name.trim() && !locs.some(l => l.city.trim() || l.address.trim() || l.phone.trim() || l.profileUrl.trim())
 
   const payload = (maxCalls?: number, from: Loc[] = locs): RunEstimateInput => ({
-    ...(leadId ? { leadId } : {}), url, businessName: name, businessType: type, locations: from.filter(l => l.city || l.address || l.phone || l.profileUrl),
+    ...(leadId ? { leadId } : {}), url, businessName: name, businessType: type, locations: from.filter(l => l.city || l.address || l.phone || l.profileUrl).map(requestLocation),
     services: services.split(/[\n,]+/).map(s => s.trim()).filter(Boolean), ...(maxCalls ? { maxCalls } : {}), ...(fresh ? { fresh: true } : {}),
   })
 
   async function ask(maxCalls?: number, from: Loc[] = locs) {
+    // A typed city with no Google pick would make the server guess the place. The run waits until one is picked.
+    if (from.some(unpicked)) { setError(PICK_MESSAGE); return }
     setBusy(true)
     setError('')
     setBadLink(null)

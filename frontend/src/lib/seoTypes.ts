@@ -132,7 +132,19 @@ export interface CityReading {
   note?: string
 }
 
-export interface CitySuggestion { name: string; state: string; stateName: string; label: string }
+// One place from Google's list. `label` is the display text; `googleName` and `googleCode` identify the place to the server.
+export interface GoogleSuggestion {
+  label: string
+  city: string
+  region: string
+  county: string | null
+  googleName: string
+  googleCode: number
+  type: string
+}
+
+// The Google place a location was picked from. Only a pick sends it; a typed city has none.
+export interface GooglePick { name: string; code: number }
 
 export interface RunEstimate {
   estimateId: string
@@ -186,7 +198,7 @@ export interface RunEstimateInput {
   url: string
   businessName: string
   businessType: string
-  locations: Array<{ city: string; address: string; phone: string; profileUrl: string }>
+  locations: Array<{ city: string; region: string; address: string; phone: string; profileUrl: string; google?: GooglePick }>
   services: string[]
   maxCalls?: number
   fresh?: boolean
