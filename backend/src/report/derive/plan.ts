@@ -4,7 +4,7 @@ import { T } from './thresholds'
 
 // The page-10 step library. Order here IS the plan order. The rule behind it, from the Spec:
 //   1 wrong data first   (second profile on the phone: Day 1)
-//   2 site defects       (local phones, booking link, test pages: Week 1; duplicate pages: Weeks 1-3)
+//   2 site defects       (local phones, profile address and hours, booking link, test pages: Week 1; duplicate pages: Weeks 1-3)
 //   3 names everywhere   (closed or lookalike listings: Weeks 2-4)
 //   4 profiles + schema  (categories, schema, the thin location page: Month 2)
 //   5 links and city     (authority, map pack, grids: Month 2 onward)
@@ -21,7 +21,7 @@ export interface Entry { key: string; when: string; primary: FindingKind[]; also
 
 export const LIBRARY: Entry[] = [
   { key: 'second-profile', when: 'Day 1', primary: ['duplicate-profile'], also: [] },
-  { key: 'local-numbers-live-pages', when: 'Week 1', primary: ['site-wrong-phone', 'site-broken-booking', 'site-test-pages'], also: [] },
+  { key: 'local-numbers-live-pages', when: 'Week 1', primary: ['site-wrong-phone', 'profile-site-mismatch', 'profile-hours-missing', 'site-broken-booking', 'site-test-pages'], also: [] },
   { key: 'one-page-per-treatment-per-city', when: `Weeks 1${DASH}3`, primary: ['site-duplicate-pages', 'site-audit-issues'], also: [] },
   { key: 'one-name-everywhere', when: `Weeks 2${DASH}4`, primary: ['closed-listing', 'different-business-name'], also: [] },
   { key: 'profiles-and-schema', when: 'Month 2', primary: ['profile-category-gap', 'site-no-schema', 'site-thin-location-page'], also: [] },

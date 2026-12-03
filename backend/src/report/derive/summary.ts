@@ -18,6 +18,7 @@ export function focusLocation(m: Measured): string {
 // shows the 'nothing urgent' variant.
 export const FIX_TODAY_KINDS: ReadonlySet<FindingKind> = new Set<FindingKind>([
   'duplicate-profile', 'closed-listing', 'different-business-name',
+  'profile-site-mismatch', 'profile-hours-missing',
   'site-wrong-phone', 'site-broken-booking', 'site-duplicate-pages', 'site-thin-location-page', 'site-no-schema', 'site-test-pages', 'site-audit-issues',
   'profile-category-gap',
 ])
@@ -35,13 +36,17 @@ export function reachOf(m: Measured): (locationId: string | null) => number {
   return id => (id === null ? 0 : rows.filter(r => r.id === id).reduce((a, r) => a + r.n, 0))
 }
 
-// Ordering: severity (critical, warning, info), then located before unlocated, then reach of the located
+// The profile address and hours come first, in that order (the address is the one customers are sent to). Then the
+// rest of the order: severity (critical, warning, info), then located before unlocated, then reach of the located
 // finding (larger first), then finding id (rule order). A finding with no location never outranks a located
 // one of the same or higher severity.
+const FIRST_KINDS: readonly FindingKind[] = ['profile-site-mismatch', 'profile-hours-missing']
+const firstRank = (f: Finding): number => { const i = FIRST_KINDS.indexOf(f.kind); return i === -1 ? FIRST_KINDS.length : i }
+
 export function pickFixToday(m: Measured, findings: Finding[]): number | null {
   const reach = reachOf(m)
   const ranked = findings.filter(f => FIX_TODAY_KINDS.has(f.kind))
-    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || Number(a.locationId === null) - Number(b.locationId === null) || reach(b.locationId) - reach(a.locationId) || a.id - b.id)
+    .sort((a, b) => firstRank(a) - firstRank(b) || SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || Number(a.locationId === null) - Number(b.locationId === null) || reach(b.locationId) - reach(a.locationId) || a.id - b.id)
   return ranked[0]?.id ?? null
 }
 

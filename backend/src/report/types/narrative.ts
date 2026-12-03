@@ -9,6 +9,9 @@ import { DEFECT_KEYS } from './website'
 const Headline = text(80)
 
 const defectText = z.object({ eyebrow: text(40), title: text(70), body: text(320) }).strict()
+// Text for the profile-vs-site findings (page 9 rows). One set per finding kind; optional so reports made before these kinds still parse.
+const profileCheck = z.object({ headline: text(60), body: text(160), fix: text(120) }).strict()
+
 const defects = Object.fromEntries(DEFECT_KEYS.map(k => [k, defectText])) as Record<(typeof DEFECT_KEYS)[number], typeof defectText>
 
 export const Narrative = z.object({
@@ -61,5 +64,6 @@ export const Narrative = z.object({
   }).strict(),
   measurements: z.object({ riskTitle: text(60), riskText: text(200), needsFromYou: text(320) }).strict(),
   nextStep: z.object({ headline: text(50), accent: text(50), body: text(380) }).strict(),
+  profileChecks: z.object({ siteMismatch: profileCheck.optional(), siteHours: profileCheck.optional() }).strict().optional(),
 }).strict()
 export type Narrative = z.infer<typeof Narrative>

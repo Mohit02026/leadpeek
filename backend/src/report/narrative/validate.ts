@@ -132,6 +132,8 @@ const TOPICS: Array<[RegExp, FindingKind[], string]> = [
   [/\bduplicate pages?\b/i, ['site-duplicate-pages'], 'duplicate pages'],
   [/\bthin\b/i, ['site-thin-location-page'], 'a thin location page'],
   [/\bcategor(?:y|ies)\b/i, ['profile-category-gap', 'grid-rival-leads'], 'profile categories'],
+  [/\bstreet address\b/i, ['profile-site-mismatch'], 'the street address'],
+  [/\bopening hours\b/i, ['profile-hours-missing'], 'opening hours'],
 ]
 const NAME_STEP = /^(second-profile|one-name-everywhere)$/
 
@@ -149,6 +151,13 @@ function planFitIssues(n: Narrative, r: ReportBody): NarrativeIssue[] {
   return out
 }
 
+// A profile finding the report holds needs its text: the page 9 row and the fix card read the slot. Reported at the whole
+// profileChecks object, so the template fills it in as one piece.
+function profileIssues(n: Narrative, r: ReportBody): NarrativeIssue[] {
+  const need: Array<[FindingKind, 'siteMismatch' | 'siteHours']> = [['profile-site-mismatch', 'siteMismatch'], ['profile-hours-missing', 'siteHours']]
+  return need.flatMap(([kind, key]) => (r.findings.some(f => f.kind === kind) && !n.profileChecks?.[key] ? [{ slot: 'profileChecks', reason: `a ${kind} finding needs its text in profileChecks.${key}` }] : []))
+}
+
 export function validateNarrative(report: ReportBody, narrative: Narrative): NarrativeIssue[] {
   const len = lengthIssues(narrative)
   if (len.structural) return len.issues
@@ -156,5 +165,5 @@ export function validateNarrative(report: ReportBody, narrative: Narrative): Nar
   const found: Array<[string, string]> = []
   leaves(narrative, '', found)
   const text = found.flatMap(([slot, t]) => textIssues(slot, t, c, others))
-  return [...len.issues, ...budgetIssues(found, report, len.issues), ...structureIssues(narrative, expectedKeys(report)), ...text, ...stepScopeIssues(narrative, report), ...planFitIssues(narrative, report)]
+  return [...len.issues, ...budgetIssues(found, report, len.issues), ...structureIssues(narrative, expectedKeys(report)), ...text, ...stepScopeIssues(narrative, report), ...planFitIssues(narrative, report), ...profileIssues(narrative, report)]
 }

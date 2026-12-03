@@ -81,8 +81,14 @@ function websiteLimits(r: ReportBody): Record<string, number> {
     : { 'website.headline': 44, 'website.intro': 210, 'website.defects.<key>.title': 38, 'website.defects.<key>.body': 210 }
 }
 
+// The profile rows on page 9 (one line of headline, a short body and a fix line each). Fixed, because they render only when raised.
+const PROFILE_CHECK_LIMITS: Record<string, number> = {
+  'profileChecks.siteMismatch.headline': 36, 'profileChecks.siteMismatch.body': 120, 'profileChecks.siteMismatch.fix': 70,
+  'profileChecks.siteHours.headline': 36, 'profileChecks.siteHours.body': 120, 'profileChecks.siteHours.fix': 70,
+}
+
 export function slotLimits(r: ReportBody): SlotLimits {
-  return { ...otherNamesLimits(r), ...websiteLimits(r) }
+  return { ...otherNamesLimits(r), ...websiteLimits(r), ...PROFILE_CHECK_LIMITS }
 }
 
 // The limit a slot has for this report, when it is tighter than the schema's.

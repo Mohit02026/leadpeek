@@ -196,6 +196,8 @@ const AI = `
 
 const SITE = `
 .dg{display:grid;grid-template-columns:1fr 1fr;border:.75pt solid var(--border);margin-bottom:6pt}
+.pr{border-top:.75pt solid var(--border);padding:6pt 0;font-size:9pt}
+.pr .pt{color:var(--navy);font-size:11pt;margin-right:6pt}
 .dc{padding:15pt 15pt 17pt;border-bottom:.75pt solid var(--border);min-width:0}
 .dc:nth-child(odd){border-right:.75pt solid var(--border)}
 .dc:nth-last-child(-n+2){border-bottom:0}

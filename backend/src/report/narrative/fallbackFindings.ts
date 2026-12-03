@@ -1,6 +1,7 @@
 import { isOk } from '../types'
 import type { Finding, FindingKind, Location } from '../types'
 import { resolvePath } from '../checks'
+import { profileFindingText } from './fallbackProfile'
 import type { ReportBody } from './corpus'
 import { count, fmt, focusOf, list, locationOf, noPackNote, pack, shareOf } from './fallbackKit'
 
@@ -26,6 +27,8 @@ export const FIX_ACTION: Readonly<Record<FindingKind, string>> = {
   'grid-rival-leads': 'Close the gap to the rival that wins the most grid points: categories, reviews and photos.',
   'profile-category-gap': 'Give every profile the full category set for the services it offers.',
   'authority-wrong-city': 'Point new links at the page for your main city.',
+  'profile-site-mismatch': 'Make the address and phone the same on your site and on Google.',
+  'profile-hours-missing': 'Add your opening hours to the Google profile.',
   'site-wrong-phone': 'Show each location page its own profile phone number.',
   'site-duplicate-pages': 'Merge duplicate pages into one strong page each, with redirects.',
   'site-thin-location-page': 'Write a full location page for the thin one.',
@@ -46,6 +49,8 @@ export const STEP_TITLE: Readonly<Record<FindingKind, string>> = {
   'grid-rival-leads': 'Close the gap to the grid leader',
   'profile-category-gap': 'Complete the profile categories',
   'authority-wrong-city': 'Point links at your main city',
+  'profile-site-mismatch': 'Match the address and phone to Google',
+  'profile-hours-missing': 'Add hours to the Google profile',
   'site-wrong-phone': 'Fix the phone numbers on location pages',
   'site-duplicate-pages': 'Merge the duplicate pages',
   'site-thin-location-page': 'Fill out the thin location page',
@@ -240,6 +245,8 @@ export function findingText(r: ReportBody, f: Finding): FindingText | null {
     case 'grid-rival-leads': return gridRival(r, loc)
     case 'profile-category-gap': return categories(r)
     case 'authority-wrong-city': return authority(r, loc)
+    case 'profile-site-mismatch': return profileFindingText(r, f)
+    case 'profile-hours-missing': return profileFindingText(r, f)
     case 'site-wrong-phone': return phone(r)
     case 'site-duplicate-pages': return duplicatesText(r)
     case 'site-thin-location-page': return thin(r)

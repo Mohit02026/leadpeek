@@ -2,6 +2,7 @@ import { Narrative } from '../types'
 import type { ReportBody } from './corpus'
 import { aiCheckText, backlinksText, otherNamesText, profilesText, websiteText } from './fallbackPages'
 import { coverText, gridsText, measurementsText, nextStepText, planText, standingText, summaryText } from './fallbackSummary'
+import { profileChecksText } from './fallbackProfile'
 
 // Deterministic template narrative, built from the report data only. The stage
 // uses it per slot when the AI text fails validation twice, or whole when the
@@ -21,6 +22,7 @@ export function fallbackNarrative(r: ReportBody): Narrative {
     plan: planText(r),
     measurements: measurementsText(r),
     nextStep: nextStepText(r),
+    profileChecks: profileChecksText(r),
   })
 }
 

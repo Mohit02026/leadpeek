@@ -5,6 +5,7 @@ import type { Finding, FindingKind } from '../types'
 import type { LedgerDraft, Measured } from './types'
 import * as n from './ledgerNames'
 import * as s from './ledgerSite'
+import * as p from './ledgerProfile'
 
 // R2.3: the findings as rows of the SEO gap ledger the pitch pipeline reads (LedgerRowSchema in
 // pitch/types.ts). Row id = finding id, so a plan step, the fix card and a ledger row all point at the
@@ -29,6 +30,8 @@ const WRITERS: Record<FindingKind, Writer> = {
   'site-test-pages': m => s.siteTestPages(m),
   'site-broken-booking': m => s.siteBooking(m),
   'site-audit-issues': m => s.siteAuditIssues(m),
+  'profile-site-mismatch': (m, f) => p.profileSiteMismatch(m, f),
+  'profile-hours-missing': (m, f) => p.profileHoursMissing(m, f),
 }
 
 export function ledgerRows(m: Measured, findings: Finding[]): LedgerRow[] {

@@ -37,6 +37,18 @@ function thankYouCell(e: NonNullable<Ok<ReportData['website']>['defects']['testP
   return html`<div class="dc"><span class="label">Your sitemap</span><div class="t3">Thank-you pages are listed</div><p class="body">${body}</p></div>`
 }
 
+// Profile-vs-site rows under the six checks. Each prints only when its finding is raised: the narrative text is not trusted to show a
+// finding the data does not hold. One line of headline and body each, so the audit band and footer keep their room.
+function profileRows(c: Ctx): Safe[] {
+  const pc = c.d.narrative.profileChecks
+  const raised = (kind: string): boolean => c.d.findings.some(f => f.kind === kind)
+  const rows = [
+    raised('profile-site-mismatch') ? pc?.siteMismatch : undefined,
+    raised('profile-hours-missing') ? pc?.siteHours : undefined,
+  ].filter((t): t is NonNullable<typeof t> => t !== undefined)
+  return rows.map(t => html`<div class="pr"><span class="pt">${t.headline}</span> <span class="body">${t.body} ${t.fix}</span></div>`)
+}
+
 function otherCell(key: DefectKey, d: Defect): Safe {
   const n = NAMES[key]
   const clear = d.status === 'clear'
@@ -83,14 +95,16 @@ export function page9(c: Ctx): Safe {
   const open = keys.filter(k => w.defects[k].status === 'unchecked').length
   // The six checks can all be clear while the audit still found problems on the pages: then the page must not say nothing is wrong.
   const auditWorry = auditTypes(w).some(t => t.severity !== 'notice')
-  const head = found > 0 ? c.d.narrative.website.headline : auditWorry ? 'The site audit found problems on your pages.' : open > 0 ? 'No problems in the checks we could run.' : 'We found nothing wrong on your website.'
-  const ran = `ran ${keys.length - open} of ${keys.length === 6 ? 'six' : 'five'} checks. None found a problem.`
+  // The profile rows below are checks of their own: a site with no defect can still disagree with its profile.
+  const profileWorry = c.d.findings.some(f => f.kind === 'profile-site-mismatch' || f.kind === 'profile-hours-missing')
+  const head = found > 0 ? c.d.narrative.website.headline : profileWorry ? 'Your Google profile does not match your website.' : auditWorry ? 'The site audit found problems on your pages.' : open > 0 ? 'No problems in the checks we could run.' : 'We found nothing wrong on your website.'
+  const ran = `ran ${keys.length - open} of ${keys.length === 6 ? 'six' : 'five'} checks. ${profileWorry ? 'None found a problem on the site itself.' : 'None found a problem.'}`
   const fetched = w.sitemap.sitemapSizeKnown === false ? `We read ${fmtInt(w.sitemap.pagesFetched)} pages of your site` : `We fetched ${fmtInt(w.sitemap.pagesFetched)} pages from your sitemap`
   const none = w.sitemap.stoppedEarly ? `${siteLine(w)} We ${ran}` : `${fetched} and ${ran}`
   const tail = found > 0 || !auditWorry ? auditLine(c.d, w) : ''
   // The narrative intro already says when the crawl stopped early; the page's own line is added only when it does not.
   const said = /stopped early/i.test(c.d.narrative.website.intro)
   const intro = `${found > 0 ? `${c.d.narrative.website.intro} ${said ? '' : siteLine(w)}` : none} ${tail}`
-  const body = html`${eb}${headline(head)}${lead(intro.trim())}<div class="dg">${cells(c, w)}</div>`
+  const body = html`${eb}${headline(head)}${lead(intro.trim())}<div class="dg">${cells(c, w)}</div>${profileRows(c)}`
   return pageShell(c, 9, 'pale', body, src)
 }

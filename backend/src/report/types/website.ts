@@ -127,6 +127,8 @@ const HomepageAddress = z.object({
 
 export const HomepageFacts = z.object({
   address: HomepageAddress.nullable().optional(),
+  // Further addresses the homepage lists (JSON-LD array or text); any one matching the profile counts as a match.
+  addresses: z.array(HomepageAddress).max(5).optional(),
   telephone: z.string().nullable().optional(),
   geo: z.object({ latitude: z.number(), longitude: z.number() }).strict().nullable().optional(),
   hours: z.object({ present: z.boolean(), raw: z.array(z.string().max(160)).max(10) }).strict().optional(),
