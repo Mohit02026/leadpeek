@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
-import type { RunStageState, RunStatus } from '../lib/seoTypes'
+import { isTermsQuestion, type RunStageState, type RunStatus } from '../lib/seoTypes'
 import SeoRunReview from './SeoRunReview'
+import SeoRunTerms from './SeoRunTerms'
 
 // Live view of a running 13-page report: one line per pipeline stage, the calls used against the
 // cap, and a clock. Polls the status endpoint and tells the page when the run has ended.
@@ -59,6 +60,7 @@ export default function SeoRunStages({ reportId, startedAt, onEnded }: { reportI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportId, version])
 
+  const review = status?.review
   const stages = status?.stages ?? []
   const finished = stages.filter(s => s.state !== 'pending' && s.state !== 'running' && s.state !== 'waiting').length
   const percent = stages.length ? Math.min(96, Math.round((finished / stages.length) * 100)) : 0
@@ -73,7 +75,8 @@ export default function SeoRunStages({ reportId, startedAt, onEnded }: { reportI
       <div className="mb-5 h-2 overflow-hidden rounded-full bg-slate-100">
         <div className="h-full rounded-full bg-[#0369A1] transition-all duration-700" style={{ width: `${Math.max(percent, 6)}%` }} />
       </div>
-      {status?.review && <SeoRunReview key={status.review.reason} reportId={reportId} question={status.review} onAnswered={reload} />}
+      {review && isTermsQuestion(review) && <SeoRunTerms key="terms" reportId={reportId} question={review} onAnswered={reload} />}
+      {review && !isTermsQuestion(review) && <SeoRunReview key={review.reason} reportId={reportId} question={review} onAnswered={reload} />}
       <ol className="space-y-2.5">
         {stages.map(s => (
           <li key={s.stage} className={`flex items-start gap-3 ${s.state === 'pending' ? 'opacity-45' : ''}`}>

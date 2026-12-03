@@ -27,6 +27,8 @@ import { Notes, makeRunner, reasonOf, sectionOf } from './runner'
 import type { Runner } from './runner'
 import { reviewStep } from './reviewStep'
 import { searchNote } from './searchNote'
+import { termsStep } from './termsStep'
+import type { TermsOutcome } from './termsStep'
 import { FOUND_BY_WEBSITE, identifyCompany, locate, planTreatments, siteMismatchNote } from './setup'
 import type { Identified } from './setup'
 import type { Located } from './setup'
@@ -51,18 +53,18 @@ function manifestFor(o: RunOptions): { runDate: string } {
   return { runDate }
 }
 
-async function plan(config: RunConfig, located: Located, o: RunOptions, notes: Notes, run: Runner): Promise<TreatmentPlan> {
+// The terms step ends the stage: it emits the final treatments state, or stops the run when the admin cancels there.
+async function plan(config: RunConfig, located: Located, o: RunOptions, notes: Notes, run: Runner): Promise<TermsOutcome> {
   run.emit('treatments', 'running')
   try {
     const saved = readServices(o.runDir)
     const got = await planTreatments(config, o.session, located, o.get, saved)
     if (got.derived) write(o.runDir, 'services.json', got.services)
     got.notes.forEach(n => notes.log(n))
-    run.emit('treatments', got.plan.treatments.length ? 'done' : 'unavailable', `${got.plan.pairs.length} search pairs`)
-    return got.plan
+    return await termsStep(config, located, o.session, got, o, run)
   } catch (e) {
     run.emit('treatments', 'unavailable', reasonOf(e))
-    return emptyPlan(reasonOf(e))
+    return { plan: emptyPlan(reasonOf(e)) }
   }
 }
 
@@ -353,10 +355,11 @@ export async function runReport(given: RunConfig, o: RunOptions): Promise<RunOut
   run.emit('locations', 'done', `${located.resolved.length} of ${located.meta.length} with a Google profile`)
   const reviewed = await reviewStep(config, located, o, run)
   if ('cancelled' in reviewed) return failedAt(o, notes, reviewed.cancelled)
-  const plans = await plan(reviewed.config, located, o, notes, run)
-  const env: Env = { config: reviewed.config, located, plan: plans, session: o.session, o, notes }
+  const termed = await plan(reviewed.config, located, o, notes, run)
+  if ('cancelled' in termed) return failedAt(o, notes, termed.cancelled)
+  const env: Env = { config: reviewed.config, located, plan: termed.plan, session: o.session, o, notes }
   const sections = await collectAll(env, run, runDate)
-  const searched = searchNote(env.config, plans)
+  const searched = searchNote(env.config, env.plan)
   if (searched) notes.add(13, searched)
   reuseNote(env)
   return finishSafely(env, run, sections, runDate)

@@ -25,10 +25,11 @@ import { drawReport } from '../report/render/layoutPdf'
 import { expectedPageCount } from '../report/render'
 import type { PdfResult } from './seoRunRender'
 import { guardRun, startHeartbeat } from './seoRunGuard'
-import { callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, packPartial, runIsBusy, savePartial, touchRun, writeProgress } from './seoRunStore'
+import { answeredType, appendUserInput, callLog, consumeEstimate, failRun, finishRun, insertRun, loadEstimate, packPartial, runIsBusy, savePartial, setBusinessType, touchRun, writeProgress } from './seoRunStore'
 import { pgCallCache } from './callCacheStore'
 import { askAndWait } from './seoReviewState'
-import type { ReviewAnswer, ReviewQuestion } from '../report/run/reviewStep'
+import type { ReviewAnswer, ReviewHook, ReviewQuestion } from '../report/run/reviewStep'
+import type { TermsAnswer, TermsQuestion } from '../report/run/termsStep'
 
 // Railway runs this service with NODE_ENV=development, so the server is recognised by its Railway variable too.
 const onServer = (): boolean => process.env.NODE_ENV === 'production' || Boolean(process.env.RAILWAY_ENVIRONMENT)
@@ -49,6 +50,29 @@ const SECTIONS = ['standing', 'grids', 'otherNames', 'profiles', 'backlinks', 'v
 const MAX_ACTIVE = Math.min(2, Math.max(1, Number.parseInt(process.env.SEO_RUN_CONCURRENCY ?? '1', 10) || 1))
 const active = new Set<string>()
 const working = new Set<string>()
+
+// A cancel is the answer given when no answer came in time, so it is what the waits return.
+const CANCEL_REVIEW: ReviewAnswer = { choice: 'cancel' }
+const CANCEL_TERMS: TermsAnswer = { choice: 'cancel' }
+
+// The admin's answers to the run's two questions, kept on the row as given (seo_reports.user_input), cancels included.
+function questionsOf(id: string, fresh: Freshness, signal: AbortSignal): Pick<ReviewHook, 'ask' | 'askTerms'> {
+  const ask = async (q: ReviewQuestion): Promise<ReviewAnswer> => {
+    const answer = await askAndWait(id, q, signal, CANCEL_REVIEW)
+    if (answer.choice !== 'cancel' && answer.fresh) fresh.on = true
+    // The report list shows the type the admin confirmed, not the one typed at the form.
+    const type = answeredType(q, answer)
+    if (type) await setBusinessType(id, type)
+    await appendUserInput(id, 'review', { question: q, answer, at: new Date().toISOString() })
+    return answer
+  }
+  const askTerms = async (q: TermsQuestion): Promise<TermsAnswer> => {
+    const answer = await askAndWait(id, q, signal, CANCEL_TERMS)
+    await appendUserInput(id, 'terms', { question: q, answer, at: new Date().toISOString() })
+    return answer
+  }
+  return { ask, askTerms }
+}
 
 // Ids of the runs this process is working on right now; the stale-run sweep must leave them alone.
 export const workingRunIds = (): string[] => [...working]
@@ -204,13 +228,7 @@ async function execute(id: string, config: RunConfig, maxCalls: number, business
     const mode = narrativeMode(replayDir() !== null)
     await selectProject(session)
     // A replay answers from its own saved files, so it is never reviewed.
-    const fresh = prepared.fresh
-    const ask = async (q: ReviewQuestion): Promise<ReviewAnswer> => {
-      const answer = await askAndWait(id, q, handle.abort.signal)
-      if (answer.choice !== 'cancel' && answer.fresh) fresh.on = true
-      return answer
-    }
-    const review = replayDir() ? {} : { review: { typedType: businessType, ask } }
+    const review = replayDir() ? {} : { review: { typedType: businessType, ...questionsOf(id, prepared.fresh, handle.abort.signal) } }
     const outcome = await runReport(prepared.config, { session, runDir, skipRender: true, narrative: { mode }, ...review, ...(prepared.cache ? { apifyCache: prepared.cache } : {}), onProgress: p => tracker.push(p, session.spent()) })
     await tracker.flush()
     // Past the time limit most sections came back unavailable only because the run was stopped; that is not a report.
@@ -265,6 +283,7 @@ export async function startRun(user: string, body: unknown): Promise<Record<stri
   try {
     if (!(await consumeEstimate(est.id))) throw new RequestError('This estimate was already used. Run the estimate again', 410)
     const row = await insertRun({ domain, targetUrl: config.company.url, businessType: est.business_type, businessName: config.company.name, city: config.locations[0]?.city ?? null, leadId: est.lead_id, config, maxCalls: est.max_calls, estimateId: est.id })
+    await appendUserInput(row.id as string, 'form', est.request)
     startGuarded(row.id as string, config, est.max_calls, est.business_type, key)
     return row
   } catch (e) {

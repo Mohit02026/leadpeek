@@ -7,6 +7,7 @@ import type { Runner } from './runner'
 import { deriveServices } from './services'
 import type { Located } from './setup'
 import type { RunOptions } from './types'
+import type { TermsAnswer, TermsQuestion } from './termsStep'
 
 // The review step of a run (after the Google profiles are found, before anything else is bought): the fit and spelling check,
 // and, when it finds something, a question to the user that the run waits for. Whatever the user answers, the report is made.
@@ -25,7 +26,8 @@ export type ReviewAnswer =
   | { choice: 'cancel' }
 
 // `ask` shows the question to the user and gives back the answer. `check` replaces the model call (tests).
-export interface ReviewHook { typedType: string; ask: (q: ReviewQuestion) => Promise<ReviewAnswer>; check?: ModelCall }
+// `askTerms` is the search-terms question (termsStep.ts), asked after the terms are measured; absent: no question.
+export interface ReviewHook { typedType: string; ask: (q: ReviewQuestion) => Promise<ReviewAnswer>; askTerms?: (q: TermsQuestion) => Promise<TermsAnswer>; check?: ModelCall }
 
 export type ReviewOutcome = { config: RunConfig } | { cancelled: string }
 

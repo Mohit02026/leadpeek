@@ -1,6 +1,7 @@
 import pool from '../db/client'
 import type { CallRecord } from '../report/run/runStore'
 import type { Progress } from '../report/run/types'
+import type { ReviewAnswer, ReviewQuestion } from '../report/run/reviewStep'
 import { resolveSector } from '../lib/sector'
 import { ESTIMATE_TTL_MIN } from './seoRunConfig'
 
@@ -11,12 +12,23 @@ export const STALE_MIN = 20
 
 export interface StoredEstimate {
   id: string; created_by: string; lead_id: string | null; business_type: string
-  config: unknown; max_calls: number; plan_hash: string
+  config: unknown; max_calls: number; plan_hash: string; request: unknown
+}
+
+// The app adds the input columns itself on first use (as partial_json below), so a deploy does not wait for 15_migration.sql.
+// seo_run_estimates.request: the form as the admin sent it. seo_reports.user_input: the answers the run's questions got.
+let inputColumnsReady: Promise<void> | null = null
+export function ensureInputColumns(): Promise<void> {
+  inputColumnsReady ??= Promise.all([
+    pool.query('ALTER TABLE seo_run_estimates ADD COLUMN IF NOT EXISTS request JSONB'),
+    pool.query('ALTER TABLE seo_reports ADD COLUMN IF NOT EXISTS user_input JSONB'),
+  ]).then(() => undefined).catch((e: unknown) => { inputColumnsReady = null; throw e })
+  return inputColumnsReady
 }
 
 export async function loadEstimate(id: string, user: string): Promise<StoredEstimate | null> {
   const { rows } = await pool.query<StoredEstimate>(
-    `SELECT id, created_by, lead_id, business_type, config, max_calls, plan_hash FROM seo_run_estimates
+    `SELECT id, created_by, lead_id, business_type, config, max_calls, plan_hash, request FROM seo_run_estimates
      WHERE id=$1 AND created_by=$2 AND consumed_at IS NULL AND created_at > now() - make_interval(mins => $3)`,
     [id, user, ESTIMATE_TTL_MIN])
   return rows[0] ?? null
@@ -85,6 +97,29 @@ export async function failRun(id: string, message: string, calls: unknown, used:
   await pool.query(
     `UPDATE seo_reports SET status='failed', error=$2, run_calls=$3, run_calls_used=$4, progress_at=now(), completed_at=now() WHERE id=$1 AND status='running'`,
     [id, message, JSON.stringify(calls), used]).catch(() => undefined)
+}
+
+// The type the admin picked at the review question, as the report should list it. Google's own primary category is used when
+// the admin chose Google's categories; a cancel (or no category) keeps what the row already has.
+export function answeredType(q: Pick<ReviewQuestion, 'google'>, answer: ReviewAnswer): string | null {
+  if (answer.choice === 'typed') return answer.type.trim() || null
+  if (answer.choice === 'google') return q.google[0]?.categories[0]?.trim() || null
+  return null
+}
+
+// Best effort, like the progress writes: the Type column must never fail the run. The status guard keeps a finished row as it is.
+export async function setBusinessType(id: string, type: string): Promise<void> {
+  await pool.query("UPDATE seo_reports SET business_type=$2 WHERE id=$1 AND status='running'", [id, type]).catch(() => undefined)
+}
+
+// Best effort, like the progress writes: a failed save of an answer must never fail the run that asked. Keys are fixed by the caller.
+export async function appendUserInput(id: string, key: string, value: unknown): Promise<void> {
+  try {
+    await ensureInputColumns()
+    await pool.query(
+      "UPDATE seo_reports SET user_input = COALESCE(user_input, '{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb) WHERE id=$1",
+      [id, key, JSON.stringify(value ?? null)])
+  } catch { /* the saved input is a record; the run goes on without it */ }
 }
 
 // What a run that failed after collecting had collected (seo_reports.partial_json). The typed sections only: no call log, no raw

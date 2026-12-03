@@ -3,9 +3,10 @@ import type { Getter } from '../collect/website/http'
 import type { CollectContext, ResolvedLocation, Treatment } from '../collect/context'
 import { cidFromLink, nameFromLink, resolveLocations } from '../collect/locations'
 import type { LocationInput, Resolution } from '../collect/locations'
-import { collectTreatments, MAX_DERIVED_TREATMENTS } from '../collect/treatments'
+import { collectTreatments, MAX_DERIVED_TREATMENTS, normalizeService } from '../collect/treatments'
 import { anchorOf, nearbyTownTest } from '../collect/tradeWords'
-import type { TreatmentPlan } from '../collect/treatments'
+import type { TreatmentContext, TreatmentPlan } from '../collect/treatments'
+import { junkReason } from '../collect/termFilter'
 import { Location } from '../types'
 import type { RunMeta } from '../types'
 import { companyHost } from './config'
@@ -227,7 +228,19 @@ const categoriesOf = (located: Located): string[][] => located.resolved.map(l =>
 const businessNames = (config: RunConfig, located: Located): string[] =>
   [config.company.name, ...[...located.resolution.profiles.values()].map(p => p.title)].filter((n): n is string => typeof n === 'string' && n.trim() !== '')
 
-export interface TreatmentRun { plan: TreatmentPlan; notes: string[]; services: string[]; derived: boolean }
+// primaries: the head terms collectTreatments searches first, normalized the way it normalizes them.
+export interface TreatmentRun { plan: TreatmentPlan; notes: string[]; services: string[]; derived: boolean; primaries: string[] }
+
+const treatmentContext = (located: Located, session: RunSession): TreatmentContext => ({ locations: located.forCity, session, now: () => session.now() })
+
+// The same filter collectTreatments applies to categories, so a head shown to the admin is one the search really uses.
+function headTerms(primaries: string[]): string[] {
+  const heads = primaries.flatMap(p => {
+    const k = normalizeService(p.replace(/\s+services?$/i, ''))
+    return k && junkReason(k, { listed: true }) === null ? [k] : []
+  })
+  return [...new Set(heads)]
+}
 
 // `saved` is the service list a first attempt of this run derived, so a resumed run asks the same keywords (the site may have changed).
 export async function planTreatments(config: RunConfig, session: RunSession, located: Located, get: Getter | undefined, saved: string[] | null = null): Promise<TreatmentRun> {
@@ -248,6 +261,11 @@ export async function planTreatments(config: RunConfig, session: RunSession, loc
   }
   // A list nobody typed (derived now, or saved by the first attempt) is capped; a typed list or an override is searched as given.
   const cap = given || config.treatmentsOverride?.length ? {} : { maxTreatments: MAX_DERIVED_TREATMENTS }
-  const plan = await collectTreatments({ locations: located.forCity, session, now: () => session.now() }, { services, categories: primaries, override: config.treatmentsOverride, ...cap })
-  return { plan, notes: [...notes, ...plan.warnings], services, derived }
+  const plan = await collectTreatments(treatmentContext(located, session), { services, categories: primaries, override: config.treatmentsOverride, ...cap })
+  return { plan, notes: [...notes, ...plan.warnings], services, derived, primaries: headTerms(primaries) }
+}
+
+// The admin's own list, searched as given: no volume gate, no derived services (the override path of collectTreatments).
+export function planFromTerms(config: RunConfig, session: RunSession, located: Located, terms: string[]): Promise<TreatmentPlan> {
+  return collectTreatments(treatmentContext(located, session), { services: [], categories: [], override: terms })
 }

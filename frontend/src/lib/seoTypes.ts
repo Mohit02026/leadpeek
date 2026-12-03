@@ -178,6 +178,25 @@ export type ReviewAnswer =
   | { choice: 'google'; fresh?: boolean }
   | { choice: 'cancel' }
 
+// The search terms a running report will buy volume for. `primaries` are Google's main category words for the business.
+export interface TermRow { term: string; volume: number | null; primary: boolean; suggested: boolean }
+
+export interface TermsQuestion {
+  kind: 'terms'
+  businessName: string
+  terms: TermRow[]
+  primaries: string[]
+  typedServices: string[]
+  warning: string | null
+}
+
+export type TermsAnswer =
+  | { choice: 'suggested' }
+  | { choice: 'terms'; terms: string[] }
+  | { choice: 'cancel' }
+
+export const isTermsQuestion = (q: ReviewQuestion | TermsQuestion): q is TermsQuestion => 'kind' in q && q.kind === 'terms'
+
 export interface RunStatus {
   id: string
   status: SeoStatus
@@ -190,7 +209,7 @@ export interface RunStatus {
   narrativeSource: 'ai' | 'handoff' | 'template' | null
   createdAt: string
   // Absent on an older server; null when the run is not waiting for an answer.
-  review?: ReviewQuestion | null
+  review?: ReviewQuestion | TermsQuestion | null
 }
 
 export interface RunEstimateInput {

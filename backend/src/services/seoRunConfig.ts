@@ -10,6 +10,7 @@ import { planRun } from '../report/run/estimate'
 import type { CallPlan } from '../report/run/estimate'
 import { stableStringify } from '../report/run/runStore'
 import { readCities } from './seoCities'
+import { ensureInputColumns } from './seoRunStore'
 import type { CityReading } from './seoCities'
 import { googleCityOf } from '../lib/googleSuggest'
 
@@ -180,9 +181,11 @@ export async function createEstimate(user: string, req: EstimateRequest): Promis
   const maxCalls = resolveCap(req, planRun(config, null))
   const plan = planRun(config, maxCalls)
   const planHash = hashOf(config, businessType, maxCalls, plan)
+  // The form as sent (already validated above), kept so the run's record shows what the admin asked for.
+  await ensureInputColumns()
   const { rows } = await pool.query<{ id: string; expires: Date }>(
-    `INSERT INTO seo_run_estimates (created_by, lead_id, business_type, config, max_calls, plan, plan_hash)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, now() + make_interval(mins => $8) AS expires`,
-    [user, leadId, businessType, JSON.stringify(config), maxCalls, JSON.stringify(plan), planHash, ESTIMATE_TTL_MIN])
+    `INSERT INTO seo_run_estimates (created_by, lead_id, business_type, config, max_calls, plan, plan_hash, request)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $9) RETURNING id, now() + make_interval(mins => $8) AS expires`,
+    [user, leadId, businessType, JSON.stringify(config), maxCalls, JSON.stringify(plan), planHash, ESTIMATE_TTL_MIN, JSON.stringify(req)])
   return { estimateId: rows[0].id, planHash, expiresAt: rows[0].expires.toISOString(), config, businessType, maxCalls, serverMaxCalls: serverMaxCalls(), plan, cityReadings: cityReadingsOf(req, config) }
 }

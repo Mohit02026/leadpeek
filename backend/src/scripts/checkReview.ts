@@ -155,19 +155,21 @@ async function waiting(): Promise<void> {
   out('\nThe wait for the answer')
   const q = { fit: 'no', reason: 'r', fixes: [], source: 'ai', typedType: 'Med spa', typedServices: [], businessName: 'AMP', google: [] } as ReviewQuestion
   const live = new AbortController()
-  const first = askAndWait('r1', q, live.signal, 5000)
-  check(pendingQuestion('r1')?.typedType === 'Med spa', 'the question is available while waiting')
+  const cancel: ReviewAnswer = { choice: 'cancel' }
+  const first = askAndWait<ReviewAnswer>('r1', q, live.signal, cancel, 5000)
+  const pq = pendingQuestion('r1')
+  check(pq !== null && 'typedType' in pq && pq.typedType === 'Med spa', 'the question is available while waiting')
   check(answerReview('r1', { choice: 'typed', type: '' }) === 'invalid' && pendingQuestion('r1') !== null, 'an invalid answer is refused and the wait continues')
   check(answerReview('r1', { choice: 'typed', type: 'Med spa', extra: 1 }) === 'invalid', 'an answer with an extra field is refused')
   check(answerReview('r1', { choice: 'typed', type: 'Med spa', services: ['laser hair removal'] }) === 'ok', 'a valid answer is taken')
   check((await first).choice === 'typed' && pendingQuestion('r1') === null, 'the wait ends with that answer')
   check(answerReview('r1', { choice: 'google' }) === 'none', 'a second answer finds nothing waiting')
-  check((await askAndWait('r2', q, live.signal, 20)).choice === 'cancel' && pendingQuestion('r2') === null, 'no answer in time counts as cancel')
+  check((await askAndWait('r2', q, live.signal, cancel, 20)).choice === 'cancel' && pendingQuestion('r2') === null, 'no answer in time counts as cancel')
   const stop = new AbortController()
-  const third = askAndWait('r3', q, stop.signal, 5000)
+  const third = askAndWait('r3', q, stop.signal, cancel, 5000)
   stop.abort()
   check((await third).choice === 'cancel', 'a stopped run counts as cancel')
-  check((await askAndWait('r4', q, stop.signal, 5000)).choice === 'cancel', 'a run already stopped never waits')
+  check((await askAndWait('r4', q, stop.signal, cancel, 5000)).choice === 'cancel', 'a run already stopped never waits')
   check(AnswerBody.safeParse({ choice: 'google' }).success && !AnswerBody.safeParse({ choice: 'weird' }).success, 'only the three choices are accepted')
 }
 

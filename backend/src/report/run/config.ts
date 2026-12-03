@@ -36,6 +36,8 @@ export const RunConfig = z.object({
   // uses this config is not asked again.
   searchAs: z.string().trim().min(2).max(80).optional(),
   reviewed: z.boolean().optional(),
+  // Skips the search-terms question (termsStep.ts) for a caller that has already had the terms confirmed; the run is not asked again.
+  termsConfirmed: z.boolean().optional(),
   // true: stored answers from earlier runs are not used; every call is bought again and its answer replaces the stored one.
   fresh: z.boolean().optional(),
   // Name of the rival to show on page 6 instead of the largest in the door search. Reserved: not read yet.

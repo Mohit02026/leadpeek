@@ -13,8 +13,10 @@ import { junkReason } from './termFilter'
 //     normalizeService) and de-duplicated; at most 20.
 //  2. Every candidate is turned into a city phrase "<treatment> <city>" for every
 //     location and one get_keyword_metrics call (national market, as the Spec's
-//     volumes) measures them all. A phrase with no row, a null volume or 0 is dead
-//     and dropped for that location; nothing is guessed.
+//     volumes) measures them all. A service phrase with no row, a null volume or 0
+//     is dead and dropped for that location; nothing is guessed. A primary category
+//     is never dropped for a missing volume: the provider withholds some, and it is
+//     still searched as "not measured".
 //  3. Pair budget 8 clinic-and-search pairs. Every location gets its 2 best live
 //     treatments by volume; the rest of the budget goes to the location with the
 //     most live volume until it holds 4 (8 when the company has one location),
@@ -69,7 +71,8 @@ const SYNONYMS: Record<string, string> = { 'medical spa': 'med spa', medspa: 'me
 // prices, and anything longer than 5 words or 60 characters.
 export function normalizeService(raw: string): string | null {
   if (/[\d$%]/.test(raw)) return null
-  let s = raw.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  // Accents are stripped first: "médical" must stay one word, not become "m dical".
+  let s = raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim()
   s = s.replace(/^(our|all|the)\s+/, '').replace(/\s+(services?|treatments?|procedures?|options?)$/, '').trim()
   s = SYNONYMS[s] ?? s
   return s.length < 3 || s.length > MAX_SERVICE_CHARS || s.split(' ').length > 5 || NAV_WORDS.has(s) ? null : s
@@ -164,11 +167,18 @@ function overridePlan(ctx: TreatmentContext, list: string[]): TreatmentPlan {
   return { mode: 'override', treatments, pairs, dropped: [], volumes: [], focusLocationId: null, volumeChecked: false, source: null, warnings: gate.warnings }
 }
 
+// Heads first in rank order (a head's volume may be null), then service phrases by volume, best first.
+function bestFirst(a: Live[number], b: Live[number]): number {
+  if (a.c.headRank !== null || b.c.headRank !== null) return (a.c.headRank ?? 99) - (b.c.headRank ?? 99)
+  return (b.volume ?? 0) - (a.volume ?? 0)
+}
+
 function liveFor(ctx: TreatmentContext, cands: Candidate[], volumes: CityVolume[], checked: boolean): Live[] {
   return ctx.locations.map(l => {
     const rows = cands.map(c => ({ c, volume: volumes.find(v => v.locationId === l.id && v.keyword === c.keyword)?.volume ?? null }))
-    // Unmeasured: keep every candidate in the order given. Measured: drop dead phrases, best volume first.
-    return checked ? rows.filter(r => r.volume !== null).sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0)) : rows
+    // Unmeasured: keep every candidate in the order given. Measured: a primary category stays even with no volume, because
+    // dropping it would search the wrong service; a service with no volume is dead.
+    return checked ? rows.filter(r => r.volume !== null || r.c.headRank !== null).sort(bestFirst) : rows
   })
 }
 
@@ -188,9 +198,10 @@ export async function collectTreatments(ctx: TreatmentContext, input: TreatmentI
   const pairs = pairsFor(ctx, live, allocate(live, totals))
   const best = Math.max(...totals)
   const gate = cityGate(ctx)
+  const headKeys = new Set(cands.filter(c => c.headRank !== null).map(c => c.keyword))
   return {
     mode: 'derived', treatments: unionOf(pairs, new Map(cands.flatMap(c => (c.headRank === null ? [] : [[c.keyword, c.headRank] as const]))), gate.perCity), pairs,
-    dropped: checked ? volumes.filter(v => v.volume === null) : [], volumes,
+    dropped: checked ? volumes.filter(v => v.volume === null && !headKeys.has(v.keyword)) : [], volumes,
     focusLocationId: checked && best > 0 ? ctx.locations[totals.indexOf(best)].id : null,
     volumeChecked: checked, source: got.ok ? got.value.source : null,
     warnings: !got.ok ? [`keyword volumes failed (${got.error}); the list is the candidates in order, not checked for dead phrases`, ...gate.warnings]
