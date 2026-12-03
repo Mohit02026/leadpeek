@@ -75,7 +75,7 @@ function processingFirst(base: ToolSession, sent: string[]): ToolSession {
 async function checkRetries(reference: string): Promise<void> {
   const sent: string[] = []
   const waits: number[] = []
-  const r = await collectGrids(glowContext(processingFirst(fixtureSession(), sent)), { search: 'med spa', sleep: async ms => { waits.push(ms) } })
+  const r = await collectGrids(glowContext(processingFirst(fixtureSession(), sent)), { search: 'med spa', spacingKm: 1, sleep: async ms => { waits.push(ms) } })
   if (JSON.stringify(r) !== reference) fail('a "processing" first answer was not recovered by repeating the call')
   const twice = sent.every(k => sent.filter(s => s === k).length === 2)
   if (!twice) fail('each grid call must be repeated exactly once with the same arguments')
@@ -83,7 +83,7 @@ async function checkRetries(reference: string): Promise<void> {
   out(`retry: "processing" first answer, same arguments repeated once (${waits.length} waits), result identical`)
   const warnings: string[] = []
   const never: ToolSession = { async callStructured() { return { text: '', structured: { status: 'processing', retryAfterSeconds: 1 } } } }
-  const dead = await collectGrids(glowContext(never), { search: 'med spa', sleep: instant, warn: m => warnings.push(m) })
+  const dead = await collectGrids(glowContext(never), { search: 'med spa', spacingKm: 1, sleep: instant, warn: m => warnings.push(m) })
   if (dead.status !== 'unavailable' || warnings.length !== 3) fail('grids that never complete must give unavailable plus one warning per clinic')
   else out(`gave up after one repeat: ${dead.reason} (${warnings.length} warnings)`)
 }
@@ -100,7 +100,7 @@ async function checkNegativeTest(): Promise<void> {
     },
   }
   const warnings: string[] = []
-  const r = await collectGrids(glowContext(stale), { search: 'med spa', sleep: instant, warn: m => warnings.push(m) })
+  const r = await collectGrids(glowContext(stale), { search: 'med spa', spacingKm: 1, sleep: instant, warn: m => warnings.push(m) })
   if (r.status !== 'ok' || r.offViewTest !== null || !warnings.some(w => w.includes('did not appear'))) fail('a test grid that does not show the clinic must give offViewTest null with a warning')
   else out('off-view test negative case: clinic not in the test column gives null and a warning')
 }
@@ -108,7 +108,7 @@ async function checkNegativeTest(): Promise<void> {
 async function main(): Promise<number> {
   checkPure()
   const warnings: string[] = []
-  const result = await collectGrids(glowContext(fixtureSession()), { search: 'med spa', sleep: instant, warn: m => warnings.push(m) })
+  const result = await collectGrids(glowContext(fixtureSession()), { search: 'med spa', spacingKm: 1, sleep: instant, warn: m => warnings.push(m) })
   if (result.status !== 'ok') { fail(`grids unavailable: ${result.reason}`); return 1 }
   if (!Grids.safeParse(result).success) fail('result does not parse as Grids')
   compare(result)

@@ -74,6 +74,9 @@ export const LocationGrid = measured({
   counted: Count,
   clientWins: Count,
   leaders: z.array(GridLeader).max(5),
+  // Optional: grids stored before these counts existed carry neither.
+  lostPoints: Count.optional(),
+  sparsePoints: Count.optional(),
 })
 
 // The check behind excluding the edge columns: a grid re-run centred off the clinic.

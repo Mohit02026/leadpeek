@@ -6,6 +6,7 @@ import { MAX_ATTEMPTS, attemptsFor, isFinalFailure } from '../run/limits'
 import { doorPosition, parseDoorReply, parseSerpReads } from './rankParsers'
 import type { SerpItem } from './rankParsers'
 import { isListingDomain, isListingTitle } from './directories'
+import { isDenseCity } from './denseCity'
 
 // Card R1.2: the `standing` section (page 3). Table A reads each clinic's front
 // door (Google Maps, mobile, centred on the profile's coordinates); table B reads
@@ -193,7 +194,9 @@ async function collectDoors(ctx: CollectContext, o: StandingOptions, warn: (m: s
   const rows: DoorSearchRow[] = []
   for (const { location: l, treatment: t } of pairsFor(ctx, o, 'perDoor')) {
     if (!t.keyword.trim()) { warn(`front door ${l.id}: not run, the search has no phrase`); continue }
-    const args = { keyword: t.keyword, near: { latitude: l.latitude, longitude: l.longitude }, depth: 20, device: 'mobile' }
+    // Zoom 14 shows the nearby map pack in dense cities; 13 covers the wider area elsewhere.
+    const zoom = isDenseCity(l.city) ? 14 : 13
+    const args = { keyword: t.keyword, near: { latitude: l.latitude, longitude: l.longitude, zoom }, depth: 20, device: 'mobile' }
     const res = await attempt(ctx, 'get_local_serp_results', args, parseDoorReply)
     if (!res.ok) { warn(`front door ${l.id} / ${t.keyword}: ${res.reason}`); if (res.capped) break; continue }
     const position = doorPosition(res.value.rows, l.cid)

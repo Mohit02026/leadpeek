@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation } from './context'
 import { attempt, type Attempt } from './rankings'
+import { isDenseCity } from './denseCity'
 import { Grids, type Ok, type Provenance } from '../types'
 import { MAX_ATTEMPTS } from '../run/limits'
 
@@ -92,6 +93,14 @@ export function leaders(points: GridPoint[], clientCid: string): LocationGridT['
   return strong.length ? strong : ranked.slice(0, 1)
 }
 
+// Lost: the square has results but the business is not in them. Sparse: fewer than three results there at all.
+// A failed square has no answer, so it is neither.
+const SPARSE_BELOW = 3
+export const lostAndSparse = (points: GridPoint[]): { lostPoints: number; sparsePoints: number } => ({
+  lostPoints: points.filter(p => !p.error && p.rank === null && (p.resultsCount ?? 0) > 0).length,
+  sparsePoints: points.filter(p => !p.error && p.resultsCount != null && p.resultsCount < SPARSE_BELOW).length,
+})
+
 // keepEdges: count every column, even one that looks off view (the test grid did not back that reading).
 export function analyseGrid(points: GridPoint[], clientCid: string, keepEdges = false): Omit<LocationGridT, 'locationId' | 'spacingKm' | 'source'> | null {
   if (!isComplete(points)) return null
@@ -106,6 +115,7 @@ export function analyseGrid(points: GridPoint[], clientCid: string, keepEdges = 
     counted: ranked.length,
     clientWins: ranked.filter(p => p.rank === 1).length,
     leaders: leaders(kept, clientCid),
+    ...lostAndSparse(kept),
   }
 }
 
@@ -129,6 +139,9 @@ export interface GridOptions {
   warn?: (message: string) => void
   sleep?: (ms: number) => Promise<void>
 }
+
+// Dense cities get 1 km squares; elsewhere 2 km keeps the point count and the call cost down.
+export const spacingFor = (loc: ResolvedLocation, o: GridOptions): number => o.spacingKm ?? (isDenseCity(loc.city) ? 1 : 2)
 
 const pause = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
@@ -180,10 +193,12 @@ const gridArgs = (search: string, cid: string, lat: number, lon: number, spacing
 type Verdict = 'confirmed' | 'contradicted' | 'unknown'
 interface OffViewCheck { test: OffViewTestT | null; verdict: Verdict }
 
-async function offViewCheck(ctx: CollectContext, grids: LocationGridT[], search: string, spacingKm: number, o: GridOptions): Promise<OffViewCheck | null> {
+async function offViewCheck(ctx: CollectContext, grids: LocationGridT[], search: string, o: GridOptions): Promise<OffViewCheck | null> {
   const flagged = grids.find(g => g.offViewColumns[SIZE - 1] || g.offViewColumns[0])
   const loc = ctx.locations.find(l => l.id === flagged?.locationId)
   if (!flagged || !loc) return null
+  // The test repeats the flagged clinic's own grid, so it uses that grid's spacing.
+  const spacingKm = flagged.spacingKm
   const east = flagged.offViewColumns[SIZE - 1]
   const metres = 700
   // Moving the centre away from the excluded edge brings that edge column nearer the clinic.
@@ -222,14 +237,13 @@ function settle(done: Collected[], ctx: CollectContext, check: OffViewCheck | nu
 export async function collectGrids(ctx: CollectContext, o: GridOptions = {}): Promise<GridsT> {
   const search = o.search ?? ctx.treatments.find(t => t.perDoor)?.keyword ?? ctx.treatments[0]?.keyword
   if (!search) return { status: 'unavailable', reason: 'No search term to run the rank grids on.' }
-  const spacingKm = o.spacingKm ?? 1
   const done: Collected[] = []
   for (const loc of ctx.locations) {
-    const c = await collectOne(ctx, loc, search, spacingKm, o)
+    const c = await collectOne(ctx, loc, search, spacingFor(loc, o), o)
     if (c) done.push(c)
   }
   if (!done.length) return { status: 'unavailable', reason: 'No rank grid completed.' }
-  const check = o.offViewTest === false ? null : await offViewCheck(ctx, done.map(d => d.grid), search, spacingKm, o)
+  const check = o.offViewTest === false ? null : await offViewCheck(ctx, done.map(d => d.grid), search, o)
   const grids = settle(done, ctx, check, o)
   const parsed = Grids.safeParse({ status: 'ok', search, device: 'mobile', grids, offViewTest: check?.test ?? null })
   return parsed.success ? parsed.data : { status: 'unavailable', reason: 'Grid results did not fit the report contract.' }
