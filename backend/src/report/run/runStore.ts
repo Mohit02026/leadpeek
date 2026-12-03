@@ -38,7 +38,13 @@ export function stableStringify(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
-export const callKey = (tool: string, args: Record<string, unknown>): string => `${tool}|${stableStringify(args)}`
+// highlightBrand only asks OpenSEO to mark the brand in an answer; the verdicts are read from the answer text, so the same
+// question must find its saved answer whatever name the report carries.
+export const callKey = (tool: string, args: Record<string, unknown>): string => {
+  if (tool !== 'explore_prompt' || !('highlightBrand' in args)) return `${tool}|${stableStringify(args)}`
+  const { highlightBrand: _brand, ...rest } = args
+  return `${tool}|${stableStringify(rest)}`
+}
 
 export const rawName = (n: number, tool: string): string => `raw/${String(n).padStart(3, '0')}-${tool.replace(/[^a-z0-9_]+/gi, '_')}.json`
 
