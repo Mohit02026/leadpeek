@@ -104,7 +104,10 @@ export function pageAudit(c: Ctx): Safe | null {
   const sum = sumLine(shown, a.pages)
   const tail = more > 0 ? html`<p class="ap-more">${fmtInt(more)} more ${plural(more, 'kind', 'kinds')} in the full audit.</p>` : html``
   const body = html`${eyebrow('Your website · site audit')}${headline(head)}<p class="lead ap-lead">${intro}</p>${top}${join(shown.map(t => card(t, a.pages, c.d.meta.company.domain)))}${tail}${sum ? html`<div class="ap-sum ${reds ? 'red' : 'orange'}">${sum}</div>` : html``}`
-  const src = `Source: OpenSEO site audit of ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')}, ${a.reused ? 'an earlier audit, finished' : 'finished'} ${shortDate(a.auditedOn)}. Counts are pages affected. Exact pages and fix steps come with the full audit.`
+  const what = a.via === 'crawl'
+    ? `our own crawl of ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')} on ${shortDate(a.auditedOn)}, because the site blocks the OpenSEO audit crawler`
+    : `OpenSEO site audit of ${fmtInt(a.pages)} ${plural(a.pages, 'page', 'pages')}, ${a.reused ? 'an earlier audit, finished' : 'finished'} ${shortDate(a.auditedOn)}`
+  const src = `Source: ${what}. Counts are pages affected. Exact pages and fix steps come with the full audit.`
   return pageShell(c, AUDIT_PAGE, 'navy', body, src)
 }
 

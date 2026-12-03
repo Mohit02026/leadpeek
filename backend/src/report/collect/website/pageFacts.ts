@@ -34,13 +34,52 @@ export function schemaTypesIn(html: string): string[] {
 
 export const localTypes = (types: string[]): string[] => types.filter(t => LOCAL_TYPE.test(t) && !NOT_LOCAL.test(t))
 
-// Headings of the page body only: the header, footer and nav are cut first.
-export function headingsIn(html: string): string[] {
+interface HeadingMatch { level: number; text: string }
+
+// Body headings in document order, without de-duplication: the header, footer and nav are cut first.
+function bodyHeadings(html: string): HeadingMatch[] {
   const body = html.replace(/<!--[^]*?-->|<(script|style|noscript|template|header|footer|nav|aside)\b[^>]*>[^]*?<\/\1\s*>/gi, ' ')
-  const found = [...body.matchAll(/<h[1-6]\b[^>]*>([^]*?)<\/h[1-6]\s*>/gi)]
-    .map(m => cleanText(decodeTwice(m[1].replace(/<[^>]+>/g, ' '))))
-    .filter(t => /[\p{L}\p{N}]/u.test(t))
-  return [...new Set(found)]
+  return [...body.matchAll(/<h([1-6])\b[^>]*>([^]*?)<\/h[1-6]\s*>/gi)]
+    .map(m => ({ level: Number(m[1]), text: cleanText(decodeTwice(m[2].replace(/<[^>]+>/g, ' '))) }))
+    .filter(h => /[\p{L}\p{N}]/u.test(h.text))
+}
+
+export function headingsIn(html: string): string[] {
+  return [...new Set(bodyHeadings(html).map(h => h.text))]
+}
+
+// The same headings as headingsIn, as levels (1-6) in document order; repeats are kept.
+export function headingLevelsIn(html: string): number[] {
+  return bodyHeadings(html).map(h => h.level)
+}
+
+const META_DESCRIPTION_MAX = 400
+const META_TAG = /<meta\b[^>]*>/gi
+
+// Trimmed and capped; undefined when nothing is left, so an empty description is never stored.
+export function cleanMetaDescription(raw: string | null | undefined): string | undefined {
+  const text = cleanText(raw ?? '').slice(0, META_DESCRIPTION_MAX).trim()
+  return text || undefined
+}
+
+// Attributes are matched after whitespace so data-content="..." is not read as content="...".
+const attrValue = (tag: string, name: string): string | undefined => {
+  const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'))
+  return m ? (m[1] ?? m[2]) : undefined
+}
+
+// The page's own description, else the Open Graph one. Commented-out tags are skipped.
+export function metaDescriptionIn(html: string): string | undefined {
+  const tags = [...html.replace(/<!--[^]*?-->/g, ' ').matchAll(META_TAG)].map(m => m[0])
+  const find = (key: 'name' | 'property', value: string): string | undefined => {
+    for (const tag of tags) {
+      if (attrValue(tag, key)?.trim().toLowerCase() !== value) continue
+      const text = cleanMetaDescription(decodeTwice(attrValue(tag, 'content') ?? ''))
+      if (text) return text
+    }
+    return undefined
+  }
+  return find('name', 'description') ?? find('property', 'og:description')
 }
 
 export function pathOf(url: string): string {
@@ -69,6 +108,7 @@ export function factsFromHtml(html: string, url: string, httpStatus: number | nu
   const types = readable ? schemaTypesIn(html) : []
   const visible = page.blocks.filter(b => b.tag !== 'nav').map(b => b.text).join(' ')
   const home = page.status === 'ok' ? homepageFactsOf(html, url, visible) : undefined
+  const description = readable ? metaDescriptionIn(html) : undefined
   return {
     url,
     path: pathOf(url),
@@ -80,6 +120,8 @@ export function factsFromHtml(html: string, url: string, httpStatus: number | nu
     bodyHash: readable && norm ? hash(norm) : null,
     ...(readable && norm ? { bodySketch: sketchOf(norm) } : {}),
     headings: readable ? headingsIn(html) : [],
+    ...(readable ? { headingLevels: headingLevelsIn(html) } : {}),
+    ...(description ? { metaDescription: description } : {}),
     phones: readable ? phonesIn(html) : [],
     schemaTypes: types,
     localBusinessTypes: localTypes(types),

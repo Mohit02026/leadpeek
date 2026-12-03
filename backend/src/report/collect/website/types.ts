@@ -32,6 +32,10 @@ export interface PageFacts {
   words: number
   bodyHash: string | null
   headings: string[]
+  // Heading levels (1-6) in document order, repeats kept. Readable pages only (see headingLevelsIn).
+  headingLevels?: number[]
+  // The page's meta description, capped at 400 characters. Readable pages only (see metaDescriptionIn).
+  metaDescription?: string
   phones: string[]
   schemaTypes: string[]
   localBusinessTypes: string[]

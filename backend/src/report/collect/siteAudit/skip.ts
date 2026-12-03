@@ -27,17 +27,47 @@ function sameHost(url: string, domain: string): boolean {
   try { return bare(new URL(url).hostname) === bare(domain) } catch { return false }
 }
 
+export interface ThinPastAudit { audit: ListedAudit; when: string }
+
+export const ageText = (from: string, runDate: string): string => days(ageOf(from, runDate))
+
 // The newest audit of this site inside the window that read 1 page (or none) or ended as failed. A completed audit of
 // 5 or more pages is never here: the reuse code reads it.
-export function pastFailureReason(list: ListedAudit[], domain: string, runDate: string, maxAgeDays: number): string | null {
+export function thinPastAudit(list: ListedAudit[], domain: string, runDate: string, maxAgeDays: number): ThinPastAudit | null {
   const thin = list
     .filter(a => sameHost(a.url, domain) && a.date !== null && ageOf(a.date, runDate) <= maxAgeDays && (a.status === 'failed' || (a.status === 'completed' && a.pages <= 1)))
     .sort((x, y) => (y.date ?? '').localeCompare(x.date ?? ''))[0]
   if (!thin?.date) return null
-  const when = days(ageOf(thin.date, runDate))
-  return thin.status === 'failed'
-    ? `An audit of this site ${when} failed; another would likely fail the same.`
-    : `An audit of this site ${when} read 1 page; another would likely read the same.`
+  return { audit: thin, when: ageText(thin.date, runDate) }
+}
+
+export function thinReason(past: ThinPastAudit): string {
+  return past.audit.status === 'failed'
+    ? `An audit of this site ${past.when} failed; another would likely fail the same.`
+    : `An audit of this site ${past.when} read 1 page; another would likely read the same.`
+}
+
+export function pastFailureReason(list: ListedAudit[], domain: string, runDate: string, maxAgeDays: number): string | null {
+  const past = thinPastAudit(list, domain, runDate, maxAgeDays)
+  return past ? thinReason(past) : null
+}
+
+const WALL_STATUS = new Set([401, 403, 429, 503])
+
+// A wall on the home page: a block status, or a challenge page. Status null means a challenge served with a 200. Anything
+// else, and any response that cannot be judged, is null so the caller keeps its own reason.
+export function wallOf(f: Fetched): { status: number | null } | null {
+  if (f.failure || f.httpStatus === null) return null
+  if (WALL_STATUS.has(f.httpStatus)) return { status: f.httpStatus }
+  if (f.httpStatus < 200 || f.httpStatus >= 300 || f.truncated) return null
+  const text = bodyText(f)
+  return isChallenge({ html: text, httpStatus: f.httpStatus, title: '', textChars: text.length }) ? { status: null } : null
+}
+
+// The audit crawler reads the same block page a plain request gets, so the reason names the block, not the site's size.
+export function blockedAuditReason(status: number | null, when: string): string {
+  const how = status === null ? 'challenge page' : `HTTP ${status}`
+  return `The site blocks our audit crawler (${how}), so an OpenSEO audit would read only the block page. An audit of this site ${when} read 1 page.`
 }
 
 // Distinct pages of this site the HTML links to, other than the page it is.

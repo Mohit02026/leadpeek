@@ -3,7 +3,7 @@ import { SiteAudit } from '../types/website'
 import type { CollectContext, ToolSession } from './context'
 import { fetchSummary, parseAuditList, parseAuditPages, parseAuditStatus, parseIssueCounts, parseIssueTypes, startedAuditId } from './siteAudit/parse'
 import type { AuditPageRow, AuditStatus, ListedAudit } from './siteAudit/parse'
-import { onePageReason, pastFailureReason } from './siteAudit/skip'
+import { blockedAuditReason, onePageReason, thinPastAudit, thinReason, wallOf } from './siteAudit/skip'
 import { failure } from './siteAudit/types'
 import type { AuditResult } from './siteAudit/types'
 import { resolveReachableOrigin } from './website/origin'
@@ -199,6 +199,23 @@ async function waitFor(ctx: AuditContext, o: AuditOptions, a: ListedAudit): Prom
   return read(ctx, { id: a.id, url: a.url, date: st.finishedOn ?? a.date }, true, st)
 }
 
+// One probe of the home page, with the same getter as the pre-check. A getter that throws is no answer, so the caller keeps its reason.
+async function homeWall(ctx: AuditContext, o: AuditOptions): Promise<{ status: number | null } | null> {
+  try {
+    return wallOf(await o.get(`${new URL(ctx.company.url).origin}/`))
+  } catch {
+    return null
+  }
+}
+
+// A thin completed audit of a site that now answers with a wall: the wall is the reason, not the site's size.
+async function pastReason(ctx: AuditContext, o: AuditOptions, list: ListedAudit[]): Promise<string | null> {
+  const thin = thinPastAudit(list, ctx.company.domain, o.runDate, o.maxAgeDays)
+  if (!thin) return null
+  const wall = thin.audit.status === 'completed' ? await homeWall(ctx, o) : null
+  return wall ? blockedAuditReason(wall.status, thin.when) : thinReason(thin)
+}
+
 export async function collectSiteAudit(ctx: AuditContext, o: AuditOptions): Promise<AuditResult> {
   try {
     const list = parseAuditList(await ctx.session.callStructured('list_site_audits', {}))
@@ -221,7 +238,7 @@ export async function collectSiteAudit(ctx: AuditContext, o: AuditOptions): Prom
       skipped += ` The audit ${pending.id} ended without reading the site (${got.reason}).`
     }
     if (!o.allowNew) return failure('not-run', skipped ? `${skipped.trim()} A new audit is not allowed for this run.` : none(list.filter(a => sameSite(a, ctx.company.domain)), mine, o), false)
-    const past = pastFailureReason(list, ctx.company.domain, o.runDate, o.maxAgeDays)
+    const past = await pastReason(ctx, o, list)
     if (past) return failure('not-run', past, false)
     const fresh = await runNew(ctx, o)
     return fresh.state === 'ok' || !skipped ? fresh : { ...fresh, reason: `${fresh.reason}.${skipped}` }

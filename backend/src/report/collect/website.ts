@@ -16,6 +16,7 @@ import type { SitemapEntry } from './website/defects/testPages'
 import { discover } from './website/discover'
 import { bodyText, makeGetter } from './website/http'
 import type { Getter } from './website/http'
+import { crawlAuditOf } from './website/crawlAudit'
 import { factsFromResponse, pathOf } from './website/pageFacts'
 import { isReadable } from './website/types'
 import type { Defects, LinkOpener, LinkResult, PageFacts } from './website/types'
@@ -196,6 +197,10 @@ async function finish(ctx: CollectContext, opts: WebsiteOptions, siteHost: strin
   if (hosted) opts.note?.(HOSTED_CAVEAT(siteHost))
   read.sitemapNotes.forEach(n => opts.note?.(n))
   const gap = smallestGapMs(crawl.startTimes)
+  const source = stamp(ctx, 'sitemap crawl', query)
+  // When OpenSEO's audit crawler was blocked there is no audit; our own pages give the same kind of notices, marked as ours.
+  const own = opts.audit ? null : crawlAuditOf(standalone, { siteUrl: ctx.company.url, auditedOn: source.at.slice(0, 10), source })
+  const audit = opts.audit ?? (own ? { ...own, via: 'crawl' as const } : undefined)
   return Website.parse({
     status: 'ok',
     sitemap: {
@@ -207,8 +212,8 @@ async function finish(ctx: CollectContext, opts: WebsiteOptions, siteHost: strin
       // A crawl that stopped (wall, 429, silent host, time budget) but read most pages: the page says "we read N of M".
       ...(crawl.stopped ? { stoppedEarly: { reason: stopWhy(crawl.stopped) } } : {}),
       treatmentPageWords: treatmentWordRange(standalone, ctx.treatments),
-      ...(opts.audit ? { audit: opts.audit } : {}),
-      source: stamp(ctx, 'sitemap crawl', query),
+      ...(audit ? { audit } : {}),
+      source,
     },
     defects: hosted ? sourcedVia(defects, query) : defects,
     ...(homepage ? { homepage } : {}),

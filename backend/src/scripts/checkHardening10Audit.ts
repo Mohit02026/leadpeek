@@ -90,7 +90,8 @@ async function pastAuditCases(): Promise<void> {
   const thin = rig([failedAudit(id(1), URL_, '2026-11-14')], { [URL_]: html(NAV) })
   const t = await thin.run()
   check(paid(thin) === 0 && t.state === 'not-run' && reason(t) === 'An audit of this site 2 days ago read 1 page; another would likely read the same.', '(c) a 1-page audit 2 days ago: no new audit, the reason says so', `${paid(thin)} calls, ${t.state}: ${reason(t)}`)
-  check(thin.fake.count('get_audit_pages') === 0 && thin.web.requests.length === 0, '(f) it is decided from the list alone: no read of that audit, no page fetched')
+  // One home-page request is allowed: it tells a block page from a one-page site, so the reason can say which.
+  check(thin.fake.count('get_audit_pages') === 0 && thin.web.requests.length <= 1, '(f) it is decided from the list and one home-page probe: no read of that audit, at most one page fetched')
   done(thin)
 
   const edge = rig([goodAudit(id(1), URL_, '2026-11-12', { pages: 1 })], { [URL_]: html(NAV) })

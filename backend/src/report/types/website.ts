@@ -94,6 +94,8 @@ export const SiteAudit = measured({
   auditedOn: IsoDate,
   // true: an earlier audit read as is (no new audit run); false: run for this report.
   reused: z.boolean(),
+  // 'crawl': built from our own crawl of the site because OpenSEO's audit crawler was blocked; absent: the OpenSEO audit itself.
+  via: z.literal('crawl').optional(),
   pages: Count,
   // Issue entries get_audit_issues returned per severity (the audit's "info" is called notice here); null when the response could not be read.
   issues: AuditIssues.nullable(),

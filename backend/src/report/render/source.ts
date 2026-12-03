@@ -97,7 +97,9 @@ function p9(c: Ctx): string {
   const b = w.defects.brokenBooking.evidence
   const opened = b?.openedInBrowser ? `; ${b.linkPath} opened in a browser ${c.date}` : ''
   const a = w.sitemap.audit
-  const audit = a ? ` OpenSEO audit of ${a.pages} ${plural(a.pages, 'page', 'pages')} from ${shortDate(a.auditedOn)} (${a.reused ? 'reused' : 'new'}).` : ''
+  const audit = !a ? '' : a.via === 'crawl'
+    ? ` Audit notices from our own crawl of ${a.pages} ${plural(a.pages, 'page', 'pages')} (the site blocks the OpenSEO audit crawler).`
+    : ` OpenSEO audit of ${a.pages} ${plural(a.pages, 'page', 'pages')} from ${shortDate(a.auditedOn)} (${a.reused ? 'reused' : 'new'}).`
   const base = `Source: ${urls} ${unknownSize ? 'of' : 'in'} the ${c.d.meta.company.domain} ${unknownSize ? 'site' : 'sitemap'} fetched ${c.date}${delay}${opened}.${stop}${audit} Phone numbers from your Google profiles via ${c.via}.`
   return withCaveats(c, 9, base)
 }

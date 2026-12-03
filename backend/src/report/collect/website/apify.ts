@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { isChallenge } from '../../../pitch/fetch/classify'
 import type { CrawlResult } from './crawl'
-import { factsFromResponse } from './pageFacts'
+import { cleanMetaDescription, factsFromResponse } from './pageFacts'
+import { isReadable } from './types'
 import type { PageFacts } from './types'
 
 // The hosted read for a site our own server cannot reach (its IP is refused). The
@@ -47,6 +48,7 @@ const Item = z.object({
   }).nullish(),
   metadata: z.object({
     title: z.string().nullish(),
+    description: z.string().nullish(),
     jsonLd: z.array(z.unknown()).nullish(),
   }).nullish(),
 })
@@ -98,9 +100,12 @@ export function htmlFromItems(items: unknown[]): { url: string; html: string } |
   return { url: parsed.data.crawl?.loadedUrl ?? parsed.data.url, html: bodyWithJsonLd(parsed.data.html, parsed.data.metadata?.jsonLd ?? []) }
 }
 
+// The actor's own description wins over one read from the HTML; both only count on a readable page, as headings do.
 export function factsFromItem(item: Item): PageFacts {
   const html = bodyWithJsonLd(item.html ?? '', item.metadata?.jsonLd ?? [])
-  return factsFromResponse(item.url, item.crawl?.loadedUrl ?? item.url, item.crawl?.httpStatusCode ?? null, item.crawl?.contentType ?? '', html)
+  const facts = factsFromResponse(item.url, item.crawl?.loadedUrl ?? item.url, item.crawl?.httpStatusCode ?? null, item.crawl?.contentType ?? '', html)
+  const metaDescription = cleanMetaDescription(item.metadata?.description) ?? facts.metaDescription
+  return metaDescription && isReadable(facts) ? { ...facts, metaDescription } : facts
 }
 
 // The same challenge test the direct crawl runs on its responses; a wall is never read as content.
