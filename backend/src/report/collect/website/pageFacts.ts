@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { cleanHtml } from '../../../pitch/fetchSite'
 import { readJsonLd } from '../../../pitch/fetch/meta'
 import { cleanText, decodeTwice } from '../../../pitch/fetch/text'
+import { homepageFactsOf } from './homepageFacts'
 import { phonesIn } from './phones'
 import type { PageFacts } from './types'
 
@@ -66,6 +67,8 @@ export function factsFromHtml(html: string, url: string, httpStatus: number | nu
   const main = page.blocks.filter(b => b.tag === 'main').map(b => b.text).join(' ')
   const norm = normaliseText(main)
   const types = readable ? schemaTypesIn(html) : []
+  const visible = page.blocks.filter(b => b.tag !== 'nav').map(b => b.text).join(' ')
+  const home = page.status === 'ok' ? homepageFactsOf(html, url, visible) : undefined
   return {
     url,
     path: pathOf(url),
@@ -81,6 +84,7 @@ export function factsFromHtml(html: string, url: string, httpStatus: number | nu
     schemaTypes: types,
     localBusinessTypes: localTypes(types),
     links: page.links.map(l => ({ href: l.href, text: l.text })),
+    ...(home ? { home } : {}),
   }
 }
 

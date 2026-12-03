@@ -4,7 +4,7 @@ import type { CollectContext } from './context'
 import { Website } from '../types'
 import type { Provenance } from '../types'
 import type { SiteAudit } from '../types/website'
-import { buildDefects, treatmentWordRange } from './website/assemble'
+import { buildDefects, homepageOf, treatmentWordRange } from './website/assemble'
 import { chromeOpener } from './website/browser'
 import { fetchOpener } from './website/fetchOpener'
 import { apifyFetchSite, apifyHttpRunner, APIFY_TIMEOUT_MS } from './website/apify'
@@ -192,6 +192,7 @@ async function finish(ctx: CollectContext, opts: WebsiteOptions, siteHost: strin
   const hosted = read.via === 'apify'
   const query = hosted ? `${siteHost} sitemap (via Apify)` : `${siteHost} sitemap`
   const { defects } = buildDefects({ ctx, pages: standalone, entries: entriesOf(read.urls, crawl.pages), booking: { candidates, ...opened }, siteHost, locationUrls: opts.locationUrls })
+  const homepage = homepageOf(standalone)
   if (hosted) opts.note?.(HOSTED_CAVEAT(siteHost))
   read.sitemapNotes.forEach(n => opts.note?.(n))
   const gap = smallestGapMs(crawl.startTimes)
@@ -210,6 +211,7 @@ async function finish(ctx: CollectContext, opts: WebsiteOptions, siteHost: strin
       source: stamp(ctx, 'sitemap crawl', query),
     },
     defects: hosted ? sourcedVia(defects, query) : defects,
+    ...(homepage ? { homepage } : {}),
   })
 }
 

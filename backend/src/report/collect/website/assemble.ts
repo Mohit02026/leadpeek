@@ -1,6 +1,6 @@
 import { stamp } from '../context'
 import type { CollectContext, Treatment } from '../context'
-import type { Provenance } from '../../types'
+import type { HomepageFacts, Provenance } from '../../types'
 import { bookingDefect } from './defects/bookingLinks'
 import type { BookingCandidate } from './defects/bookingLinks'
 import { duplicatesDefect } from './defects/duplicates'
@@ -73,3 +73,6 @@ export function treatmentWordRange(pages: PageFacts[], treatments: Treatment[]):
   const words = pages.filter(p => p.status === 'ok' && treatments.some(t => matchesTreatment(p, t))).map(p => p.words).sort((a, b) => a - b)
   return words.length >= 5 ? { min: round100(pct(words, 0.1)), max: round100(pct(words, 0.9)) } : null
 }
+
+// A homepage read in pieces (truncated at the byte cap) may have lost its JSON-LD, so it is unchecked, not clear.
+export const homepageOf = (pages: PageFacts[]): HomepageFacts | undefined => pages.find(p => p.home && !p.truncated)?.home

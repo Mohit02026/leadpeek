@@ -55,6 +55,9 @@ export const Profile = measured({
   phone: z.string().nullable(),
   // Largest profile in this clinic's door search; read by its own call.
   rival: Rival.nullable(),
+  // Optional: rows stored before these fields existed do not carry them. hasHours: the profile posts clock hours.
+  hasHours: z.boolean().optional(),
+  websiteUrl: z.string().nullable().optional(),
 })
 
 export const Profiles = section({

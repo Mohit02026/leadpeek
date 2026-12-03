@@ -116,6 +116,26 @@ export function applicableDefectKeys(defects: { brokenBooking: { status: string;
   return b.status === 'unchecked' && b.note === NO_BOOKING_LINK_NOTE ? DEFECT_KEYS.filter(k => k !== 'brokenBooking') : DEFECT_KEYS
 }
 
+// What only the homepage can show: the business's own JSON-LD, the start of its visible text, years it prints and template
+// filler left in the copy. A field is undefined when it could not be read (unchecked), never a guess.
+const HomepageAddress = z.object({
+  street: z.string().nullable(),
+  locality: z.string().nullable(),
+  region: z.string().nullable(),
+  postal: z.string().nullable(),
+}).strict()
+
+export const HomepageFacts = z.object({
+  address: HomepageAddress.nullable().optional(),
+  telephone: z.string().nullable().optional(),
+  geo: z.object({ latitude: z.number(), longitude: z.number() }).strict().nullable().optional(),
+  hours: z.object({ present: z.boolean(), raw: z.array(z.string().max(160)).max(10) }).strict().optional(),
+  textExcerpt: z.string().max(800).optional(),
+  years: z.array(z.number().int().min(2000).max(2099)).max(20).optional(),
+  placeholders: z.array(z.string().max(60)).max(10).optional(),
+}).strict()
+export type HomepageFacts = z.infer<typeof HomepageFacts>
+
 export const Website = section({
   sitemap: measured({
     urlsInSitemap: Count,
@@ -138,4 +158,5 @@ export const Website = section({
     testPages: defect(TestPages),
     brokenBooking: defect(BrokenBooking),
   }).strict(),
+  homepage: HomepageFacts.optional(),
 })

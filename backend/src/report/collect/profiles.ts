@@ -101,6 +101,7 @@ function rowFor(ctx: CollectContext, loc: ResolvedLocation, p: BusinessProfile, 
     locationId: loc.id, label: `${companyShort(ctx.company.name)} ${loc.label}`, reviews: p.reviews,
     // No reviews means no rating; the contract has no null, so 0 stands for "none yet".
     rating: p.rating ?? 0, oneStar: p.oneStar, claimed: p.claimed, categories: p.categories, phone: p.phone, rival, source: p.source,
+    hasHours: p.hasHours, websiteUrl: p.websiteUrl,
   }
 }
 

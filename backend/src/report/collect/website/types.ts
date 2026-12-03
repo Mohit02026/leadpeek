@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { Website } from '../../types'
+import type { HomepageFacts, Website } from '../../types'
 
 // Internal shapes shared by the website collector's modules. The report-facing
 // shapes come from the contract (types/website.ts) and are only re-derived here.
@@ -40,6 +40,8 @@ export interface PageFacts {
   truncated?: boolean
   // Sketch of the body text for telling near-identical pages apart (see duplicates).
   bodySketch?: number[]
+  // Homepage only, and only when the page read cleanly (see homepageFacts).
+  home?: HomepageFacts
 }
 
 // A page that was read well enough to judge its content.

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { CollectContext, ResolvedLocation } from './context'
 import type { Location, Provenance } from '../types'
 import { plainReason } from './reason'
+import { hasOpeningHours } from './profileHours'
 import { fold, namesMatch } from './nameMatch'
 import { placeOf, stateName } from '../../lib/usStates'
 import { placeKey } from '../../lib/usPlaces'
@@ -42,6 +43,8 @@ export interface BusinessProfile {
   phone: string | null
   domain: string | null
   checkUrl: string | null
+  // Optional so reports stored before these fields existed still parse.
+  hasHours?: boolean; websiteUrl?: string | null
   categories: string[]
   reviews: number
   rating: number | null
@@ -80,7 +83,7 @@ const RawProfile = z.object({
   is_claimed: z.boolean().nullish(),
   latitude: z.number().nullish(),
   longitude: z.number().nullish(),
-  check_url: Str,
+  check_url: Str, url: Str, work_time: z.unknown(),
 })
 const ProfileReply = z.object({ profile: RawProfile.nullable() })
 const SerpLocations = z.object({
@@ -127,6 +130,7 @@ export function parseBusinessProfile(structured: unknown, source: Provenance): B
     // Distribution present: a missing "1" key means no one-star reviews. Absent with reviews: unknown.
     oneStar: stars ? (stars['1'] ?? 0) : reviews === 0 ? 0 : null,
     claimed: p.is_claimed ?? null, latitude: p.latitude ?? null, longitude: p.longitude ?? null, source,
+    hasHours: hasOpeningHours(p.work_time), websiteUrl: p.url?.trim() || null,
   }
 }
 
