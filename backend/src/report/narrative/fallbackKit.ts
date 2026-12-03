@@ -11,10 +11,10 @@ export const count = (n: number, one: string, many = `${one}s`): string => `${fm
 
 interface Share { focusVolume: number; measuredTotal: number }
 
-// "Austin is all of ..." when the focus holds every measured search: "13,280 of the 13,280" reads as nonsense.
+// Nothing to say when the focus holds every measured search (a single-location report always does): "Austin is
+// all of the monthly searches" tells the reader nothing, and a share of 100% is never worth stating.
 export function shareOf(label: string, s: Share): string {
-  if (s.measuredTotal <= 0) return ''
-  if (s.focusVolume >= s.measuredTotal) return `${label} is all of the monthly searches we could measure.`
+  if (s.measuredTotal <= 0 || s.focusVolume >= s.measuredTotal) return ''
   return `${label} is ${fmt(s.focusVolume)} of the ${fmt(s.measuredTotal)} monthly searches we could measure.`
 }
 

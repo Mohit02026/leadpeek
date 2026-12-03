@@ -84,5 +84,9 @@ export function authority(m: Measured): Draft | null {
   const { overview } = m.backlinks
   const s = m.volumes.share
   const place = labelOf(m, s.focusLocationId)
-  return { finding: `${fmt(overview.referringDomains)} sites link to the client but ${place}, where ${s.focusPct}% of measured searches are, is not winning`, evidence: `Authority score ${overview.authorityScore}; ${fmt(s.focusVolume)} of ${fmt(s.measuredTotal)} measured monthly searches`, scope: 'Off-page', fix: `Point new local links at the ${place} page. No bought links`, where: 'Handoff note' }
+  // At 100% the focus is every measured search, so a "100% of" clause and an "N of N" evidence count say nothing.
+  const whole = s.focusPct >= 100
+  const share = whole ? '' : `, where ${s.focusPct}% of measured searches are,`
+  const measured = whole ? '' : `; ${fmt(s.focusVolume)} of ${fmt(s.measuredTotal)} measured monthly searches`
+  return { finding: `${fmt(overview.referringDomains)} sites link to the client but ${place}${share} is not winning`, evidence: `Authority score ${overview.authorityScore}${measured}`, scope: 'Off-page', fix: `Point new local links at the ${place} page. No bought links`, where: 'Handoff note' }
 }

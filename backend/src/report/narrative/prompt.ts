@@ -66,6 +66,7 @@ In priority order. Each rule says why.
 16. One story. The cover headline, the fix-today block and the story page all tell the same story, the one the highest-severity finding proves. Do not open a new topic on the cover. The fix-today slot describes the finding in <fix_today>, and plan step 1 describes the same fix.
 17. Directory links. When <data> shows one directory site supplying a large share of the linking sites, say it is a directory that links to many businesses, "not something you did", and never call it spam or bought links. Make no claim about other businesses we have checked.
 18. Length. The pages are fixed height, so write the number of sentences the examples show for the same kind of slot: a one-sentence slot gets one sentence, a two-sentence slot gets two. Long text is cut; short is fine. Do not pad a block to fill space.
+19. Shares. Never say a place holds 100% of, or "all of", the measured search volume. With one location the focus is every measured search, so that line tells the reader nothing; state a share of search volume only when it is below 100%.
 </rules>`
 
 const FORMAT = `<output_format>

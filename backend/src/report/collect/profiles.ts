@@ -66,6 +66,15 @@ export function companyShort(name: string): string {
   return w.length > 1 && /^(dr\.?|drs\.?|the)$/i.test(w[0]) ? `${w[0]} ${w[1]}` : w[0]
 }
 
+// The full company name, never its first word: "Aesthetic Surgery Institute" must not read as "Aesthetic".
+// With several locations the place is added so the rows can be told apart, unless the name already says it.
+export function profileLabel(companyName: string, locationLabel: string, locationCount: number): string {
+  const name = companyName.trim()
+  const place = locationLabel.trim()
+  if (locationCount <= 1 || !place || name.toLowerCase().includes(place.toLowerCase())) return name
+  return `${name} ${place}`
+}
+
 async function profileFor(ctx: CollectContext, loc: ResolvedLocation, opts: ProfilesOptions): Promise<BusinessProfile> {
   const known = opts.profiles?.get(loc.cid)
   if (known) return known
@@ -98,7 +107,7 @@ async function rivalFor(ctx: CollectContext, loc: ResolvedLocation, opts: Profil
 function rowFor(ctx: CollectContext, loc: ResolvedLocation, p: BusinessProfile, rival: Profile['rival']): Profile {
   if (p.rating === null && p.reviews > 0) throw new Error('the profile has reviews but no rating')
   return {
-    locationId: loc.id, label: `${companyShort(ctx.company.name)} ${loc.label}`, reviews: p.reviews,
+    locationId: loc.id, label: profileLabel(ctx.company.name, loc.label, ctx.locations.length), reviews: p.reviews,
     // No reviews means no rating; the contract has no null, so 0 stands for "none yet".
     rating: p.rating ?? 0, oneStar: p.oneStar, claimed: p.claimed, categories: p.categories, phone: p.phone, rival, source: p.source,
     hasHours: p.hasHours, websiteUrl: p.websiteUrl,

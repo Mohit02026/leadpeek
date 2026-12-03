@@ -1,7 +1,7 @@
 import { discover } from '../collect/website/discover'
 import { makeGetter } from '../collect/website/http'
 import type { Getter } from '../collect/website/http'
-import { keepTerms } from '../collect/termFilter'
+import { keepTerms, stripPageSuffix } from '../collect/termFilter'
 
 // Default service list when the config gives none (no AI): the Google profile
 // categories (primary ones are handled by collectTreatments as head terms; the
@@ -84,10 +84,11 @@ const MAX_SITE_WORDS = 3
 
 // Page headings, the business's own name, generic fillers and bare generic words are not services. A page name is also held to
 // MAX_SITE_WORDS and to the business name; a Google category is a service the business listed itself, so only the generic rules apply.
+// A page-name suffix ("results", "gallery") is cut first, so "rhinoplasty profile" and "rhinoplasty" collapse to one name.
 // Order is kept: the site's names first, then the profile's extra categories.
 export function combineServices(fromSite: string[], fromProfiles: string[], names: string[], nearTown: (term: string) => boolean = () => false): string[] {
   // A page named after a neighbouring town ("gilbert med spa") is where the business works, not a service.
-  const site = keepTerms(fromSite, { names, maxWords: MAX_SITE_WORDS }).filter(t => !nearTown(t))
+  const site = keepTerms(fromSite.map(stripPageSuffix), { names, maxWords: MAX_SITE_WORDS }).filter(t => !nearTown(t))
   return [...new Set([...site, ...keepTerms(fromProfiles, { listed: true })])]
 }
 

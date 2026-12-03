@@ -70,7 +70,9 @@ export function mapOutcome(pack: string[], loc: ResolvedLocation, brand: Brand):
   const named = (name: string, i: number) => ({ name, position: i + 1, lookalike: isLookalike(name, brand) })
   if (idx === 0) return { mapPosition: 1, mapWinners: [] }
   if (idx > 0) return { mapPosition: idx + 1, mapWinners: [named(pack[0], 0)] }
-  return { mapPosition: null, mapWinners: pack.map(named) }
+  // Two listings of one business would name it twice in the cell; the first keeps its pack position.
+  const winners = pack.map(named).filter((w, i) => pack.findIndex(p => norm(p) === norm(w.name)) === i)
+  return { mapPosition: null, mapWinners: winners.slice(0, 3) }
 }
 
 // "Not ranked" means not in the top 20 of a read, so a depth-30 read cannot place the site at 25.
