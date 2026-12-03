@@ -2,11 +2,10 @@ import { readJsonLd } from '../../../pitch/fetch/meta'
 import type { Json } from '../../../pitch/fetch/meta'
 import { decodeTwice } from '../../../pitch/fetch/text'
 import type { HomepageFacts } from '../../types'
+import { homepageAddresses, jsonLdAddresses, obj, str } from './homepageAddresses'
 
 // Facts only the homepage can answer. Both read paths (our crawl and the hosted
 // Apify read) hand over the same HTML with its JSON-LD, so one reader serves both.
-
-type Address = NonNullable<HomepageFacts['address']>
 
 // Phrases a template leaves behind. Matched as plain text, so a real page that happens to
 // print "[city]" in a code sample is the only false positive, and that is worth seeing.
@@ -19,28 +18,17 @@ export function isHomepage(url: string): boolean {
   try { return /^\/(index\.(html?|php|aspx))?$/i.test(new URL(url).pathname) } catch { return false }
 }
 
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
 const num = (v: unknown): number | null => {
   const n = typeof v === 'string' && v.trim() ? Number(v) : v
   return typeof n === 'number' && Number.isFinite(n) ? n : null
 }
 const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v])
-const obj = (v: unknown): Json | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : null)
-
 function firstOf<T>(nodes: Json[], pick: (n: Json) => T | null): T | null {
   for (const n of nodes) {
     const v = pick(n)
     if (v !== null) return v
   }
   return null
-}
-
-function addressOf(n: Json): Address | null {
-  if (typeof n.address === 'string') return str(n.address) ? { street: str(n.address), locality: null, region: null, postal: null } : null
-  const a = obj(n.address)
-  if (!a) return null
-  const out: Address = { street: str(a.streetAddress), locality: str(a.addressLocality), region: str(a.addressRegion), postal: str(a.postalCode) }
-  return Object.values(out).some(v => v !== null) ? out : null
 }
 
 function geoOf(n: Json): { latitude: number; longitude: number } | null {
@@ -81,8 +69,10 @@ export function homepageFactsOf(html: string, url: string, cleanedText: string):
   const nodes = readJsonLd(html)
   const raw = rawText(html)
   const lower = raw.toLowerCase()
+  const addresses = homepageAddresses(nodes, raw)
   return {
-    address: firstOf(nodes, addressOf),
+    address: jsonLdAddresses(nodes)[0] ?? null,
+    ...(addresses.length ? { addresses } : {}),
     telephone: firstOf(nodes, n => str(n.telephone)),
     geo: firstOf(nodes, geoOf),
     hours: hoursOf(nodes),

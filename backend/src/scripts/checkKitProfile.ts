@@ -79,6 +79,33 @@ const hosted = factsFromItem(item as unknown as Parameters<typeof factsFromItem>
 check(hosted?.address?.street === '1 Main St' && hosted?.hours?.present === true, 'hosted read: JSON-LD from metadata reaches the homepage facts')
 check(hosted?.placeholders?.includes('[city]') === true, 'hosted read: placeholders found in its html')
 
+// A2 addresses: every address the homepage lists (JSON-LD graph, nested nodes, duplicates, cap), and text-only fallback.
+const pa = (street: string, city: string, zip: string): Record<string, unknown> => ({ '@type': 'PostalAddress', streetAddress: street, addressLocality: city, addressRegion: 'TX', postalCode: zip })
+const GRAPH_LD = { '@context': 'https://schema.org', '@graph': [
+  { '@type': 'Dentist', name: 'Fixture Clinic Main', address: pa('1 Main St', 'Austin', '78701') },
+  { '@type': 'Place', name: 'North', address: pa('200 Oak Ave', 'Round Rock', '78664') },
+  { '@type': 'Organization', name: 'Fixture Group', department: [{ '@type': 'MedicalClinic', location: { '@type': 'Place', address: pa('9 Pine Rd', 'Cedar Park', '78613') } }] },
+  { '@type': 'Organization', name: 'Duplicate of the first', subOrganization: { '@type': 'Place', location: { '@type': 'Place', address: pa('1 MAIN ST.', 'Austin', '78701') } } },
+] }
+const graphHome = (ld: unknown, body = '<p>Fixture Clinic.</p>'): HomepageFacts | undefined => factsFromResponse(HOME_URL, HOME_URL, 200, 'text/html', `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body><main>${body}</main></body></html>`).home
+const streetsOfHome = (h: HomepageFacts | undefined): string[] => (h?.addresses ?? []).map(a => a.street ?? '')
+const graphed = graphHome(GRAPH_LD)
+check(JSON.stringify(streetsOfHome(graphed)) === JSON.stringify(['1 Main St', '200 Oak Ave', '9 Pine Rd']), 'JSON-LD @graph with three locations: three addresses, duplicate collapsed, nested ones read')
+check(graphed?.address?.street === '1 Main St', 'the first JSON-LD address also stays as address')
+const many = graphHome({ '@graph': Array.from({ length: 7 }, (_, i) => ({ '@type': 'Place', address: pa(`${i + 10} Elm St`, 'Austin', '78701') })) })
+check(many?.addresses?.length === 5 && many.addresses[4].street === '14 Elm St', 'more than five addresses: capped at five, in page order')
+const textOnly = graphHome(undefined as unknown as Record<string, unknown>, '<footer><p>Visit us at 500 Oak Ridge Rd, Dallas, TX 75201 or 42 Pine Street, Houston TX 77002.</p><p>Call 555-0100</p></footer>')
+check(JSON.stringify(textOnly?.addresses) === JSON.stringify([
+  { street: '500 Oak Ridge Rd', locality: 'Dallas', region: 'TX', postal: '75201' },
+  { street: '42 Pine Street', locality: 'Houston', region: 'TX', postal: '77002' },
+]), 'text-only addresses found with city, state and ZIP')
+const unknownState = graphHome(undefined as unknown as Record<string, unknown>, '<p>Our office is at 12 Main St, Springfield, XX 12345.</p>')
+check(JSON.stringify(unknownState?.addresses) === JSON.stringify([{ street: '12 Main St', locality: null, region: null, postal: null }]), 'a state that is not a US state: street only, nothing guessed')
+const structuredWins = graphHome(GRAPH_LD, '<p>Also at 500 Oak Ridge Rd, Dallas, TX 75201.</p>')
+check(streetsOfHome(structuredWins).every(s => s !== '500 Oak Ridge Rd'), 'JSON-LD addresses win; text addresses are read only when JSON-LD has none')
+const noAddress = graphHome(undefined as unknown as Record<string, unknown>, '<p>Book a consultation today. Since 2014 we have served Austin.</p>')
+check(noAddress !== undefined && noAddress.addresses === undefined && noAddress.address === null, 'no address anywhere: addresses undefined, not an empty array')
+
 // Old stored website sections still parse, with or without the homepage block.
 const unchecked = { status: 'unchecked', evidence: null, note: 'not run', source: null }
 const oldSection = { status: 'ok', sitemap: { urlsInSitemap: 3, pagesFetched: 3, crawlDelayRespected: true, treatmentPageWords: null, source: src }, defects: { localPhone: unchecked, duplicatePages: unchecked, thinLocationPage: unchecked, missingSchema: unchecked, testPages: unchecked, brokenBooking: unchecked } }
