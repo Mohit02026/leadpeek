@@ -13,7 +13,7 @@ export function sitePhone(m: Measured): Draft | null {
   if (!e) return null
   return {
     finding: `The location pages show ${e.sitePhone ?? 'a different number'}, not the Google profile phones`,
-    evidence: `Profiles: ${e.profilePhones.join(', ')}; local numbers appear on ${e.pagesWithLocalPhones} of ${e.pagesChecked} pages`,
+    evidence: `Profiles: ${e.profilePhones.join(', ')}; location pages showing the profile number: ${e.pagesWithLocalPhones} of ${e.pagesChecked} pages checked`,
     scope: 'On-page', fix: 'Show each location’s own profile phone as a tel: link, exactly as on Google', where: 'Header, hero CTA, footer, contact section',
   }
 }

@@ -189,9 +189,20 @@ export async function attempt<T>(label: string, failures: string[], fn: () => Pr
 const HOSTS: Record<string, string> = { 'yelp.com': 'Yelp', 'mapquest.com': 'MapQuest', 'bbb.org': 'BBB', 'yellowpages.com': 'Yellow Pages' }
 export const hostName = (d: string | null): string => (d ? HOSTS[d.replace(/^(www|m)\./, '')] ?? d : 'Google results')
 
+// A sentence that runs on into a name ("Newtown Termite & Pest Control. It has ...") ends the name there.
+// Abbreviations that end in a dot ("Inc.", "Co.") do not end a sentence, so those names stay whole.
+const ABBREVIATION = /\b(inc|co|corp|ltd|llc|st|dr|mr|mrs|ms|jr|sr)$/i
+export function cutSentence(name: string): string {
+  for (const m of name.matchAll(/[.!?](?=\s+[A-Z0-9])/g)) {
+    const before = name.slice(0, m.index ?? 0)
+    if (!ABBREVIATION.test(before)) return before.trim()
+  }
+  return name.trim()
+}
+
 // "Clear Image Laser Studio - CLOSED - 7153 ..." -> "Clear Image Laser Studio"
 export function cleanName(title: string): string {
-  const head = (title.split(/\s[-–|·]\s|:\s/)[0] ?? title).replace(/\bclosed\b/gi, '').trim()
+  const head = cutSentence(title.split(/\s[-–|·]\s|:\s/)[0] ?? title).replace(/\bclosed\b/gi, '').trim()
   return /[a-z]/.test(head) ? head : head.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase())
 }
 
@@ -209,7 +220,7 @@ export function namesInAnswer(text: string, brandFirst: string): string[] {
   return [...text.replace(/[*_`#]/g, '').matchAll(re)].map(m => {
     const words = m[0].split(/\s+/)
     const stop = words.findIndex((w, i) => i > 0 && STOP.has(w))
-    return (stop > 0 ? words.slice(0, stop) : words).join(' ').replace(/[.'’&]+$/, '')
+    return cutSentence((stop > 0 ? words.slice(0, stop) : words).join(' ')).replace(/[.'’&]+$/, '')
   })
 }
 
@@ -290,8 +301,11 @@ export async function fetchBacklinks(ctx: CollectContext): Promise<FetchedBackli
   }
 }
 
+// The client's domain label counts as a brand name too: "nepapestcontrol.com" resembles "newtownpestcontrol" even when the business name is longer.
+export const ownDomainLabel = (domain: string): string => apexOf(domain).split('.')[0] ?? ''
+
 export const brandNames = (ctx: CollectContext): NameRef[] =>
-  [{ id: null, name: ctx.company.name }, ...ctx.locations.map(l => ({ id: null, name: l.profileTitle }))]
+  [{ id: null, name: ctx.company.name }, { id: null, name: ownDomainLabel(ctx.company.domain) }, ...ctx.locations.map(l => ({ id: null, name: l.profileTitle }))]
 
 export async function collectBacklinks(ctx: CollectContext, opts: { otherNames?: NameRef[] } = {}): Promise<BacklinksSection | Unavailable> {
   const fetched = await fetchBacklinks(ctx)

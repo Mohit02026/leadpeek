@@ -144,6 +144,7 @@ const NAMES = `
 .card2{background:#fff;border:.75pt solid var(--border);padding:16pt 17pt 17pt;min-height:150pt}
 .card2 .label{display:block;font-size:6.1pt;letter-spacing:1.9pt;margin-bottom:8pt}
 .card2 .t3{font-size:15.5pt;color:var(--navy);margin-bottom:8pt}
+.card2 .t3.card-name-long{font-size:12.5pt}
 .why{padding:18pt 20pt 20pt}
 .why .label{display:block;color:#B9C4D6;font-size:7.3pt;letter-spacing:3pt;margin-bottom:8pt}
 .why .t3{font-size:15.2pt;color:#fff;margin-bottom:7pt}
@@ -174,8 +175,11 @@ const BARS = `
 .card .big{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:50pt;line-height:.9;margin-bottom:6pt;white-space:nowrap}
 .big.gold{color:var(--gold-bright)}.big.coral{color:var(--coral)}.big.mute{color:#8B97AB}.big.mint{color:var(--mint)}
 .card .body{color:#B6C1D3;font-size:9.3pt}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:16pt;margin-top:18pt}
-.pair .t3{font-size:16pt;color:#fff;margin-bottom:6pt}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16pt;margin-top:28pt}
+.pair .t3{font-size:18pt;color:#fff;margin-bottom:8pt}
+.pair .body{font-size:10pt}
+.bigcards .card{min-height:150pt}
+.bigcards .card .big{font-size:64pt}
 `
 
 const AI = `
@@ -264,6 +268,30 @@ const PROOF = `
 .quote .a{font-size:7.6pt;color:#9AA8BD}
 `
 
+// Profiles (page 6) and backlinks (page 7) only: their blocks are spread down the page so the
+// bottom is not empty. Every rule is scoped to .fill-6 or .fill-7 so other pages keep their layout.
+const FILL = `
+.fill{height:100%;display:flex;flex-direction:column;padding-bottom:14pt}
+.fill>*+*{margin-top:auto}
+.fill-6 .blabel{font-size:8.4pt;margin:0 0 9pt}
+.fill-6 .chart.lg .brow{min-height:30pt;margin-bottom:6pt}
+.fill-6 .chart.lg .bl{font-size:11.5pt}
+.fill-6 .chart.lg .bt,.fill-6 .chart.lg .bar{height:17pt}
+.fill-6 .chart.lg .bv{font-size:15pt}
+.fill-6 .cols2 .box{padding:24pt 24pt 26pt;min-height:230pt}
+.fill-6 .cols2 .box .t3{font-size:19pt;margin-bottom:10pt}
+.fill-6 .cols2 .box .body{font-size:10.8pt;line-height:1.6}
+.fill-7 .bigcards .card{min-height:270pt;padding:24pt 26pt 26pt}
+.fill-7 .bigcards .card .big{font-size:80pt}
+.fill-7 .bigcards .card .body{font-size:10.5pt}
+.fill-7 .blabel{margin:0 0 9pt}
+.fill-7 .chart.lg .brow{min-height:40pt;margin-bottom:6pt}
+.fill-7 .chart.lg .bt,.fill-7 .chart.lg .bar{height:18pt}
+.fill-7 .chart.lg .bv{font-size:15pt}
+.fill-7 .pair .t3{font-size:20pt}
+.fill-7 .pair .body{font-size:11pt;line-height:1.6}
+`
+
 export function stylesheet(): string {
-  return [fontCss(), TOKENS, BASE, COVER, SHORT, STAND, GRIDS, NAMES, BARS, AI, SITE, PLAN, MEASURE, PROOF, AUDIT_PAGE_CSS].join('\n')
+  return [fontCss(), TOKENS, BASE, COVER, SHORT, STAND, GRIDS, NAMES, BARS, AI, SITE, PLAN, MEASURE, PROOF, AUDIT_PAGE_CSS, FILL].join('\n')
 }

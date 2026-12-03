@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation } from './context'
 import {
-  attempt, bare, cleanName, coreTokens, dice, DICE_THRESHOLD, digits, domainResembles, fmtPhone, hostName, isFailure, isOwnHost, key,
-  labelResembles, namesInAnswer, normAddr, placeTokens, saysClosed, slug, street, streetKey, streetLine, suiteOf, tokens, union, validRank, type ReferringDomain,
+  attempt, bare, cleanName, coreTokens, cutSentence, dice, DICE_THRESHOLD, digits, domainResembles, fmtPhone, hostName, isFailure, isOwnHost, key,
+  labelResembles, namesInAnswer, normAddr, ownDomainLabel, placeTokens, saysClosed, slug, street, streetKey, streetLine, suiteOf, tokens, union, validRank, type ReferringDomain,
 } from './backlinks'
 import { isBusinessName } from './lookalike'
 import { UNIVERSAL_WORDS, distinctWords, stemWord, vocabOf, wordsOf, type NameVocab } from './tradeWords'
@@ -79,7 +79,7 @@ export function parseSerpSets(structured: unknown, metas: SerpMeta[]): { sets: S
 
 const rowKey = (r: LocalRow): string => key(r.title)
 const packTitles = (s: SerpSet): string[] => s.items.filter(i => i.type === 'local_pack' && i.title).map(i => i.title ?? '')
-export interface Rules { places: string[]; own: string; brandCore: string[]; vocab: NameVocab; isOwn(n: string): boolean; similar(n: string): boolean; isOwnHost(h: string): boolean }
+export interface Rules { places: string[]; own: string; brandCore: string[]; vocab: NameVocab; isOwn(n: string): boolean; similar(n: string): boolean; isOwnHost(h: string): boolean; resemblesBrand(host: string): boolean }
 
 // The search results each name list came from: a word found in 3 or more of one search's names is common to the trade.
 const searchNames = (d: Discovery): string[][] => [...d.doors.map(x => x.rows.map(r => r.title)), ...d.serps.map(packTitles)]
@@ -95,7 +95,10 @@ function makeRules(ctx: CollectContext, d: Discovery): Rules {
   const full = names.map(rawWords)
   const brandCore = coreTokens(ctx.company.name, places, vocab)
   const own = bare(ctx.company.domain)
-  const isOwn = (n: string): boolean => owned.includes(coreTokens(n, places, vocab).join(' '))
+  // A name that runs into a sentence is compared by its first sentence, so "Client Name. It has" is the client.
+  const isOwn = (n: string): boolean => owned.includes(coreTokens(cutSentence(n), places, vocab).join(' '))
+  const brandLabels = [ctx.company.name, ownDomainLabel(ctx.company.domain)]
+  const resemblesBrand = (host: string): boolean => brandLabels.some(b => domainResembles(host, b, places, vocab))
   const isShortForm = (n: string): boolean => { const w = rawWords(n); return w.length > 0 && full.some(c => w.length <= c.length && w.every((x, i) => c[i] === x)) }
   const common = (n: string): string[] => distinctWords(coreTokens(n, places, vocab, 'common'), vocab)
   const similar = (n: string): boolean => {
@@ -104,7 +107,7 @@ function makeRules(ctx: CollectContext, d: Discovery): Rules {
     const [a, b] = [common(n), common(ctx.company.name)]
     return a.length > 0 && b.length > 0 && (a[0] === b[0] || dice(a.join(''), b.join('')) >= DICE_THRESHOLD)
   }
-  return { places, own, brandCore, vocab, isOwn, similar, isOwnHost: h => isOwnHost(h, own) }
+  return { places, own, brandCore, vocab, isOwn, similar, isOwnHost: h => isOwnHost(h, own), resemblesBrand }
 }
 
 interface Ours { cid: string; phone: string; street: string; suite: string | null; title: string; rank: number | null }
@@ -198,7 +201,7 @@ function brandCands(ctx: CollectContext, rules: Rules, s: SerpSet, out: Map<stri
   const hosts = new Map<string, string[]>()
   for (const i of s.items.filter(x => x.type === 'organic' && x.domain && x.title)) {
     const host = i.domain ?? ''
-    if (rules.isOwnHost(host) || !domainResembles(host, ctx.company.name, rules.places, rules.vocab)) continue
+    if (rules.isOwnHost(host) || !rules.resemblesBrand(host)) continue
     hosts.set(host, [...(hosts.get(host) ?? []), ...(i.title ?? '').split(/\s[-–|·]\s|:\s/).map(x => x.trim()).filter(Boolean)])
   }
   for (const [host, segs] of hosts) {
@@ -246,7 +249,7 @@ function domainCands(ctx: CollectContext, rules: Rules, domains: ReferringDomain
   const loc = ctx.locations[0]
   for (const d of domains) {
     const explained = seen.some(c => c.domain === d.domain || domainResembles(d.domain, c.name, rules.places, rules.vocab))
-    if (loc && !rules.isOwnHost(d.domain) && !explained && domainResembles(d.domain, ctx.company.name, rules.places, rules.vocab)) {
+    if (loc && !rules.isOwnHost(d.domain) && !explained && rules.resemblesBrand(d.domain)) {
       merge(out, { ...blank(d.domain, 'different-business', loc.id, stamp(ctx, 'get_backlinks_overview', ctx.company.domain), 'Backlinks'), domain: d.domain })
     }
   }

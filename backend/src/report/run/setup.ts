@@ -202,7 +202,15 @@ export async function locate(input: RunConfig, session: RunSession, opts: Locate
   if (!meta.length) throw new Error(NO_MATCH)
   const contactUrl = resolved.map(l => links.get(l.cid)?.contact).find((c): c is string => !!c)
   const locationUrls = Object.fromEntries(resolved.flatMap(l => (l.websiteUrl ? [[l.id, l.websiteUrl] as const] : [])))
-  return { config, foundByWebsite: web.found, resolution, meta, resolved, forCity, contactUrl, locationUrls, warnings }
+  return { config: nameFromProfile(config, resolved), foundByWebsite: web.found, resolution, meta, resolved, forCity, contactUrl, locationUrls, warnings }
+}
+
+// A company name that is only the domain (no profile link or website lookup replaced it) takes the Google profile's title, the name
+// customers see on Maps. Without a profile the domain-derived name stays: it is the only name the run has.
+export function nameFromProfile(config: RunConfig, resolved: ResolvedLocation[]): RunConfig {
+  if (!looksLikeDomain(config.company.name, config.company.url)) return config
+  const title = resolved.map(l => l.profileTitle.trim()).find(t => t !== '')
+  return title ? { ...config, company: { ...config.company, name: title } } : config
 }
 
 const pick = (l: ResolvedLocation): Location => ({ id: l.id, label: l.label, city: l.city, region: l.region, address: l.address, phone: l.phone, profileUrl: l.profileUrl })

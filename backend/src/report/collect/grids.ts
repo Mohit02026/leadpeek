@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation } from './context'
-import { attempt, type Attempt } from './rankings'
+import { SPARSE_BELOW, attempt, type Attempt } from './rankings'
 import { isDenseCity } from './denseCity'
 import { Grids, type Ok, type Provenance } from '../types'
 import { MAX_ATTEMPTS } from '../run/limits'
@@ -93,9 +93,8 @@ export function leaders(points: GridPoint[], clientCid: string): LocationGridT['
   return strong.length ? strong : ranked.slice(0, 1)
 }
 
-// Lost: the square has results but the business is not in them. Sparse: fewer than three results there at all.
+// Lost: the square has results but the business is not in them. Sparse: fewer than SPARSE_BELOW results there at all.
 // A failed square has no answer, so it is neither.
-const SPARSE_BELOW = 3
 export const lostAndSparse = (points: GridPoint[]): { lostPoints: number; sparsePoints: number } => ({
   lostPoints: points.filter(p => !p.error && p.rank === null && (p.resultsCount ?? 0) > 0).length,
   sparsePoints: points.filter(p => !p.error && p.resultsCount != null && p.resultsCount < SPARSE_BELOW).length,

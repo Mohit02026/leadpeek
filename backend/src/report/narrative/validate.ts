@@ -5,6 +5,7 @@ import type { Corpus, ReportBody } from './corpus'
 import { unknownWords, vocabReason } from './gate'
 import { hedgeRule, nameRules, numberRules, specialRules, unconfirmedOthers, wordingRules } from './rules'
 import { expectedKeys } from './slots'
+import { directorySurgeIssues, kitLengthIssues, weakEvidenceIssues } from './validateKit'
 import type { ExpectedKeys } from './slots'
 import { resolvePath } from '../checks'
 import type { FindingKind } from '../types'
@@ -165,5 +166,10 @@ export function validateNarrative(report: ReportBody, narrative: Narrative): Nar
   const found: Array<[string, string]> = []
   leaves(narrative, '', found)
   const text = found.flatMap(([slot, t]) => textIssues(slot, t, c, others))
-  return [...len.issues, ...budgetIssues(found, report, len.issues), ...structureIssues(narrative, expectedKeys(report)), ...text, ...stepScopeIssues(narrative, report), ...planFitIssues(narrative, report), ...profileIssues(narrative, report)]
+  const budget = budgetIssues(found, report, len.issues)
+  return [
+    ...len.issues, ...budget, ...kitLengthIssues(found, [...len.issues, ...budget]),
+    ...structureIssues(narrative, expectedKeys(report)), ...text, ...stepScopeIssues(narrative, report), ...planFitIssues(narrative, report),
+    ...profileIssues(narrative, report), ...weakEvidenceIssues(narrative, report), ...directorySurgeIssues(found),
+  ]
 }

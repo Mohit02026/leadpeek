@@ -1,5 +1,5 @@
 import { isOk, type Ok, type ReportData } from '../../types'
-import { html, type Safe } from '../esc'
+import { html, join, raw, type Safe } from '../esc'
 import { fmtInt, plural } from '../format'
 import { labelOf, type Ctx } from '../ctx'
 import { eyebrow, headline, lead, pageShell, unavailableNotice } from '../parts'
@@ -19,9 +19,16 @@ function fallbackText(item: Item): string {
   return bits.length ? `${bits.join(', ')}.` : 'Tied to your address, phone or brand.'
 }
 
+// A domain has no space to wrap at, so the name may break only after a dot. Each piece is still escaped.
+const breakAfterDots = (name: string): Safe => join(name.split(/(?<=\.)/).flatMap((s, i) => (i ? [raw('<wbr>'), s] : [s])))
+
+// Long names print one size smaller so a domain like NEPAPESTCONTROL.COM stays on one line in a card.
+const LONG_NAME = 14
+
 function card(c: Ctx, item: Item): Safe {
   const text = c.d.narrative.otherNames.cards.find(x => x.id === item.id)?.text ?? fallbackText(item)
-  return html`<div class="card2"><span class="label">${labelOf(c, item.locationId)} · ${surfaces(item)}</span><div class="t3">${item.name}</div><p class="body">${text}</p></div>`
+  const title = item.name.length > LONG_NAME ? 't3 card-name-long' : 't3'
+  return html`<div class="card2"><span class="label">${labelOf(c, item.locationId)} · ${surfaces(item)}</span><div class="${title}">${breakAfterDots(item.name)}</div><p class="body">${text}</p></div>`
 }
 
 function whyPanel(c: Ctx): Safe {

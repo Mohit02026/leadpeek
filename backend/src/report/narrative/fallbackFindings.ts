@@ -116,7 +116,7 @@ function lookalike(r: ReportBody): FindingText | null {
   const d = r.backlinks.lookalikeDomain
   return {
     title: 'A lookalike domain links to your site.',
-    body: pack(520, [{ text: `${d.domain} has ${count(d.links, 'link')} to your site${d.since ? ` since ${d.since}` : ''}.`, keep: true }, { text: 'We have not confirmed who owns that site.', keep: true }, 'Check where it points before we link anything to it.']),
+    body: pack(520, [{ text: `${d.domain} has ${count(d.links, 'link')} to your site${d.since ? `, first seen in ${d.since}` : ''}.`, keep: true }, { text: 'We have not confirmed who owns that site.', keep: true }, 'Check where it points before we link anything to it.']),
   }
 }
 
@@ -180,7 +180,10 @@ function phone(r: ReportBody): FindingText | null {
   const e = found(r, 'localPhone')
   if (!e) return null
   const site = e.sitePhone ? `The location pages show ${e.sitePhone}.` : 'The location pages show a different number.'
-  return { title: 'Your location pages show the wrong phone number.', body: pack(320, [`Your profiles use ${list(e.profilePhones)}.`, site, `Those local numbers appear on ${e.pagesWithLocalPhones} of ${count(e.pagesChecked, 'page')}.`]) }
+  const shown = e.pagesWithLocalPhones === 0
+    ? `Your location pages do not show the Google profile number (0 of ${fmt(e.pagesChecked)} pages checked show it).`
+    : `Your location pages show the Google profile number on only ${fmt(e.pagesWithLocalPhones)} of ${fmt(e.pagesChecked)} pages checked.`
+  return { title: 'Your location pages show the wrong phone number.', body: pack(320, [`Your profiles use ${list(e.profilePhones)}.`, site, shown]) }
 }
 
 function duplicatesText(r: ReportBody): FindingText | null {

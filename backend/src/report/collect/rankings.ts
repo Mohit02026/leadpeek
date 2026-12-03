@@ -22,6 +22,10 @@ export type CitySearchRow = StandingOk['citySearches'][number]
 export { doorPosition, parseDoorReply, parseDoorRows, parseSerpReads } from './rankParsers'
 export type { DoorParse, DoorRow, SerpItem, SerpRead } from './rankParsers'
 
+// A search that returns fewer results than this is sparse. Shared with the grid's sparsePoints (collect/grids.ts).
+export const SPARSE_BELOW = 3
+export const resultFields = (resultCount: number): { resultCount: number; sparse: boolean } => ({ resultCount, sparse: resultCount < SPARSE_BELOW })
+
 export interface Brand { site: string; token: string | null; titles: string[]; places: string[] }
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
@@ -123,9 +127,10 @@ export function buildCityRow(i: CityInput): CitySearchRow | null {
   const found = ranks.filter((r): r is number => r !== null)
   // primaryRead prefers a read with a pack, so an empty pack here means no read that came back showed one.
   const pack = mapPack(primary)
+  const results = primary.filter(r => r.type === 'organic' || r.type === 'local_pack').length
   return {
     locationId: i.location.id, treatment: i.treatment.keyword, query: i.query,
-    ...mapOutcome(pack, i.location, i.brand), noMapPack: pack.length === 0,
+    ...mapOutcome(pack, i.location, i.brand), noMapPack: pack.length === 0, ...resultFields(results),
     websiteBest: found.length ? Math.min(...found) : null,
     websiteReads: ranks,
     organicLeader: organicLeader(primary, i.treatment.keyword, i.brand.site),
@@ -202,7 +207,7 @@ async function collectDoors(ctx: CollectContext, o: StandingOptions, warn: (m: s
     const position = doorPosition(res.value.rows, l.cid)
     // Rows we could not read may have been the clinic's own: "not found" cannot be claimed from the rest.
     if (position === null && res.value.unreadable) warn(`front door ${l.id} / ${t.keyword}: ${res.value.unreadable} rows could not be read and the clinic is not among the others, so its position is unknown`)
-    else rows.push({ locationId: l.id, treatment: t.keyword, position, source: stamp(ctx, 'get_local_serp_results', t.keyword) })
+    else rows.push({ locationId: l.id, treatment: t.keyword, position, ...resultFields(res.value.rows.length + res.value.unreadable), source: stamp(ctx, 'get_local_serp_results', t.keyword) })
   }
   return rows
 }

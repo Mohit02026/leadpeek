@@ -50,7 +50,7 @@ const VOICE = `<example name="voice, one story and weak evidence: an opener, one
  "findings":[{"id":1,"kind":"duplicate-profile","severity":"critical"}]}
 </data_fragment>
 <slots>
-{"summary":{"fixTitle":"Another listing uses your phone number.","fixBody":"Okay. Think of two shop signs on one street with the same phone number. Customers pick the wrong one. “Fairview Plumbing Care” has your number and linked to your site once. We have not confirmed who owns it."},
+{"summary":{"fixTitle":"Another listing uses your phone number.","fixBody":"Okay. Think of two shop signs on one street with the same phone number. Customers pick the wrong one. “Fairview Plumbing Care” has your number and one link to your site. We have not confirmed who owns it."},
 "grids":{"captions":[{"locationId":"fairview","text":"You are in the top 3 at 9 of 15 points. 2 points came back thin, so we leave them out of the win count."}]}}
 </slots>
 </example>`

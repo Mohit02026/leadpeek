@@ -140,9 +140,12 @@ async function renderChecks(base: ReportBody): Promise<void> {
   const full = build(both)
   const siteId = kindsOf(full, 'profile-site-mismatch')[0]?.id
   const hoursId = kindsOf(full, 'profile-hours-missing')[0]?.id
-  check(siteId !== undefined && full.summary.fixTodayFindingId === siteId, 'address finding is the fix today, ahead of hours')
+  const dupId = kindsOf(full, 'duplicate-profile')[0]?.id
+  check(dupId !== undefined && full.summary.fixTodayFindingId === dupId, 'the Day 1 second profile is the fix today, as plan step 1 says')
+  check(siteId !== undefined && full.plan.steps.some(s => s.key === 'local-numbers-live-pages' && s.cites.includes(siteId)), 'the address finding sits in the Week 1 plan step')
   check(hoursId !== undefined, 'hours finding raised alongside the address one')
-  check(pickFixToday(full, full.findings.filter(f => f.kind !== 'profile-site-mismatch')) === hoursId, 'hours finding is the fix today when the address one is absent')
+  check(pickFixToday(full, full.findings.filter(f => f.kind !== 'duplicate-profile')) === siteId, 'address finding is the fix today, ahead of hours, when the Day 1 profile is absent')
+  check(pickFixToday(full, full.findings.filter(f => !['duplicate-profile', 'profile-site-mismatch'].includes(f.kind))) === hoursId, 'hours finding is the fix today when the address one is absent')
   const refs = full.findings.filter(f => NEW_KINDS.includes(f.kind)).flatMap(f => f.evidence.map(e => resolvePath(full, e.path)))
   check(refs.length > 0 && refs.every(v => v !== undefined), 'profile findings: every evidence path resolves')
   const rows = ledgerRows(full, full.findings).filter(r => [siteId, hoursId].includes(r.id))
@@ -163,11 +166,28 @@ async function renderChecks(base: ReportBody): Promise<void> {
   check(ReportData.safeParse(JSON.parse(JSON.stringify(old))).success, 'old stored report parses')
 }
 
+// The fix-today card is the finding plan step 1 cites. Inside that step an unconfirmed lookalike name ranks last,
+// and it is never picked from a later step while a verifiable fix comes first.
+function fixTodayChecks(base: ReportBody): void {
+  out('-- fix this today: verifiable before unconfirmed lookalike')
+  const m = clone(base)
+  const f = (id: number, kind: Finding['kind'], severity: Finding['severity'], locationId: string | null): Finding => ({ id, kind, severity, locationId, evidence: [{ path: 'meta.locations[0]' }] })
+  const phone = f(2, 'site-wrong-phone', 'warning', null)
+  check(pickFixToday(m, [f(1, 'different-business-name', 'warning', 'houston'), phone]) === 2, 'a wrong phone (Week 1) is the fix today, ahead of a lookalike name (Weeks 2-4)')
+  check(pickFixToday(m, [f(1, 'different-business-name', 'critical', 'houston'), f(2, 'closed-listing', 'warning', 'houston')]) === 2, 'in the names step a closed listing is the fix today, ahead of an unconfirmed lookalike')
+  check(pickFixToday(m, [f(1, 'different-business-name', 'warning', 'houston')]) === 1, 'a lookalike name alone is still the fix today when nothing verifiable exists')
+  check(pickFixToday(m, [f(1, 'different-business-name', 'warning', 'houston'), f(2, 'profile-site-mismatch', 'warning', 'houston')]) === 2, 'a profile address mismatch is the fix today, ahead of a lookalike name')
+  const full = build(base)
+  const step = full.plan.steps[0]
+  check(full.summary.fixTodayFindingId === null || (step !== undefined && step.cites.includes(full.summary.fixTodayFindingId)), 'glow: fix-today is a finding plan step 1 cites')
+}
+
 async function main(): Promise<void> {
   const base = glowBody()
   addressChecks()
   siteChecks(base)
   hoursChecks(base)
+  fixTodayChecks(base)
   await renderChecks(base)
   out(fails.length ? `${fails.length} FAIL` : 'all checks pass')
   process.exit(fails.length ? 1 : 0)

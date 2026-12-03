@@ -16,10 +16,14 @@ const OrganicLeader = z.object({
 }).strict()
 
 // One treatment searched from one clinic's address (Google Maps, mobile).
+// resultCount: results the search returned (unreadable rows included); sparse when fewer than the grid's SPARSE_BELOW.
+// Optional: rows saved before these existed carry neither, and the narrative must not claim a count for them.
 export const DoorSearch = measured({
   locationId: LocationId,
   treatment: z.string().min(1),
   position: Position.nullable(),
+  resultCount: Count.optional(),
+  sparse: z.boolean().optional(),
 })
 
 // One search across a city (Google desktop, city location, top 20).
@@ -36,6 +40,9 @@ export const CitySearch = measured({
   websiteBest: Position.nullable(),
   websiteReads: z.array(Position.nullable()).max(5).nullable(),
   organicLeader: OrganicLeader.nullable(),
+  // Organic and map-pack results in the read the row comes from; sparse as for DoorSearch. Optional for older rows.
+  resultCount: Count.optional(),
+  sparse: z.boolean().optional(),
 })
 
 // searches counts every city search; noPack is how many of them showed no map pack (inTop3 can only come from the rest).

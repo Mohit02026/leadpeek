@@ -142,7 +142,7 @@ function fixTodayOrder(golden: ReportData): void {
   check(pickFixToday(m, [f(1, 'profile-category-gap', 'warning', null), f(2, 'duplicate-profile', 'warning', 'colleyville')]) === 2, 'fix-today: a located warning beats a warning with no location')
   check(pickFixToday(m, [f(1, 'site-no-schema', 'warning', null), f(2, 'duplicate-profile', 'critical', 'colleyville')]) === 2, 'fix-today: a located critical beats a warning with no location')
   check(pickFixToday(m, [f(1, 'profile-category-gap', 'critical', null), f(2, 'duplicate-profile', 'critical', 'colleyville')]) === 2, 'fix-today: same severity, a located finding beats one with no location')
-  check(pickFixToday(m, [f(1, 'profile-category-gap', 'warning', null), f(2, 'site-test-pages', 'info', 'houston')]) === 1, 'fix-today: severity still comes first (warning with no location beats located info)')
+  check(pickFixToday(m, [f(1, 'profile-category-gap', 'warning', null), f(2, 'site-test-pages', 'info', 'houston')]) === 2, 'fix-today: the finding in plan step 1 (test pages, Week 1) wins over a Month 2 category gap, whatever the severity')
   check(pickFixToday(m, [f(1, 'profile-category-gap', 'warning', null)]) === 1, 'fix-today: a lone finding with no location is still picked')
 }
 

@@ -51,7 +51,7 @@ const PURPOSE: Readonly<Record<string, string>> = {
   'profiles.whatWeWouldDo': 'profile work we would do, no promises',
   'backlinks.headline': 'page 7 headline',
   'backlinks.authorityText': 'referring sites, total links and the authority score',
-  'backlinks.lookalikeText': 'links from the lookalike domain, with the ownership hedge; or that none were found',
+  'backlinks.lookalikeText': 'links from the lookalike domain as a count, with the year first seen when the data has it (e.g. "has 3 links to your site, first seen in 2026"), with the ownership hedge; or that none were found',
   'backlinks.whatYouHave': 'directories that already link, from the data',
   'backlinks.whatsNext': 'where new links should point, with no bought links',
   'aiCheck.headline': 'page 8 headline: how many answers name the client',

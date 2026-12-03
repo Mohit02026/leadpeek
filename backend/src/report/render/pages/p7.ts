@@ -60,6 +60,6 @@ export function page7(c: Ctx): Safe {
   const next = isOk(c.d.backlinks)
     ? html`<div class="pair"><div><div class="t3">What you have</div><p class="body">${isOk(c.d.backlinks) ? whatYouHave(c, c.d.backlinks.listRead) : ''}</p></div><div><div class="t3">What’s next</div><p class="body">${n.whatsNext}</p></div></div>`
     : ''
-  const body = html`${eb}${headline(head)}${backlinkCards(c)}${volumeChart(c)}${next}`
+  const body = html`<div class="fill fill-7"><div class="grp">${eb}${headline(head)}</div><div class="grp">${backlinkCards(c)}</div><div class="grp">${volumeChart(c)}</div>${next}</div>`
   return pageShell(c, 7, 'navy', body, sourceFor(c, 7))
 }

@@ -20,7 +20,7 @@ function card(i: Ok<'otherNames'>['items'][number], r: ReportBody, max: number):
     rk ? `#${rk.theirPosition} for ${q(rk.search)}${rk.yourPosition === null ? '' : `, you are #${rk.yourPosition}`}.` : '',
     i.mapPackSearches[0] ? `It holds a map pack spot for ${q(i.mapPackSearches[0])}.` : '',
     i.aiNamedBy.length ? `${list(i.aiNamedBy)} named it.` : '',
-    lookalike ? `${lookalike.domain} has linked to your site ${count(lookalike.links, 'time')}${lookalike.since ? ` since ${lookalike.since}` : ''}.` : '',
+    lookalike ? `${lookalike.domain} has ${count(lookalike.links, 'link')} to your site${lookalike.since ? `, first seen in ${lookalike.since}` : ''}.` : '',
   ])
 }
 

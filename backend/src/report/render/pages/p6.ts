@@ -37,7 +37,7 @@ function chartLabel(rows: Rows): string {
 }
 
 function charts(rows: Rows): Safe {
-  return html`${chart(chartLabel(rows), reviewBars(rows), 72)}<div class="sp"></div>${chart('One-star reviews by location', oneStarBars(rows), 72)}`
+  return html`${chart(chartLabel(rows), reviewBars(rows), 72, true)}<div class="sp"></div>${chart('One-star reviews by location', oneStarBars(rows), 72, true)}`
 }
 
 export function page6(c: Ctx): Safe {
@@ -48,7 +48,6 @@ export function page6(c: Ctx): Safe {
     return pageShell(c, 6, 'pale', html`${eb}${headline('We could not read your Google profiles.')}${unavailableNotice('Google profiles', p.reason)}`, src)
   }
   const n = c.d.narrative.profiles
-  const body = html`${eb}${headline(n.headline)}${lead(n.intro)}${charts(p.rows)}
-    <div class="sp"></div>${twoCol(textBox('Your profiles', n.yourProfiles), textBox('What we’d do', n.whatWeWouldDo))}`
+  const body = html`<div class="fill fill-6"><div class="grp">${eb}${headline(n.headline)}${lead(n.intro)}</div><div class="grp">${charts(p.rows)}</div>${twoCol(textBox('Your profiles', n.yourProfiles, true), textBox('What we’d do', n.whatWeWouldDo, true))}</div>`
   return pageShell(c, 6, 'pale', body, src)
 }
