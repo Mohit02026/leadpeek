@@ -81,7 +81,7 @@ function duplicate(r: ReportBody, loc: Location, f: Finding): FindingText | null
     body: pack(520, [
       { text: `${q(i.name)} is listed${where}${same}.`, keep: true }, ranking(i),
       { text: `${HEDGE} If it is a former name of yours, merge it or mark it closed. If it is not yours, it is using your phone number.`, keep: true },
-      'We will help sort it out whether or not you hire us.',
+      'We will do this fix for you whether or not you hire us.',
     ]),
   }
 }

@@ -218,10 +218,10 @@ export function measurementsText(r: ReportBody): Out<'measurements'> {
 }
 
 export function nextStepText(r: ReportBody): Out<'nextStep'> {
-  const help = isOk(r.otherNames) && r.otherNames.items.length ? ' Either way, we will help you sort out the other names we found.' : ''
+  const help = r.summary.fixTodayFindingId !== null ? ' Either way, we will do the fix we marked for today.' : ''
   return {
     headline: fit(`Let's make ${focusOf(r).city}`, 50),
     accent: fit(`know ${r.meta.company.name}.`, 50),
-    body: fit(`We will walk you through the findings, show you where customers are choosing someone else, and answer anything. If it makes sense, we start the same week.${help}`, 380),
+    body: fit(`We will walk you through the findings, show you where customers are choosing someone else, and answer anything.${help}`, 380),
   }
 }
