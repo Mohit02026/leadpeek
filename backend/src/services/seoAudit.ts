@@ -141,7 +141,7 @@ export async function runSeoReport(id: string): Promise<void> {
     session = await openSeoSession()
     const projectId = await ensureProject(session)
     const started = await session.call('run_site_audit', {
-      projectId, url: row.target_url, maxPages: MAX_PAGES, renderJavaScript: true, runLighthouse: false,
+      projectId, url: row.target_url, maxPages: MAX_PAGES, renderJavaScript: false, runLighthouse: false,
     })
     const auditId = UUID.exec(started)?.[0]
     if (!auditId) throw new Error('OpenSEO did not return an audit id')

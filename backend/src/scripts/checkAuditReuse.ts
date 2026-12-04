@@ -70,7 +70,7 @@ async function newRunTests(): Promise<void> {
   const r = rig([goodAudit(id(1), URL_, '2026-11-10')], {}, url => goodAudit(id(2), url, RUN, { runningPolls: 2 }))
   const got = await run(r)
   const start = r.fake.log.find(l => l.tool === 'run_site_audit')
-  check(r.fake.count('run_site_audit') === 1 && start?.args.url === URL_ && start.args.maxPages === 50 && start.args.renderJavaScript === true && start.args.runLighthouse === false && start.args.projectId === 'proj-1', 'one run_site_audit: 50 pages, JavaScript rendered, no Lighthouse, on the reachable origin')
+  check(r.fake.count('run_site_audit') === 1 && start?.args.url === URL_ && start.args.maxPages === 50 && start.args.renderJavaScript === false && start.args.runLighthouse === false && start.args.projectId === 'proj-1', 'one run_site_audit: 50 pages, no JavaScript, no Lighthouse, on the reachable origin')
   check(r.fake.count('get_audit_status') === 3 && r.sleeps.join() === '5000,5000,10000', 'polled get_audit_status until completed (2 running, 1 done), waiting 5 s, 5 s, 10 s', `${r.fake.count('get_audit_status')} polls`)
   check(got.state === 'ok' && !got.evidence.reused && got.evidence.auditedOn === RUN && got.evidence.url === URL_, 'new audit: reused false, dated the run date')
   check(r.fake.count('get_audit_pages') === 1 && r.fake.count('get_audit_issues') === 1, 'pages and issues read once after it completed')
