@@ -22,7 +22,7 @@ export function coverText(r: ReportBody): Out<'cover'> {
   ].filter(Boolean)
   const did = items.length ? `We ran ${list(items)} for ${r.meta.company.name}.` : `We looked at ${r.meta.company.name}.`
   return {
-    headline: fit(total ? `${fmt(total)} Google reviews.` : `${r.meta.company.name}.`, 50),
+    headline: fit(total ? `${count(total, 'Google review')}.` : `${r.meta.company.name}.`, 50),
     accent: fit(`${n} ${plural(n, 'location')}. One plan.`, 50),
     intro: pack(420, [{ text: did, keep: true }, { text: 'Here is what we found and what we would do about it.', keep: true }]),
   }
@@ -66,7 +66,7 @@ function fixLines(r: ReportBody): { title: string; body: string } {
 
 function workingLine(r: ReportBody): string {
   const parts: string[] = []
-  if (isOk(r.profiles)) parts.push(`${fmt(r.profiles.totalReviews)} Google reviews across ${r.profiles.rows.length} ${plural(r.profiles.rows.length, 'profile')}.`)
+  if (isOk(r.profiles)) parts.push(`${count(r.profiles.totalReviews, 'Google review')} across ${r.profiles.rows.length} ${plural(r.profiles.rows.length, 'profile')}.`)
   if (isOk(r.standing) && r.standing.tallies.doorNumberOne > 0) parts.push(`#1 at your doors for ${r.standing.tallies.doorNumberOne} of ${count(r.standing.tallies.doorSearches, 'search', 'searches')}.`)
   if (isOk(r.standing)) for (const c of r.standing.tallies.city.filter(x => x.inTop3 > 0).slice(0, 2)) parts.push(`In the map pack for ${c.inTop3} of ${count(c.searches, 'city search', 'city searches')} in ${r.meta.locations.find(l => l.id === c.locationId)?.city ?? ''}.`)
   if (isOk(r.aiCheck) && r.aiCheck.tallies.named > 0) parts.push(`${r.aiCheck.tallies.named} of ${count(r.aiCheck.tallies.asked, 'AI answer')} named you.`)
@@ -199,7 +199,7 @@ export function planText(r: ReportBody): Out<'plan'> {
   const steps = r.plan.steps.map(s => ({ key: s.key, title: stepTitle(r, s), detail: stepDetail(r, s.cites, s.key, used) }))
   const t = isOk(r.standing) ? r.standing.tallies : null
   const wins = t && hasDoors(r) && t.doorNumberOne ? `: #1 at your doors for ${t.doorNumberOne} of ${count(t.doorSearches, 'search', 'searches')}` : ''
-  const reviews = wins && isOk(r.profiles) ? `, and ${fmt(r.profiles.totalReviews)} Google reviews` : ''
+  const reviews = wins && isOk(r.profiles) ? `, and ${count(r.profiles.totalReviews, 'Google review')}` : ''
   return {
     headline: 'The order matters.',
     intro: fit(planIntro(r, steps.map(s => s.key), wins !== ''), 240),

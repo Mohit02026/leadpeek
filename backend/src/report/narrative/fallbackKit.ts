@@ -28,7 +28,7 @@ export const ofSearches = (n: number): string => (n === 1 ? 'the city search' : 
 // "Houston: in the map pack for 1 of 3 city searches; 1 showed no map pack." Where none showed a pack it says that, not "0 of 3".
 export function cityPackLine(label: string, t: PackTally): string {
   if (allNoPack(t)) return `${label}: no map pack showed for ${ofSearches(t.searches)}.`
-  return `${label}: in the map pack for ${t.inTop3} of ${t.searches} city searches${t.noPack ? `; ${t.noPack} showed no map pack` : ''}.`
+  return `${label}: in the map pack for ${t.inTop3} of ${count(t.searches, 'city search', 'city searches')}${t.noPack ? `; ${t.noPack} showed no map pack` : ''}.`
 }
 
 export function list(xs: string[]): string {

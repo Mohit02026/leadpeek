@@ -128,7 +128,7 @@ function mapPack(r: ReportBody, loc: Location, f: Finding): FindingText | null {
   return {
     title: `You are missing from the ${loc.city} map pack.`,
     body: pack(520, [
-      { text: t ? `In ${loc.city}, you make the map pack for ${t.inTop3} of the ${t.searches} city searches we checked.${t.noPack ? ` ${noPackNote(t)}` : ''}` : '', keep: true },
+      { text: t ? `In ${loc.city}, you make the map pack for ${t.inTop3} of ${count(t.searches, 'city search', 'city searches')} we checked.${t.noPack ? ` ${noPackNote(t)}` : ''}` : '', keep: true },
       rows.length ? `You are not in the top 3 for ${list(rows.slice(0, 3).map(x => q(x.query)))}.` : '', share,
     ]),
   }
