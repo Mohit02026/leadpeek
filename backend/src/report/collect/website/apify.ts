@@ -28,7 +28,7 @@ export interface ActorInput {
   respectRobotsTxtFile: boolean
   maxCrawlPages: number
   maxCrawlDepth: number
-  crawlerType: 'cheerio'
+  crawlerType: 'cheerio' | 'playwright:adaptive'
   saveHtml: boolean
   htmlTransformer: 'none'
   removeElementsCssSelector: string
@@ -80,6 +80,23 @@ export function actorInput(startUrl: string, maxPages: number): ActorInput {
     maxCrawlPages: maxPages,
     maxCrawlDepth: 1,
     crawlerType: 'cheerio',
+    saveHtml: true,
+    htmlTransformer: 'none',
+    removeElementsCssSelector: 'script, style, noscript',
+    saveMarkdown: false,
+    removeCookieWarnings: false,
+  }
+}
+
+// One page, run in a browser: the text a script draws in the page only shows up once it has run. Cheerio reads raw HTML and misses it.
+export function renderedActorInput(startUrl: string): ActorInput {
+  return {
+    startUrls: [{ url: startUrl }],
+    useSitemaps: false,
+    respectRobotsTxtFile: true,
+    maxCrawlPages: 1,
+    maxCrawlDepth: 0,
+    crawlerType: 'playwright:adaptive',
     saveHtml: true,
     htmlTransformer: 'none',
     removeElementsCssSelector: 'script, style, noscript',
@@ -291,6 +308,22 @@ export async function apifyFetchSite(startUrl: string, o: HostedOpts): Promise<H
   const crawl = crawlFromItems(r.items, o.maxPages)
   if (r.stoppedEarly) crawl.stopped ??= { reason: 'run-stopped', url: startUrl, detail: r.stoppedEarly }
   return { ok: true, crawl, usd: r.usd }
+}
+
+export type RenderedRead = { ok: true; page: PageFacts; usd: number } | { ok: false; reason: string }
+
+// One page read in a browser, for a site whose text only appears once its scripts have run. A wall is reported, never read.
+export async function apifyRenderedPage(startUrl: string, o: { run: ActorRunner; maxUsd: number }): Promise<RenderedRead> {
+  let host: string
+  try { host = new URL(startUrl).hostname } catch { return { ok: false, reason: 'The browser read was given an invalid URL.' } }
+  const r = await o.run(renderedActorInput(startUrl))
+  if (!r.ok) return { ok: false, reason: `The browser read of ${host} failed: ${r.reason}.` }
+  if (r.usd > o.maxUsd && !r.stoppedEarly) return { ok: false, reason: `The browser read of ${host} cost ${r.usd.toFixed(3)} USD, above the ${o.maxUsd} USD cap.` }
+  const parsed = Item.safeParse(r.items[0])
+  if (!parsed.success || !parsed.data.html) return { ok: false, reason: `The browser read of ${host} returned no page.` }
+  const item = bounded(parsed.data)
+  if (isWall(item)) return { ok: false, reason: 'a bot wall appeared' }
+  return { ok: true, page: factsFromItem(item), usd: r.usd }
 }
 
 // A read worth keeping in the call cache: it ran to the end, no wall or 429 appeared, and at least one item names a page.

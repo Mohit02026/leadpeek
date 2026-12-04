@@ -12,6 +12,7 @@ import { thinLocationDefect } from './defects/thinLocation'
 import { findLocationPages, locationTerms, tokens } from './locationPages'
 import { unchecked } from './types'
 import type { Defects, Evidence, LinkResult, LocationPages, LocationRef, Outcome, PageFacts } from './types'
+import type { RenderedRead } from './renderedRead'
 
 // Joins the six pure defect functions into the contract's `defects` object.
 
@@ -30,6 +31,7 @@ export interface DefectInput {
   booking: { candidates: BookingCandidate[]; results: LinkResult[] | null; unavailable: string | null }
   siteHost: string
   locationUrls?: Record<string, string>
+  renderedRead?: RenderedRead
 }
 
 function bookingOutcome(b: DefectInput['booking'], siteHost: string): Outcome<Evidence<'brokenBooking'>> {
@@ -45,7 +47,7 @@ export function buildDefects(i: DefectInput): { defects: Defects; locationPages:
   return {
     locationPages,
     defects: {
-      localPhone: toDefect(localPhoneDefect({ pages: i.pages, locations, locationPages }), crawlSource),
+      localPhone: toDefect(localPhoneDefect({ pages: i.pages, locations, locationPages, renderedRead: i.renderedRead }), crawlSource),
       duplicatePages: toDefect(duplicatesDefect(i.pages, locations), crawlSource),
       thinLocationPage: toDefect(thinLocationDefect(locations, locationPages), crawlSource),
       missingSchema: toDefect(missingSchemaDefect(i.pages, locations, locationPages), crawlSource),

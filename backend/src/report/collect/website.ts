@@ -4,11 +4,13 @@ import type { CollectContext } from './context'
 import { Website } from '../types'
 import type { Provenance } from '../types'
 import type { SiteAudit } from '../types/website'
-import { buildDefects, homepageOf, treatmentWordRange } from './website/assemble'
+import { buildDefects, homepageOf, toLocationRefs, treatmentWordRange } from './website/assemble'
 import { chromeOpener } from './website/browser'
 import { fetchOpener } from './website/fetchOpener'
-import { apifyFetchSite, apifyHttpRunner, APIFY_TIMEOUT_MS } from './website/apify'
-import type { ActorRunner } from './website/apify'
+import { apifyFetchSite, apifyHttpRunner, apifyRenderedPage, APIFY_TIMEOUT_MS } from './website/apify'
+import type { ActorRunner, HostedCrawl } from './website/apify'
+import { needsRenderedRead, withRenderedHomepage } from './website/renderedFallback'
+import type { RenderedRead } from './website/renderedRead'
 import { crawlUrls, smallestGapMs } from './website/crawl'
 import type { CrawlResult } from './website/crawl'
 import { pickBookingLinks } from './website/defects/bookingLinks'
@@ -79,6 +81,7 @@ interface SiteRead {
   via: 'direct' | 'apify'
   // Honest caveats about how complete the sitemap read was (a cut-off, unread or skipped sitemap).
   sitemapNotes: string[]
+  renderedRead: RenderedRead
 }
 type ReadResult = { ok: true; read: SiteRead } | { ok: false; reason: string }
 
@@ -156,7 +159,21 @@ async function readDirect(ctx: CollectContext, opts: WebsiteOptions, get: Getter
   const crawl = await crawlUrls(d.urls, get, extract, { delayMs: d.delayMs, concurrency: opts.concurrency ?? 2, budgetMs: opts.budgetMs ?? 12 * 60_000 })
   const failure = crawlFailure(d.urls.length, crawl, crawl.pages.filter(isReadable).length)
   if (failure) return { ok: false, reason: failure }
-  return { ok: true, read: { crawl, urls: d.urls, urlsInSitemap: d.totalFound, delayMs: d.delayMs, via: 'direct', sitemapNotes: sitemapNotes(d) } }
+  // A direct crawl has no browser to re-read the homepage with, so a read that needs one is recorded as failed.
+  const renderedRead: RenderedRead = needsRenderedRead(crawl.pages, toLocationRefs(ctx)) ? 'failed' : 'not-needed'
+  return { ok: true, read: { crawl, urls: d.urls, urlsInSitemap: d.totalFound, delayMs: d.delayMs, via: 'direct', sitemapNotes: sitemapNotes(d), renderedRead } }
+}
+
+const RENDERED_NOTE = 'The homepage draws its text in the browser, so it was re-read with a browser to see the phone number.'
+
+// The plain read is kept whenever the browser read fails: this step never fails the whole read.
+async function renderHomepage(ctx: CollectContext, opts: WebsiteOptions, crawl: HostedCrawl, run: ActorRunner, cfg: FetchConfig): Promise<{ pages: PageFacts[]; renderedRead: RenderedRead }> {
+  if (!needsRenderedRead(crawl.pages, toLocationRefs(ctx))) return { pages: crawl.pages, renderedRead: 'not-needed' }
+  const homepage = `${new URL(ctx.company.url).origin}/`
+  const r = await apifyRenderedPage(homepage, { run, maxUsd: cfg.maxUsd }).catch((): { ok: false; reason: string } => ({ ok: false, reason: 'the browser read threw' }))
+  if (!r.ok) return { pages: crawl.pages, renderedRead: 'failed' }
+  opts.note?.(RENDERED_NOTE)
+  return { pages: withRenderedHomepage(crawl.pages, r.page), renderedRead: 'done' }
 }
 
 async function readHosted(ctx: CollectContext, opts: WebsiteOptions, cfg: FetchConfig): Promise<ReadResult> {
@@ -168,7 +185,8 @@ async function readHosted(ctx: CollectContext, opts: WebsiteOptions, cfg: FetchC
   const { crawl } = hosted
   const failure = crawlFailure(crawl.attempted, crawl, crawl.pages.filter(isReadable).length)
   if (failure) return { ok: false, reason: failure }
-  return { ok: true, read: { crawl, urls: crawl.urlsRead, urlsInSitemap: crawl.urlsRead.length, delayMs: null, via: 'apify', sitemapNotes: [] } }
+  const rendered = await renderHomepage(ctx, opts, crawl, run, cfg)
+  return { ok: true, read: { crawl: { ...crawl, pages: rendered.pages }, urls: crawl.urlsRead, urlsInSitemap: crawl.urlsRead.length, delayMs: null, via: 'apify', sitemapNotes: [], renderedRead: rendered.renderedRead } }
 }
 
 // The defects read the same pages, so their source names the hosted read too.
@@ -192,7 +210,7 @@ async function finish(ctx: CollectContext, opts: WebsiteOptions, siteHost: strin
   const opened = await openBooking(opts.openLinks === undefined ? defaultOpener() : opts.openLinks, candidates.map(c => c.url))
   const hosted = read.via === 'apify'
   const query = hosted ? `${siteHost} sitemap (via Apify)` : `${siteHost} sitemap`
-  const { defects } = buildDefects({ ctx, pages: standalone, entries: entriesOf(read.urls, crawl.pages), booking: { candidates, ...opened }, siteHost, locationUrls: opts.locationUrls })
+  const { defects } = buildDefects({ ctx, pages: standalone, entries: entriesOf(read.urls, crawl.pages), booking: { candidates, ...opened }, siteHost, locationUrls: opts.locationUrls, renderedRead: read.renderedRead })
   const homepage = homepageOf(standalone)
   if (hosted) opts.note?.(HOSTED_CAVEAT(siteHost))
   read.sitemapNotes.forEach(n => opts.note?.(n))

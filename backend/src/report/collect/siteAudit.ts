@@ -174,7 +174,7 @@ async function runNew(ctx: AuditContext, o: AuditOptions): Promise<AuditResult> 
   const target = await auditTarget(ctx, o)
   if ('stop' in target) return target.stop
   const url = `${target.origin}/`
-  const start = (): Promise<OpenSeoResult> => ctx.session.callStructured('run_site_audit', { url, maxPages: AUDIT_MAX_PAGES, renderJavaScript: false, runLighthouse: false })
+  const start = (): Promise<OpenSeoResult> => ctx.session.callStructured('run_site_audit', { url, maxPages: AUDIT_MAX_PAGES, renderJavaScript: true, runLighthouse: false })
   const id = startedAuditId(await (o.paid ? o.paid(start) : start()))
   if (!id) return failure('unavailable', 'OpenSEO did not return an audit id for the new audit', false)
   const st = await poll(ctx, o, id)
