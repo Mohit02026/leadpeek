@@ -74,9 +74,16 @@ export function guarded(cache: CallCache, waitMs: number = CACHE_WAIT_MS, onFail
   }
 }
 
+function isCachedCall(hit: unknown): hit is CachedCall {
+  const h = obj(hit)
+  return h !== null && obj(h.result) !== null && typeof h.cachedAt === 'string'
+}
+
 // A kept answer is used only if it still passes the rules it was kept under, carries a real date, and is not older than its own life.
 // The store enforces the one global life (CALL_CACHE_TTL_HOURS); a short-lived answer is cut off here, so no store needs a per-entry TTL.
-export function usable(tool: string, hit: CachedCall): boolean {
+// The store may hand back null or a row that is not a call; that is a miss, so the gate checks the shape before it reads any field.
+export function usable(tool: string, hit: unknown): boolean {
+  if (!isCachedCall(hit)) return false
   const at = Date.parse(hit.cachedAt)
   if (Number.isNaN(at) || !worthKeeping(tool, hit.result)) return false
   return !shortLived(tool, hit.result) || Date.now() - at < SHORT_TTL_HOURS * 3_600_000

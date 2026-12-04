@@ -1,4 +1,5 @@
 import { ZodError } from 'zod'
+import { clientReason } from '../run/clientReason'
 
 // A failure in words a reader of the report can follow. A rejected answer shape is a ZodError whose message is a JSON dump of the
 // schema issues; that must never reach a page or a caveat.
@@ -7,5 +8,6 @@ const isZodError = (e: unknown): boolean => e instanceof ZodError || (e instance
 
 export function plainReason(e: unknown, max = 200): string {
   if (isZodError(e)) return 'the answer did not have the expected shape'
-  return (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim().slice(0, max)
+  // Every caller prints this in a report or caveat, so a raw engine error is swapped for a plain sentence here, once.
+  return clientReason((e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim()).slice(0, max)
 }

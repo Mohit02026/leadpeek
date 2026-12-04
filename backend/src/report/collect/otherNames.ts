@@ -5,6 +5,7 @@ import {
   labelResembles, namesInAnswer, normAddr, ownDomainLabel, placeTokens, saysClosed, slug, street, streetKey, streetLine, suiteOf, tokens, union, validRank, type ReferringDomain,
 } from './backlinks'
 import { isBusinessName } from './lookalike'
+import { isMissingName } from './placeholderName'
 import { UNIVERSAL_WORDS, distinctWords, stemWord, vocabOf, wordsOf, type NameVocab } from './tradeWords'
 import { OtherNames, Unavailable, type Provenance } from '../types'
 
@@ -48,7 +49,7 @@ export type SerpItem = z.infer<typeof SerpItemZ>
 export interface SerpSet { locationId: string; kind: 'phone' | 'address' | 'brand' | 'city'; keyword: string; items: SerpItem[] }
 export interface SerpMeta { locationId: string; kind: SerpSet['kind']; keyword: string; locationName: string }
 
-const toRow = (r: z.infer<typeof RowRaw>): LocalRow | null => r.title
+const toRow = (r: z.infer<typeof RowRaw>): LocalRow | null => r.title && !isMissingName(r.title)
   ? { rank: r.rank_group ?? r.rank_absolute, title: r.title, address: r.address, phone: r.phone, cid: r.cid, reviews: r.rating?.votes_count ?? null }
   : null
 
@@ -78,7 +79,7 @@ export function parseSerpSets(structured: unknown, metas: SerpMeta[]): { sets: S
 }
 
 const rowKey = (r: LocalRow): string => key(r.title)
-const packTitles = (s: SerpSet): string[] => s.items.filter(i => i.type === 'local_pack' && i.title).map(i => i.title ?? '')
+const packTitles = (s: SerpSet): string[] => s.items.filter(i => i.type === 'local_pack' && !isMissingName(i.title)).map(i => i.title ?? '')
 export interface Rules { places: string[]; own: string; brandCore: string[]; vocab: NameVocab; isOwn(n: string): boolean; similar(n: string): boolean; isOwnHost(h: string): boolean; resemblesBrand(host: string): boolean }
 
 // The search results each name list came from: a word found in 3 or more of one search's names is common to the trade.

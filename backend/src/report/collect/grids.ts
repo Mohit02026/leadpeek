@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation } from './context'
 import { SPARSE_BELOW, attempt, type Attempt } from './rankings'
+import { isMissingName } from './placeholderName'
 import { isDenseCity } from './denseCity'
 import { Grids, type Ok, type Provenance } from '../types'
 import { MAX_ATTEMPTS } from '../run/limits'
@@ -85,7 +86,7 @@ export function leaders(points: GridPoint[], clientCid: string): LocationGridT['
   const wins = new Map<string, { name: string; wins: number }>()
   for (const p of points) {
     const top = p.topResult
-    if (!top?.cid || !top.title || top.cid === clientCid) continue
+    if (!top?.cid || !top.title || isMissingName(top.title) || top.cid === clientCid) continue
     wins.set(top.cid, { name: top.title, wins: (wins.get(top.cid)?.wins ?? 0) + 1 })
   }
   const ranked = [...wins.values()].sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name))

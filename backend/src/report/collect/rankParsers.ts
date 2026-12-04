@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isMissingName } from './placeholderName'
 
 // Readers of the two answer shapes the standing and profile collectors use (get_local_serp_results and get_serp_results).
 // rankings.ts re-exports them. A row or entry of the wrong shape is skipped and counted: the run keeps a successful answer,
@@ -69,7 +70,7 @@ export function parseDoorReply(structured: unknown): DoorParse {
   let unreadable = 0
   DoorReply.parse(structured).results.forEach((raw, i) => {
     const row = DoorRowRaw.safeParse(raw)
-    if (row.success) rows.push(toDoorRow(row.data, i))
+    if (row.success && !isMissingName(row.data.title)) rows.push(toDoorRow(row.data, i))
     else unreadable++
   })
   if (!rows.length && unreadable) throw new Error('no row of the answer had the expected shape')

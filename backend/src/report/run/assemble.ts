@@ -9,6 +9,7 @@ import type { Note } from './types'
 import { companyHost } from './config'
 import type { RunConfig } from './config'
 import type { Notes } from './runner'
+import { clientReason } from './clientReason'
 import type { RunSession } from './session'
 
 // Joins the measured sections, the derived blocks and the narrative into the one
@@ -50,7 +51,7 @@ function dataCaveats(s: Sections, locations: Location[]): Note[] {
 function droppedCaveats(notes: Notes): Note[] {
   return [...notes.dropped].map(([page, msgs]) => ({
     page,
-    text: `${msgs.length} result${msgs.length > 1 ? 's' : ''} could not be read and ${msgs.length > 1 ? 'are' : 'is'} left out of this page (first: ${msgs[0]}).`,
+    text: `${msgs.length} result${msgs.length > 1 ? 's' : ''} could not be read and ${msgs.length > 1 ? 'are' : 'is'} left out of this page (first: ${clientReason(msgs[0])}).`,
   }))
 }
 

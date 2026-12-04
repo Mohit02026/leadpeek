@@ -16,6 +16,11 @@ const CALL_MS = 90_000
 // The start call waits for the run to finish (waitForFinish), so its own limit has to be longer than that wait.
 const START_CALL_MS = 180_000
 const TERMINAL = new Set(['SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED-OUT'])
+// Each accepted page is parsed in full (cleaning, regexes, hashing), so the count is bounded here, not left to the actor.
+// Matches the default page limit (APIFY_MAX_PAGES) the run is started with.
+export const MAX_ACCEPTED_PAGES = 60
+// Real pages run to about 300 KB of HTML; a page is cut before any parsing so one huge page cannot stall the read.
+export const MAX_PAGE_CHARS = 1_000_000
 
 export interface ActorInput {
   startUrls: Array<{ url: string }>
@@ -93,11 +98,15 @@ function bodyWithJsonLd(html: string, jsonLd: unknown[]): string {
   return at < 0 ? html + scripts : html.slice(0, at) + scripts + html.slice(at)
 }
 
+// Cut before any parsing: the work on a page grows with its length.
+const bounded = (item: Item): Item => ({ ...item, html: item.html?.slice(0, MAX_PAGE_CHARS), text: item.text?.slice(0, MAX_PAGE_CHARS) })
+
 // The first item of a single-page read as raw HTML, JSON-LD put back; null when the actor returned no HTML.
 export function htmlFromItems(items: unknown[]): { url: string; html: string } | null {
   const parsed = Item.safeParse(items[0])
   if (!parsed.success || !parsed.data.html) return null
-  return { url: parsed.data.crawl?.loadedUrl ?? parsed.data.url, html: bodyWithJsonLd(parsed.data.html, parsed.data.metadata?.jsonLd ?? []) }
+  const item = bounded(parsed.data)
+  return { url: item.crawl?.loadedUrl ?? item.url, html: bodyWithJsonLd(item.html ?? '', item.metadata?.jsonLd ?? []) }
 }
 
 // The actor's own description wins over one read from the HTML; both only count on a readable page, as headings do.
@@ -118,13 +127,14 @@ const isWall = (item: Item): boolean => isChallenge({
 
 export type HostedCrawl = CrawlResult & { urlsRead: string[] }
 
-// Items in the order the actor returned them. A wall or a 429 ends the read, as it does for our own crawl.
-export function crawlFromItems(items: unknown[]): HostedCrawl {
-  const out: HostedCrawl = { pages: [], startTimes: [], stopped: null, failures: [], attempted: items.length, urlsRead: [] }
-  for (const raw of items) {
+// Items in the order the actor returned them, the first `maxPages` only. A wall or a 429 ends the read, as it does for our own crawl.
+export function crawlFromItems(items: unknown[], maxPages = MAX_ACCEPTED_PAGES): HostedCrawl {
+  const accepted = items.slice(0, maxPages)
+  const out: HostedCrawl = { pages: [], startTimes: [], stopped: null, failures: [], attempted: accepted.length, urlsRead: [] }
+  for (const raw of accepted) {
     const parsed = Item.safeParse(raw)
     if (!parsed.success) { out.failures.push({ url: '', reason: 'the actor returned an item without a URL' }); continue }
-    const item = parsed.data
+    const item = bounded(parsed.data)
     const status = item.crawl?.httpStatusCode ?? null
     if (status === null) { out.failures.push({ url: item.url, reason: 'the actor recorded no HTTP response' }); continue }
     const facts = factsFromItem(item)
@@ -277,7 +287,8 @@ export async function apifyFetchSite(startUrl: string, o: HostedOpts): Promise<H
   // A run that was stopped has already spent its money: the pages it read are kept, whatever it cost.
   if (r.usd > o.maxUsd && !r.stoppedEarly) return { ok: false, reason: `The Apify read of ${host} cost ${r.usd.toFixed(3)} USD, above the ${o.maxUsd} USD cap.` }
   if (!r.items.length) return { ok: false, reason: `Apify returned no pages for ${host}.` }
-  const crawl = crawlFromItems(r.items)
+  if (r.items.length > o.maxPages) console.warn(`[apify] ${host}: kept the first ${o.maxPages} of ${r.items.length} pages`)
+  const crawl = crawlFromItems(r.items, o.maxPages)
   if (r.stoppedEarly) crawl.stopped ??= { reason: 'run-stopped', url: startUrl, detail: r.stoppedEarly }
   return { ok: true, crawl, usd: r.usd }
 }

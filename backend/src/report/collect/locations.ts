@@ -4,6 +4,7 @@ import type { Location, Provenance } from '../types'
 import { plainReason } from './reason'
 import { hasOpeningHours } from './profileHours'
 import { namesMatch, norm } from './nameMatch'
+import { isMissingName } from './placeholderName'
 import { placeOf, stateName } from '../../lib/usStates'
 import { placeKey } from '../../lib/usPlaces'
 import { chooseCity, judgeTypedCity } from './typedCity'
@@ -79,7 +80,7 @@ export interface Resolution {
 
 const Str = z.string().nullish()
 const RawProfile = z.object({
-  title: z.string().min(1),
+  title: z.string().min(1).refine(t => !isMissingName(t), 'title is a placeholder'),
   cid: z.string().min(1),
   address: Str,
   address_info: z.object({ city: Str, region: Str, country_code: Str }).nullish(),

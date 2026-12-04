@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation } from './context'
 import { Backlinks, Unavailable, type Provenance } from '../types'
 import { plainReason } from './reason'
+import { clientReason } from '../run/clientReason'
 import { DEFAULT_VOCAB, coreWords, vocabOf, type NameVocab } from './tradeWords'
 
 // Page 7 (backlinks) collector, and the name/domain similarity rules that page 5 reuses.
@@ -179,7 +180,7 @@ export function streetLine(address: string, city: string): string {
   return (at > 0 ? parts.slice(0, at) : parts.slice(0, 2)).join(' ')
 }
 export const union = (a: string[], b: string[]): string[] => [...new Set([...a, ...b])]
-const errMsg = (e: unknown): string => plainReason(e)
+const errMsg = (e: unknown): string => clientReason(plainReason(e))
 
 // Runs one tool call; a throw becomes a recorded failure and null, never a made-up result.
 export async function attempt<T>(label: string, failures: string[], fn: () => Promise<T>): Promise<T | null> {

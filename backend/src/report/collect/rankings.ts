@@ -2,11 +2,13 @@ import { z } from 'zod'
 import { stamp, type CollectContext, type ResolvedLocation, type Treatment } from './context'
 import { Standing, type Ok, type Provenance } from '../types'
 import { plainReason } from './reason'
+import { clientReason } from '../run/clientReason'
 import { MAX_ATTEMPTS, attemptsFor, isFinalFailure } from '../run/limits'
 import { doorPosition, parseDoorReply, parseSerpReads } from './rankParsers'
 import type { SerpItem } from './rankParsers'
 import { isListingDomain, isListingTitle } from './directories'
 import { isDenseCity } from './denseCity'
+import { isMissingName } from './placeholderName'
 
 // Card R1.2: the `standing` section (page 3). Table A reads each clinic's front
 // door (Google Maps, mobile, centred on the profile's coordinates); table B reads
@@ -59,7 +61,7 @@ const isLookalike = (title: string, brand: Brand): boolean =>
 // The map pack in order, three rows at most, paid rows ("My Ad Center") dropped.
 export function mapPack(items: SerpItem[]): string[] {
   return items
-    .filter(i => i.type === 'local_pack' && i.title && !/my ad center/i.test(i.title))
+    .filter(i => i.type === 'local_pack' && !isMissingName(i.title) && !/my ad center/i.test(i.title ?? ''))
     .map(i => (i.title ?? '').replace(/\s{2,}.*$/, '').trim())
     .slice(0, 3)
 }
@@ -95,7 +97,7 @@ function businessName(title: string, treatment: string, domain: string): string 
 
 // Only a business site or a closed listing is a finding; a directory or list article leading is not, as in the Spec.
 export function organicLeader(items: SerpItem[], treatment: string, site: string): CitySearchRow['organicLeader'] {
-  const top = items.filter(i => i.type === 'organic' && i.organicRank && i.title && i.domain)
+  const top = items.filter(i => i.type === 'organic' && i.organicRank && !isMissingName(i.title) && i.domain)
     .sort((a, b) => (a.organicRank ?? 0) - (b.organicRank ?? 0))[0]
   if (!top?.title || !top.domain || onSite(top.domain, site)) return null
   if (isListingDomain(top.domain)) {
@@ -178,7 +180,7 @@ export async function attempt<T>(ctx: CollectContext, tool: string, args: Record
       const send = fresh && ctx.session.callFresh ? ctx.session.callFresh.bind(ctx.session) : ctx.session.callStructured.bind(ctx.session)
       return { ok: true, value: parse((await send(tool, args)).structured) }
     } catch (e) {
-      reason = plainReason(e)
+      reason = clientReason(plainReason(e))
       if (isCapped(e)) return { ok: false, reason, capped: true, final: true }
       if (isFinalFailure(e)) return { ok: false, reason, final: true }
     }
